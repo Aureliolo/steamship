@@ -1,5 +1,3 @@
-//! `steamship upload`.
-
 use std::fs;
 use std::iter;
 use std::path::{Path, PathBuf};
@@ -62,8 +60,6 @@ fn an_upload_in_ci_logs_in_as_the_account_handed_over() {
     assert!(steamcmd::saved_login(home.path(), Platform::THIS).exists());
 }
 
-/// A steamcmd that logs in as the account it was given and prints `console`, a shell line, then
-/// builds app 1000 as `BuildID` 18273645, or only previews the build when told to.
 fn building_with(console: &str) -> String {
     format!(
         "#!/bin/sh\n\
@@ -79,10 +75,8 @@ fn building_with(console: &str) -> String {
     )
 }
 
-/// The login line steamcmd prints for the account `building_with` was given.
 const LOGGING_IN: &str = "echo \"Logging in user '$account' [U:1:1] to Steam Public...OK\"";
 
-/// Whether `text` holds `name` as a whole word, in any case.
 fn holds_word(text: &str, name: &str) -> bool {
     text.split(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
         .any(|word| word.eq_ignore_ascii_case(name))
@@ -233,8 +227,6 @@ fn a_log_that_cannot_be_rewritten_is_removed_and_the_upload_exits_as_it_would() 
     assert!(!old.exists());
 }
 
-/// A steamcmd that has Valve build the upload as `BuildID` 777, then fails setting it live: it
-/// writes the app and depot logs where it was told to, adds to its own content log, and exits 6.
 const BUILT_THEN_FAILED: &str = "#!/bin/sh\n\
     output=\"$HOME/apps/1000/output\"\n\
     logs=\"$HOME/Steam/logs\"\n\
@@ -249,9 +241,7 @@ const BUILT_THEN_FAILED: &str = "#!/bin/sh\n\
     echo 'ERROR! Failed to set build live on branch testing'\n\
     exit 6\n";
 
-/// A steamcmd whose build Steam keeps but will not set live, reporting it as steamcmd 1788292693
-/// did for Falcon Ridge Overseer's `SetLive` branch before the app had one: no build ID, only
-/// "Failed to commit build".
+/// A steamcmd whose build Steam keeps but will not set live: no build ID, only "Failed to commit build".
 const COMMIT_REFUSED: &str = "#!/bin/sh\n\
     output=\"$HOME/apps/1000/output\"\n\
     mkdir -p \"$output\"\n\
@@ -259,14 +249,12 @@ const COMMIT_REFUSED: &str = "#!/bin/sh\n\
     echo 'Logging in user build_bot to Steam Public...OK'\n\
     exit 6\n";
 
-/// A steamcmd that has Valve build the upload as `BuildID` 4242, set live as the script asks.
 const BUILT: &str = "#!/bin/sh\n\
     output=\"$HOME/apps/1000/output\"\n\
     mkdir -p \"$output\"\n\
     echo 'Successfully finished AppID 1000 build (BuildID 4242).' > \"$output/app_build_1000.log\"\n\
     echo 'Logging in user build_bot to Steam Public...OK'\n";
 
-/// `GetAppBetas` showing `build` live on testing.
 fn testing_live(build: u64) -> &'static str {
     Box::leak(
         format!(
@@ -436,9 +424,6 @@ fn an_upload_asked_for_default_too_is_set_live_there_while_steam_shows_the_app_u
     );
 }
 
-/// Uploads for default too with a key and the steamcmd `steamcmd`, which builds and shows no
-/// release state. The build must go up to its branch alone, with `why` and how to set it live on
-/// default said.
 fn assert_default_left(steamcmd: &str, why: &str) {
     let home = faked_with(steamcmd);
     saved_login(home.path());
@@ -598,7 +583,6 @@ fn an_upload_steam_did_not_set_live_on_default_says_how_to_and_exits_5() {
     }
 }
 
-/// `GetAppList` for a key that holds app 1000.
 const HOLDS_1000: &str = r#"{"applist": {"apps": {"app": [
     {"appid": 1000, "app_type": "game", "app_name": "Spacewar"}
 ]}}}"#;
@@ -695,9 +679,6 @@ fn an_upload_asked_for_default_too_cannot_be_a_dry_run() {
     assert!(stderr.contains("cannot be used with"), "{stderr}");
 }
 
-/// A steamcmd whose first `failing` runs run the shell commands `fail`, which fail the build, and
-/// exit 6. Any run after has Valve build the upload as `BuildID` 4242. Each run adds a line to
-/// `runs` in the home.
 fn failing_then_built(fail: &str, failing: u32) -> String {
     format!(
         "#!/bin/sh\n\
@@ -714,9 +695,7 @@ fn failing_then_built(fail: &str, failing: u32) -> String {
     )
 }
 
-/// A steamcmd whose first `failing` runs fail as steamcmd 1791918946 did for Tidal Mill Inn 16
-/// minutes after the branch's last build, the CDN not serving that build's manifest yet, named
-/// here at `cdn`.
+/// Fails as steamcmd does when the CDN does not yet serve the branch's last manifest, named at `cdn`.
 fn unserved_then_built(cdn: &str, failing: u32) -> String {
     let manifest = format!(
         "{}/depot/1001/manifest/6076939079705630407/5/7060534466868254360",
@@ -732,19 +711,16 @@ fn unserved_then_built(cdn: &str, failing: u32) -> String {
     )
 }
 
-/// A steamcmd whose first `failing` runs fail as steamcmd 1788292693 did once in CI, having
-/// reached Steam but not its build server.
+/// Fails as steamcmd does when it reached Steam but not its build server.
 fn unconnected_then_built(failing: u32) -> String {
     failing_then_built(UNCONNECTED, failing)
 }
 
-/// What the failing runs of [`unconnected_then_built`] do.
 const UNCONNECTED: &str = "echo '[2026-10-12 15:35:56]: Building depot 1001...'\n\
     echo '[2026-10-12 15:35:56]: ERROR! Failed to initialize build on server (No Connection) '\n\
     echo '[2026-10-12 15:35:56]: ERROR! Build for depot 1001 failed : Failure' > \"$output/app_build_1000.log\"\n";
 
-/// A steamcmd whose first `failing` runs fail as steamcmd 1791918946 did once in CI, Steam
-/// dropping it before it logged in.
+/// Fails as steamcmd does when Steam drops it before it logged in.
 fn disconnected_then_built(failing: u32) -> String {
     failing_then_built(
         "echo 'Waiting for user info...'\n\
@@ -754,8 +730,7 @@ fn disconnected_then_built(failing: u32) -> String {
     )
 }
 
-/// A steamcmd whose first `failing` runs fail as steamcmd did on every system of one CI run
-/// within the same minute, Steam sending it no client config.
+/// Fails as steamcmd does when Steam sends it no client config.
 fn no_client_config_then_built(failing: u32) -> String {
     failing_then_built(
         "echo 'Waiting for client config...ERROR! Info request for AppId 7 returned error Timeout.'\n\
@@ -765,7 +740,6 @@ fn no_client_config_then_built(failing: u32) -> String {
     )
 }
 
-/// How many times the steamcmd of `failing_then_built` ran in `home`.
 fn runs(home: &Path) -> usize {
     fs::read_to_string(home.join("runs"))
         .unwrap()
@@ -841,7 +815,6 @@ fn an_upload_runs_steamcmd_once_more_when_it_did_not_reach_steams_build_server()
 
 #[test]
 fn an_upload_whose_app_info_lost_its_closing_brace_still_reads_why_the_build_failed() {
-    // App 1000's info as `released_as` prints it, less its last line.
     let lost = "echo 'AppID : 1000, change number : 5/5, last change : Tue Sep 29 20:07:48 2026 '\n\
                 printf '\"1000\"\\n{\\n\\t\"common\"\\n\\t{\\n\\t\\t\"name\"\\t\\t\"Spacewar\"\\n'\n\
                 printf '\\t\\t\"ReleaseState\"\\t\\t\"unavailable\"\\n\\t}\\n'\n";
@@ -1374,7 +1347,6 @@ fn a_build_steam_kept_but_set_live_nowhere_is_said_to_be_there_and_found_with_a_
         .unwrap()
         .to_owned();
 
-    // With a key, the build is looked up by the description it was uploaded with.
     let builds: &'static str = Box::leak(
         format!(
             r#"{{"response": {{"builds": {{"20000001": {{"Description": "{description}"}}}}}}}}"#
@@ -1457,8 +1429,7 @@ fn an_upload_built_then_failed_keeps_its_build_id_and_shows_steams_logs_in_actio
     );
 }
 
-/// A steamcmd that logs in, fails to reach the build server, says where it is, and then waits as
-/// one that has hung. A run that ended so would be run again, were steamship not told to stop.
+/// Hangs after failing to reach the build server: a run that ended so would be run again, were steamship not told to stop.
 #[cfg(unix)]
 const HUNG: &str = "#!/bin/sh\n\
     echo ran >> \"$HOME/runs\"\n\
@@ -1618,16 +1589,12 @@ fn upload_runs_check_first_and_exits_2_on_a_refusal() {
     assert!(failure(&stderr).starts_with("refused: "), "{stderr}");
 }
 
-/// A home with a saved login holding [`SECRETS`], where steamcmd is a script that does what the
-/// setup-steamcmd action once did (GHSA-mj96-mh85-r574): prints steamcmd's login files, into its
-/// console and its build log. Then it reports the build finished. With
-/// `STEAMSHIP_FAKE_LOGGED_OUT` set it reports instead that it has no login, and with
-/// `STEAMSHIP_FAKE_FAIL` set that the server refused the build.
+/// A home whose steamcmd prints [`SECRETS`] from its login files into its console and build log.
+/// `STEAMSHIP_FAKE_LOGGED_OUT` makes it report no login, `STEAMSHIP_FAKE_FAIL` a refused build.
 fn leaking() -> tempfile::TempDir {
     leaking_with("")
 }
 
-/// [`leaking`] whose steamcmd also runs `first`, a shell line, once it knows where to write.
 fn leaking_with(first: &str) -> tempfile::TempDir {
     let head = "#!/bin/sh\n\
          for arg in \"$@\"; do [ \"$previous\" = +run_app_build ] && script=\"$arg\"; previous=\"$arg\"; done\n\
@@ -1757,8 +1724,6 @@ fn upload_refuses_a_dll_nothing_installs_before_it_logs_in() {
     );
 }
 
-/// A steamcmd that, asked for app 1000's info, prints what the home's `app_info` file holds as
-/// the settings, and otherwise has Valve build the upload as [`released_as`] does.
 const TICKING_ON_STEAM: &str = "#!/bin/sh\n\
     case \" $* \" in *' +app_info_print '*)\n\
     echo \"Logging in user 'build_bot' [U:1:1] to Steam Public...OK\"\n\
@@ -1776,7 +1741,6 @@ const TICKING_ON_STEAM: &str = "#!/bin/sh\n\
 #[test]
 fn upload_asks_steam_which_redistributables_the_app_ticks_when_the_build_needs_one() {
     let home = faked_with(TICKING_ON_STEAM);
-    // Steam is asked whether the branch exists, and once a build is up whether it is live.
     let uploaded = |ticked: &[&str], answers: Vec<(&'static str, &'static str)>| {
         fs::write(home.path().join("app_info"), settings_ticking(ticked)).unwrap();
         let (_project, script) = shipping_dll(&["kernel32.dll", "vcruntime140.dll"], None);
@@ -1872,7 +1836,6 @@ fn an_upload_exits_6_when_steam_limits_logins_and_3_when_it_refuses_the_login() 
     }
 }
 
-/// A steamcmd that prints `said` as the account it was given, then exits 5.
 fn refusing_as_given(said: &str) -> String {
     format!(
         "#!/bin/sh\n\
@@ -2108,7 +2071,6 @@ fn a_refused_build_names_every_reason_and_where_the_logs_are_and_exits_1() {
     assert_no_secret_in("stderr", stderr.as_bytes());
 }
 
-/// Whether `condition` comes true within half a minute.
 #[cfg(unix)]
 fn soon<Condition>(mut condition: Condition) -> bool
 where
@@ -2124,7 +2086,6 @@ where
     false
 }
 
-/// Sends `which` signal to the process `pid`, and says whether it was there to receive it.
 #[cfg(unix)]
 fn signal(which: &str, pid: &str) -> bool {
     run::spawn(
@@ -2137,8 +2098,7 @@ fn signal(which: &str, pid: &str) -> bool {
     .success()
 }
 
-/// SIGHUP, SIGINT and SIGTERM, the signals that end steamship from outside, as bits of the masks
-/// Linux shows a process's signals in: signal n is bit n - 1.
+/// Bits of the masks Linux shows a process's signals in: signal n is bit n - 1.
 #[cfg(target_os = "linux")]
 const HANGUP: u64 = 0x1;
 #[cfg(target_os = "linux")]
@@ -2148,10 +2108,7 @@ const TERMINATE: u64 = 0x4000;
 #[cfg(target_os = "linux")]
 const ENDING: u64 = HANGUP | INTERRUPT | TERMINATE;
 
-/// Which of the signals that end steamship the process `pid` catches, and which it ignores.
-///
-/// Looked at directly, because whether a signal sent too early meets steamship's handler or the
-/// default is a race that a test only sending signals could lose either way.
+/// Read directly: whether an early signal meets steamship's handler or the default is a race that a test only sending signals could lose.
 #[cfg(target_os = "linux")]
 fn ending_signals(pid: u32) -> (u64, u64) {
     let status = fs::read_to_string(format!("/proc/{pid}/status")).unwrap();
@@ -2166,9 +2123,7 @@ fn ending_signals(pid: u32) -> (u64, u64) {
     (mask("SigCgt:"), mask("SigIgn:"))
 }
 
-/// steamship uploading through a steamcmd that runs until it is stopped, started through
-/// `launcher` when there is one. Returned once steamcmd has started, with steamcmd's process id
-/// and the folders the upload uses, which must outlive it.
+/// Returned once steamcmd has started, with the folders the upload uses, which must outlive it.
 #[cfg(unix)]
 fn uploading(launcher: Option<&str>) -> (Child, String, tempfile::TempDir, tempfile::TempDir) {
     let home = faked_with("#!/bin/sh\necho $$ > \"$HOME/steamcmd.pid\"\nexec sleep 60\n");
@@ -2195,7 +2150,6 @@ fn uploading(launcher: Option<&str>) -> (Child, String, tempfile::TempDir, tempf
     (started, steamcmd, home, project)
 }
 
-/// The signal that ended `steamship`, once it has ended.
 #[cfg(unix)]
 fn ending(steamship: &mut Child) -> Option<i32> {
     use std::os::unix::process::ExitStatusExt as _;
@@ -2250,8 +2204,6 @@ fn a_signal_steamship_was_started_to_ignore_stays_ignored_and_the_others_still_e
     );
 }
 
-/// Commits everything in the game at `root` and pushes it to its origin's `main` alone, so that
-/// `green` stays where it was.
 fn pushed_ungreen(root: &Path, message: &str) {
     git(root, &["add", "--all"]);
     commit(root, message);
@@ -2397,8 +2349,6 @@ fn a_game_naming_no_green_branch_ships_only_main_s_tip() {
     );
 }
 
-/// A `steamship.toml` naming `green` and a build that fails at once, so an upload that gets past
-/// the live builds stops there.
 const GREEN_UNBUILT: &str =
     "green = \"green\"\nbuild = [\"git\", \"rev-parse\", \"--verify\", \"--quiet\", \"none\"]\n";
 
@@ -2681,7 +2631,6 @@ fn a_released_game_s_green_tip_is_not_held_to_the_default_branch_s_build() {
     );
 }
 
-/// A clone of the fixture origin's green branch, in `temp`'s folder `name`, made with `args`.
 fn green_cloned(temp: &Path, name: &str, args: &[&str]) -> PathBuf {
     let clone = temp.join(name);
     let bare = temp
@@ -2701,7 +2650,6 @@ fn green_cloned(temp: &Path, name: &str, args: &[&str]) -> PathBuf {
     clone
 }
 
-/// `upload` in `clone`, with `more` variables set, while testing's build is made from `commit`.
 fn uploaded_with_live_testing(
     clone: &Path,
     commit: &str,
@@ -2901,7 +2849,6 @@ fn a_game_checks_the_branch_its_file_names_not_one_called_green() {
         assert_eq!(code, Some(2_i32), "{args:?}: {stdout}{stderr}");
         (stdout, failure(&stderr).to_owned())
     };
-    // `green` holds the commit, `passed` does not exist.
     let (_, why) = ran(&["upload", "--version", "0.0.0"]);
     assert!(
         why.contains("is not on origin's passed branch (origin has no passed branch)"),
@@ -3065,7 +3012,6 @@ fn an_upload_in_a_game_refuses_a_build_that_changes_the_tree() {
     );
 }
 
-/// A build, as `steamship.toml` names it, that writes the game's one file of content again.
 const BUILDING: &str =
     "build = [\"git\", \"config\", \"--file\", \"export/game.txt\", \"game.built\", \"now\"]\n";
 
@@ -3315,7 +3261,6 @@ fn a_game_in_no_repository_is_refused_saying_how_to_ship_it() {
     assert!(!stderr.contains("fatal:"), "{stderr}");
 }
 
-/// A program that prints how many processors it may run on.
 #[cfg(windows)]
 const COUNTING: [&str; 4] = [
     "powershell",
@@ -3326,8 +3271,6 @@ const COUNTING: [&str; 4] = [
 #[cfg(target_os = "linux")]
 const COUNTING: [&str; 1] = ["nproc"];
 
-/// The `cores` line an upload in a game held to `cores` shows, and how many processors its build
-/// found it could run on, which the build prints.
 #[cfg(any(windows, target_os = "linux"))]
 fn shipped_on(cores: usize) -> (String, usize) {
     let (_temp, root) = pushed_game(Some(&format!("cores = {cores}\nbuild = {COUNTING:?}\n")));
@@ -3386,9 +3329,6 @@ fn shipping_a_game_on_macos_says_its_cores_are_not_held() {
     );
 }
 
-/// A steamcmd for Tidal Mill Inn, still unreleased, that prints the app's info when asked for it,
-/// and otherwise has Valve build the upload as `BuildID` 4242, adding a line to `builds` in the
-/// home, or finish the preview the script asks for.
 const INN_STEAMCMD: &str = "#!/bin/sh\n\
     case \" $* \" in *' +app_info_print '*)\n\
     echo \"Logging in user 'build_bot' [U:1:1] to Steam Public...OK\"\n\
@@ -3408,8 +3348,6 @@ const INN_STEAMCMD: &str = "#!/bin/sh\n\
     echo \"Successfully finished AppID 1000050 $finished\" > \"$output/app_build_1000050.log\"\n\
     echo 'Logging in user build_bot to Steam Public...OK'\n";
 
-/// The game [`pushed_game`] makes with `toml`, without achievements, beside a home whose
-/// steamcmd is [`INN_STEAMCMD`] and whose settings snapshot is Steam's own, pushed.
 fn settled_inn(toml: &str) -> (tempfile::TempDir, PathBuf, tempfile::TempDir) {
     let (temp, root) = pushed_game(Some(toml));
     fs::remove_file(
@@ -3434,13 +3372,10 @@ fn settled_inn(toml: &str) -> (tempfile::TempDir, PathBuf, tempfile::TempDir) {
     (temp, root, home)
 }
 
-/// `steamship upload` in the game at `root`, with a Web API that sets build 4242 live and
-/// describes `testing`, and the first five requests it was sent.
 fn uploaded_inn(root: &Path, home: &Path) -> (Option<i32>, String, String, Vec<String>) {
     uploaded_inn_with(root, home, &[])
 }
 
-/// [`uploaded_inn`] with `args` after `upload`.
 fn uploaded_inn_with(
     root: &Path,
     home: &Path,
@@ -3638,7 +3573,6 @@ fn a_games_first_upload_to_an_app_with_no_branch_yet_succeeds_and_says_how_to_de
     );
 }
 
-/// Whether a line of `stderr` opens with the cross of a failure and holds `text`.
 fn crossed(stderr: &str, text: &str) -> bool {
     stderr
         .lines()
@@ -3771,7 +3705,6 @@ fn a_game_whose_script_names_its_branch_in_another_case_has_it_described() {
     );
 }
 
-/// [`BUILT`] with the shell line `then` run last.
 fn built_then(then: &str) -> String {
     format!("{BUILT}{then}\n")
 }
@@ -3839,7 +3772,6 @@ fn a_dry_run_whose_steamcmd_altered_itself_exits_4() {
     assert!(!format!("{stdout}{stderr}").contains("Steam holds"));
 }
 
-/// The folder a [`leaking`] home's upload writes to.
 fn output_of(home: &Path) -> PathBuf {
     home.join("apps").join("1000").join("output")
 }
@@ -3876,7 +3808,6 @@ fn a_console_that_cannot_be_saved_leaves_every_exit_code_as_it_was() {
     }
 }
 
-/// Makes `steamcmd.log` in the home's output a folder holding a file, so that no console is saved.
 fn block_console(home: &Path) {
     let blocked = output_of(home).join("steamcmd.log");
     fs::create_dir_all(&blocked).unwrap();
@@ -4007,7 +3938,6 @@ fn an_earlier_console_held_open_is_not_shown_as_this_runs() {
     assert!(!stderr.contains("an earlier console"), "{stderr}");
 }
 
-/// The shell line that leaves the login unreadable on every system: `config.vdf` becomes a folder.
 const UNREADABLE: &str =
     "rm -f \"$HOME/Steam/config/config.vdf\"; mkdir -p \"$HOME/Steam/config/config.vdf\"";
 
@@ -4069,8 +3999,6 @@ fn a_login_unreadable_after_the_run_still_sets_default_live_and_shows_none_of_st
     }
 }
 
-/// A steamcmd that ends leaving its login file unreadable, so that the redactor cannot be read
-/// again.
 #[cfg(target_os = "linux")]
 fn unreadable_after(fake: &str) -> String {
     fake.replace(
@@ -4176,7 +4104,6 @@ fn a_reason_that_holds_a_secret_is_printed_redacted() {
     }
 }
 
-/// A folder beside the game at `root`, outside its repository, holding a build of its own.
 fn built_elsewhere(root: &Path) -> PathBuf {
     let folder = root.parent().unwrap().join("elsewhere");
     fs::create_dir_all(&folder).unwrap();
@@ -4184,8 +4111,6 @@ fn built_elsewhere(root: &Path) -> PathBuf {
     folder
 }
 
-/// The `ContentRoot` of the copy of the app script steamcmd was given for `app`, as the folder it
-/// names.
 fn copy_content_root(home: &Path, app: u32) -> PathBuf {
     let copy = home
         .join("apps")
@@ -4219,7 +4144,6 @@ fn an_upload_in_a_game_with_a_content_root_gives_steamcmd_a_copy_naming_it() {
     assert_eq!(fs::read(&script).unwrap(), committed);
 }
 
-/// [`INN_STEAMCMD`] for the demo, app 1000070, whose info shows it typed Demo under the game.
 fn demo_steamcmd() -> String {
     INN_STEAMCMD.replace("1000050", "1000070").replace(
         "\\t\\t\"ReleaseState\"\\t\\t\"unavailable\"\\n",
@@ -4228,8 +4152,6 @@ fn demo_steamcmd() -> String {
     )
 }
 
-/// The game [`pushed_game`] makes with a demo whose settings snapshot is Steam's own, pushed,
-/// beside a home whose steamcmd answers for the demo.
 fn settled_demo() -> (tempfile::TempDir, PathBuf, tempfile::TempDir) {
     let (temp, root) = pushed_game(Some(""));
     with_demo(&root, "../../export/", DEMO_TYPED);
@@ -4247,7 +4169,6 @@ fn settled_demo() -> (tempfile::TempDir, PathBuf, tempfile::TempDir) {
     (temp, root, home)
 }
 
-/// `upload --demo --dry-run --content-root` of `apart` in the game at `root`.
 fn demo_previewed_from(root: &Path, home: &Path, apart: &Path) -> (Option<i32>, String, String) {
     let (host, _requests) = web_api(vec![("200 OK", BETAS); 6]);
     steamship_in(
@@ -4332,8 +4253,6 @@ fn a_relative_content_root_is_read_from_the_current_folder() {
     );
 }
 
-/// A build, as `steamship.toml` names it, that makes `folder` and writes the game's project file
-/// into it.
 fn building_into(folder: &Path) -> String {
     format!(
         "[\"git\", \"checkout-index\", \"--force\", \"--prefix={}/\", \"--\", \"project.godot\"]\n",
@@ -4341,7 +4260,6 @@ fn building_into(folder: &Path) -> String {
     )
 }
 
-/// The folder the builds of [`building_into`] make, beside the game at `root`.
 fn made_by_the_build(root: &Path) -> PathBuf {
     root.parent().unwrap().join("made")
 }
@@ -4433,7 +4351,6 @@ fn a_demo_build_that_makes_the_content_root_uploads_it_from_a_fresh_checkout() {
     );
 }
 
-/// Commits a preset that makes the demo's build of the game into `export`.
 fn demo_export_preset(root: &Path, export: &Path) {
     fs::write(
         root.join("export_presets.cfg"),
@@ -4447,8 +4364,6 @@ fn demo_export_preset(root: &Path, export: &Path) {
     pushed(root, "A preset making the demo");
 }
 
-/// Asserts that an upload was refused for the full game's depot shipping the demo's export,
-/// before steamcmd uploaded anything.
 fn assert_demo_export_refused(home: &Path, code: Option<i32>, stdout: &str, stderr: &str) {
     assert_eq!(code, Some(2_i32), "{stdout}{stderr}");
     assert!(
