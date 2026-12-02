@@ -48,6 +48,12 @@
       "rangeStrategy": "bump"
     },
     {
+      "description": "windows-sys stays on the version anstream, under clap, depends on, so Windows' own APIs cost no second copy and cargo-deny's ban on duplicates holds. Raise the bound once anstream has moved.",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["windows-sys"],
+      "allowedVersions": "<0.62"
+    },
+    {
       "description": "The Homebrew formula and the Scoop manifest are written by each release from its own signed checksums; Renovate's homebrew manager would raise one of the formula's archives and leave the others.",
       "matchFileNames": ["Formula/**", "bucket/**"],
       "enabled": false
