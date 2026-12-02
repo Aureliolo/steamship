@@ -31,13 +31,11 @@ where
     in_actions(&lookup) || lookup("CI").is_some_and(|value| !value.is_empty() && value != "false")
 }
 
-/// How long each file in a folder of logs was, taken before a run, so that only what the run
-/// added is shown: steamcmd adds to its logs rather than starting them afresh.
+/// Taken before a run so that only what the run added is shown: steamcmd adds to its logs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Marks(BTreeMap<PathBuf, u64>);
 
 impl Marks {
-    /// The length of every file in `folder` now, or none when the folder is not there yet.
     #[must_use]
     pub fn take(folder: &Path) -> Self {
         let lengths = fs::read_dir(folder)
@@ -52,8 +50,6 @@ impl Marks {
         Self(lengths)
     }
 
-    /// What each file in `folder` gained since the marks were taken, by name, the files that did
-    /// not change left out.
     #[must_use]
     pub fn added(&self, folder: &Path) -> Vec<(String, Vec<u8>)> {
         let mut added = Vec::new();
@@ -79,8 +75,7 @@ impl Marks {
     }
 }
 
-/// `text` as one collapsed group titled `title`, cut to its last [`LINES`] lines, its contents
-/// shown with workflow commands stopped until `token`.
+/// Cut to its last [`LINES`] lines, with workflow commands stopped until `token`.
 #[must_use]
 pub fn group(title: &str, text: &str, token: &str) -> String {
     let lines: Vec<&str> = text.lines().collect();

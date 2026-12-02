@@ -6,7 +6,6 @@ use std::io::{self, Read, Write};
 
 use sha2::{Digest as _, Sha256};
 
-/// Writes to `inner` and hashes the same bytes.
 #[derive(Debug)]
 pub struct Hashing<Inner> {
     inner: Inner,
@@ -21,7 +20,6 @@ impl<Inner> Hashing<Inner> {
         }
     }
 
-    /// The SHA-256 of everything written, and the writer it went to.
     pub fn finish(self) -> ([u8; 32], Inner) {
         (self.hasher.finalize().into(), self.inner)
     }
@@ -42,8 +40,6 @@ where
     }
 }
 
-/// The SHA-256 of everything `reader` yields.
-///
 /// # Errors
 ///
 /// When reading fails.
@@ -56,7 +52,6 @@ where
     Ok(hashing.finish().0)
 }
 
-/// The lower-case hexadecimal digits of `digest`.
 #[must_use]
 pub fn hex(digest: &[u8]) -> String {
     // Writing to a String cannot fail, so the empty fallback is never taken.
@@ -77,7 +72,6 @@ pub fn from_hex(text: &str) -> Option<[u8; 32]> {
     bytes_from_hex(text)?.try_into().ok()
 }
 
-/// Hexadecimal digits in pairs, as the bytes they spell.
 #[must_use]
 pub fn bytes_from_hex(text: &str) -> Option<Vec<u8>> {
     // An odd count would leave a last pair of one digit, which parses.
@@ -114,7 +108,6 @@ mod tests {
         );
     }
 
-    /// A writer that only counts the flushes it is asked for.
     struct Flushes(usize);
 
     impl Write for Flushes {
