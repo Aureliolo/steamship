@@ -3,14 +3,11 @@
 
 use crate::webapi::Branch;
 
-/// The names the default branch goes by: `default` on the Steamworks site, `public` in the Web
-/// API.
 pub const DEFAULT: [&str; 2] = ["default", "public"];
 
-/// The default branch's name in the Web API, which `SetAppBuildLive` takes for it.
+/// What `SetAppBuildLive` takes for the default branch.
 pub const DEFAULT_KEY: &str = "public";
 
-/// Whether `branch` names the default branch.
 #[must_use]
 pub fn is_default(branch: &str) -> bool {
     DEFAULT
@@ -18,11 +15,8 @@ pub fn is_default(branch: &str) -> bool {
         .any(|default| branch.eq_ignore_ascii_case(default))
 }
 
-/// The branch of `branches` that `name` means.
-///
-/// That is the default branch in either of its names, else the one spelt exactly so, else the
-/// first that differs in ASCII case alone. Steam keeps `Testing` and `testing` apart, so the exact
-/// one must win.
+/// Prefers the default branch in either name, then an exact match, then the first ASCII-case match.
+/// Steam keeps `Testing` and `testing` apart, so the exact one must win.
 #[must_use]
 pub fn find<'branches>(branches: &'branches [Branch], name: &str) -> Option<&'branches Branch> {
     if is_default(name) {
@@ -38,8 +32,7 @@ pub fn find<'branches>(branches: &'branches [Branch], name: &str) -> Option<&'br
         })
 }
 
-/// The name Steamworks shows for `branch`: the Web API calls the default branch `public`, which
-/// the site, and every message of steamship's, calls `default`.
+/// The Web API calls the default branch `public`, where the site shows `default`.
 #[must_use]
 pub fn shown_name(branch: &str) -> &str {
     if is_default(branch) {
@@ -49,8 +42,7 @@ pub fn shown_name(branch: &str) -> &str {
     }
 }
 
-/// The name the Web API and steamcmd take for `branch`: `public` for the default branch, in either
-/// of its names, and any other as given.
+/// `public` for the default branch in either name, any other branch as given.
 #[must_use]
 pub fn key(branch: &str) -> &str {
     if is_default(branch) {

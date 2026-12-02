@@ -6,7 +6,6 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-/// Where `login` remembers the account, in the home.
 pub const REMEMBERED: &str = "account";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,8 +27,8 @@ impl fmt::Display for Invalid {
 impl error::Error for Invalid {}
 
 impl Account {
-    /// The account called `name`. The name goes on steamcmd's command line, where anything
-    /// starting with `+` is a command of its own, so only what Steam allows in a name passes.
+    /// The account called `name`. It goes on steamcmd's command line, where `+` starts a command,
+    /// so only what Steam allows in a name passes.
     ///
     /// # Errors
     ///
@@ -51,11 +50,9 @@ impl Account {
         &self.0
     }
 
-    /// The account `login` last remembered in `home`, if it has.
-    ///
     /// # Errors
     ///
-    /// When the file cannot be read, or holds something that is not an account name.
+    /// When the file cannot be read or is not an account name.
     pub fn remembered(home: &Path) -> io::Result<Option<Self>> {
         match fs::read_to_string(home.join(REMEMBERED)) {
             Ok(text) => Self::parse(text.trim_end())
@@ -66,11 +63,9 @@ impl Account {
         }
     }
 
-    /// Forgets the account `login` remembered in `home`, and says whether there was one.
-    ///
     /// # Errors
     ///
-    /// When the file is there but cannot be removed.
+    /// When the file cannot be removed.
     pub fn forget(home: &Path) -> io::Result<bool> {
         match fs::remove_file(home.join(REMEMBERED)) {
             Ok(()) => Ok(true),
@@ -79,8 +74,6 @@ impl Account {
         }
     }
 
-    /// Remembers this account in `home` for later runs.
-    ///
     /// # Errors
     ///
     /// When the file cannot be written.

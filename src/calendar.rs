@@ -40,7 +40,7 @@ pub fn date(seconds: u64) -> (u64, u64, u64) {
     (year, month, day)
 }
 
-/// `seconds` since 1970 as an ISO 8601 time in UTC, such as `2026-10-13T14:02:11Z`.
+/// ISO 8601 in UTC, such as `2026-10-13T14:02:11Z`.
 #[must_use]
 pub fn timestamp(seconds: u64) -> String {
     let (year, month, day) = date(seconds);
