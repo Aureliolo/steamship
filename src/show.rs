@@ -30,15 +30,12 @@ const LABEL: usize = 10;
 /// program reads, as `--json` asks.
 static DIVERTED: AtomicBool = AtomicBool::new(false);
 
-/// Sends what is shown for a person to standard error from now on.
-///
 /// Standard output then holds only what a program reads: a summary, and GitHub Actions' workflow
 /// commands, which it reads from standard output alone.
 pub fn divert() {
     DIVERTED.store(true, Ordering::Relaxed);
 }
 
-/// Whether standard output is kept for what a program reads, after [`divert`].
 #[must_use]
 pub fn diverted() -> bool {
     DIVERTED.load(Ordering::Relaxed)
@@ -48,22 +45,18 @@ pub fn diverted() -> bool {
 static NOTES_ONLY: Mutex<Option<String>> = Mutex::new(None);
 
 /// Shows each failure from now on as a note that opens with `unmade`, what was not done.
-/// The command's outcome is already said.
 pub fn failures_as_notes(unmade: &str) {
     if let Ok(mut held) = NOTES_ONLY.lock() {
         *held = Some(unmade.to_owned());
     }
 }
 
-/// Whether each step's line ends with how long it took, as `--times` asks.
 static TIMED: AtomicBool = AtomicBool::new(false);
 
-/// Ends the line of each step from now on with how long it took.
 pub fn time_steps() {
     TIMED.store(true, Ordering::Relaxed);
 }
 
-/// What came of a step, with how long it took after it when steps are timed.
 fn ended(value: &str, elapsed: Duration, timed: bool) -> String {
     if !timed {
         return value.to_owned();
@@ -80,7 +73,6 @@ fn ended(value: &str, elapsed: Duration, timed: bool) -> String {
     }
 }
 
-/// A line for a person, on standard output, or standard error once [`divert`]ed.
 macro_rules! say {
     ($($line:tt)*) => {
         if DIVERTED.load(Ordering::Relaxed) {
@@ -110,7 +102,6 @@ pub const HELP: Styles = Styles::styled()
     .error(RED.bold());
 
 /// steamship's ship, a line at a time, as the banner draws it: mast, sail, deck, hull and sea.
-/// The documentation site draws the same one.
 pub const SHIP: [&str; 5] = [
     "      |\\",
     "      | \\",
@@ -119,10 +110,8 @@ pub const SHIP: [&str; 5] = [
     " ~~~~~~~~~~~~~~~",
 ];
 
-/// What steamship does, beside the ship.
 pub const TAGLINE: &str = "uploads your build to Steam";
 
-/// A ship beside the name, the version and what steamship does.
 #[must_use]
 pub fn banner() -> String {
     let version = env!("CARGO_PKG_VERSION");
@@ -143,18 +132,14 @@ pub fn banner_on_terminal() {
     }
 }
 
-/// `steamship <command>`, the first thing a command shows.
 pub fn title(command: &str) {
     say!("{BOLD}steamship{BOLD:#} {DIM}{command}{DIM:#}");
 }
 
-/// A step: a label, then what it came to.
 pub fn field(label: &str, value: &str) {
     field_in(width(&[label]), label, value);
 }
 
-/// A list of labels and what each holds, such as an app's achievements, every value in one
-/// column however long a label runs.
 pub fn fields(rows: &[(String, String)]) {
     let labels: Vec<&str> = rows.iter().map(|(label, _)| label.as_str()).collect();
     let width = width(&labels);
@@ -163,8 +148,6 @@ pub fn fields(rows: &[(String, String)]) {
     }
 }
 
-/// The column values start at after `labels`: the usual one, or past the longest label by a
-/// space.
 fn width(labels: &[&str]) -> usize {
     labels
         .iter()
@@ -172,23 +155,18 @@ fn width(labels: &[&str]) -> usize {
         .fold(LABEL, usize::max)
 }
 
-/// A field whose value starts at `width`, so that it lines up with the others shown with it.
 fn field_in(width: usize, label: &str, value: &str) {
     say!("  {DIM}{label:<width$}{DIM:#}{value}");
 }
 
-/// A step that went as it should.
 pub fn done(label: &str, value: &str) {
     field(label, &format!("{GREEN}\u{2713}{GREEN:#} {value}"));
 }
 
-/// A step that did not go as it should.
 pub fn failed(label: &str, value: &str) {
     field(label, &format!("{RED}\u{2717}{RED:#} {value}"));
 }
 
-/// The label of a prompt, left for what is typed to follow on the same line.
-///
 /// # Errors
 ///
 /// When it cannot be shown.
@@ -197,7 +175,6 @@ pub fn prompt(label: &str) -> io::Result<()> {
     io::stdout().flush()
 }
 
-/// The command's outcome, when it is what was asked for.
 pub fn success(headline: &str, detail: &str) {
     say!("  {GREEN}\u{2713}{GREEN:#} {BOLD}{headline}{BOLD:#}");
     if !detail.is_empty() {
@@ -224,7 +201,6 @@ pub fn failure(headline: &str, reason: &str, hint: Option<Hint<'_>>) {
     }
 }
 
-/// What to do next, under the failures it follows.
 pub fn hint(hint: Hint<'_>) {
     hinted(hint);
 }
@@ -235,10 +211,8 @@ pub fn plain(text: &str) {
     anstream::print!("{text}");
 }
 
-/// Writes a GitHub Actions workflow command.
-///
-/// The runner reads them from standard output and standard error alike. They go to standard error
-/// so that standard output holds only what a program reads.
+/// The runner reads them from standard output and standard error alike, so they go to standard
+/// error and standard output holds only what a program reads.
 pub fn workflow(text: &str) {
     anstream::eprint!("{text}");
 }
@@ -253,8 +227,6 @@ fn hinted(
     anstream::eprintln!("    {DIM}{before}{DIM:#}{CYAN}{command}{CYAN:#}{DIM}{after}{DIM:#}");
 }
 
-/// That steamship `latest` is out while this is `this`, and `how` to upgrade, set apart from what
-/// the command itself printed.
 pub fn upgrade(latest: &str, this: &str, how: Hint<'_>) {
     anstream::eprintln!();
     anstream::eprintln!(
@@ -263,7 +235,6 @@ pub fn upgrade(latest: &str, this: &str, how: Hint<'_>) {
     hinted(how);
 }
 
-/// What to do after a failure: `before`, then a `command` to run, then `after`.
 #[derive(Debug, Clone, Copy)]
 pub struct Hint<'text> {
     pub before: &'text str,
@@ -271,23 +242,19 @@ pub struct Hint<'text> {
     pub after: &'text str,
 }
 
-/// More about a failure, under it.
 pub fn note(line: &str) {
     anstream::eprintln!("    {DIM}{line}{DIM:#}");
 }
 
-/// Text to be copied elsewhere as it is, after a blank line and without colour or indent added.
 pub fn verbatim(text: &str) {
     anstream::println!();
     anstream::print!("{text}");
 }
 
-/// A line of another program's that steamship has no meaning for, passed on, set apart.
 pub fn aside(line: &str) {
     say!("    {DIM}{line}{DIM:#}");
 }
 
-/// `count` `noun`s, the count in groups of three digits.
 #[must_use]
 pub fn counted(count: usize, noun: &str) -> String {
     let digits = count.to_string();
@@ -326,7 +293,6 @@ pub fn took(elapsed: Duration) -> String {
     }
 }
 
-/// How long each frame of a spinner is shown.
 const FRAME: Duration = Duration::from_millis(90);
 
 /// Draws a spinner on `out` until `running` goes false, then clears its line. Each frame is drawn
@@ -392,7 +358,6 @@ pub struct Spinner {
 }
 
 impl Spinner {
-    /// Starts showing `label` and `text`; `clock` adds the time it has taken.
     #[must_use]
     pub fn start(label: &str, text: &str, clock: bool) -> Self {
         if DIVERTED.load(Ordering::Relaxed) {
@@ -402,7 +367,6 @@ impl Spinner {
         }
     }
 
-    /// A spinner for a step that began at `started`, drawn on `out`, or written once without.
     fn begun<Out>(label: &str, text: &str, clock: bool, started: Instant, out: Option<Out>) -> Self
     where
         Out: Write + Send + 'static,
@@ -429,7 +393,6 @@ impl Spinner {
         }
     }
 
-    /// How long the step has taken so far.
     #[must_use]
     pub fn elapsed(&self) -> Duration {
         self.started.elapsed()
@@ -446,39 +409,33 @@ impl Spinner {
         }
     }
 
-    /// Stops the spinner and returns the step's label, for what came of it.
     fn stop(mut self) -> String {
         self.halt();
         mem::take(&mut self.label)
     }
 
-    /// What came of the step, timed when steps are.
     fn ended(&self, value: &str) -> String {
         ended(value, self.elapsed(), TIMED.load(Ordering::Relaxed))
     }
 
-    /// Ends the step as done.
     pub fn done(self, value: &str) {
         let value = self.ended(value);
         let label = self.stop();
         done(&label, &value);
     }
 
-    /// Ends the step as failed.
     pub fn failed(self, value: &str) {
         let value = self.ended(value);
         let label = self.stop();
         failed(&label, &value);
     }
 
-    /// Ends a step that could not be taken, for a reason that is no fault.
     pub fn skipped(self, value: &str) {
         let value = self.ended(value);
         let label = self.stop();
         field(&label, &value);
     }
 
-    /// Stops the spinner while something else is shown, and starts it again after.
     #[must_use]
     pub fn around<Show>(self, show: Show, text: &str, clock: bool) -> Self
     where

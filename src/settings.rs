@@ -12,7 +12,6 @@ use crate::vdf::{self, Block, Pair, Value};
 
 pub const SNAPSHOT: &str = "settings.vdf";
 
-/// Where the snapshot lies beside the build script `script`.
 #[must_use]
 pub fn snapshot_beside(script: &Path) -> PathBuf {
     script
@@ -42,8 +41,6 @@ const BOOKKEEPING: [&str; 4] = [
     "encryptedmanifests",
 ];
 
-/// `app`'s settings in steamcmd's `console`, where `app_info_print` printed them.
-///
 /// # Errors
 ///
 /// As [`release::info_from_console`], in the words of settings.
@@ -51,7 +48,6 @@ pub fn from_console(console: &str, app: u32) -> Result<Block, release::Unread> {
     release::info_from_console(console, app, "settings").map(|shown| kept(&shown))
 }
 
-/// What of `shown` is kept: see the module's description.
 fn kept(shown: &Block) -> Block {
     let pairs = shown
         .pairs
@@ -85,7 +81,6 @@ fn kept(shown: &Block) -> Block {
     Block { pairs }
 }
 
-/// The pairs of `block` whose keys are among `keys`, in order.
 fn only(block: &Block, keys: &[&str]) -> Block {
     Block {
         pairs: block
@@ -110,12 +105,9 @@ fn without_bookkeeping(block: &Block) -> Vec<Pair> {
         .collect()
 }
 
-/// Whether `settings` hold Steam Cloud, and for whom, said plainly.
-///
-/// An app with none set up in Steamworks has no `ufs` section at all, which a snapshot alone
-/// cannot tell from one that left it out. Cloud kept to developers passes every comparison while
-/// players have none, and Steamworks has ticked that for an app by itself the first time its
-/// Cloud was saved.
+/// An app with none set up in Steamworks has no `ufs` section, which a snapshot alone cannot tell
+/// from one that left it out. Cloud kept to developers passes every comparison while players have
+/// none.
 #[must_use]
 pub fn cloud(settings: &Block) -> &'static str {
     match settings.block("ufs") {
@@ -128,11 +120,8 @@ pub fn cloud(settings: &Block) -> &'static str {
     }
 }
 
-/// What `settings` show of the app's Steam Input page.
-///
-/// That is its defaults by their names there, where a configuration the game bundles is kept, the
-/// Steam Deck's touchscreen mode, and the controllers opted in. An app has no defaults until they
-/// are chosen there, and a Steam Deck has given a demo with none no input from its controls.
+/// An app has no defaults until they are chosen there, and a Steam Deck gives a demo with none no
+/// input from its controls.
 #[must_use]
 pub fn controls(settings: &Block) -> String {
     let config = |key: &str| settings.block("config")?.text(key);
@@ -185,9 +174,8 @@ pub fn controls(settings: &Block) -> String {
     )
 }
 
-/// The path from the install folder that `settings` give the app's Steam Input action manifest,
-/// when its Default Controller Configuration is one the game bundles. It is empty when they give
-/// none.
+/// The action manifest's path from the install folder, when the Default Controller Configuration
+/// is one the game bundles. Empty when they give none.
 #[must_use]
 pub fn action_manifest(settings: &Block) -> Option<&str> {
     let config = settings.block("config")?;
@@ -195,10 +183,8 @@ pub fn action_manifest(settings: &Block) -> Option<&str> {
     (config.text(controller) == Some(BUNDLED)).then(|| config.text(MANIFEST).map_or("", str::trim))
 }
 
-/// The systems depot `depot` installs on as `settings` show it, by their names in `oslist`. None
-/// when it installs on every one, or when the settings do not show it.
-///
-/// A depot another app shares installs by its own `oslist` as well, so it is read the same way.
+/// None when it installs on every system or the settings do not show it. A depot another app
+/// shares installs by its own `oslist` too.
 #[must_use]
 pub fn depot_systems(settings: &Block, depot: u32) -> Vec<String> {
     settings
@@ -207,8 +193,6 @@ pub fn depot_systems(settings: &Block, depot: u32) -> Vec<String> {
         .map_or_default(|listed| systems_of(listed.block("config")))
 }
 
-/// A default's name on the Steam Input page among `choices`, or its number when it is none of
-/// them.
 fn named(choices: &[(&str, &str)], value: &str) -> String {
     choices
         .iter()
@@ -219,8 +203,6 @@ fn named(choices: &[(&str, &str)], value: &str) -> String {
         )
 }
 
-/// `settings` for `app` as a snapshot file: Valve's own format, as `app_info_print` shows it.
-///
 /// # Errors
 ///
 /// A text that the format cannot hold, as [`vdf::write`] says.
@@ -253,8 +235,7 @@ pub fn install_folder(settings: &Block) -> Option<String> {
     })
 }
 
-/// Why `settings`, app `app`'s, are refused as the demo of the full game `full`: a demo is an app
-/// typed Demo whose base game is the full game.
+/// A demo is an app typed Demo whose base game is the full game.
 #[must_use]
 pub fn demo_of(settings: &Block, app: u32, full: u32) -> Vec<String> {
     let common = settings.block("common");
@@ -281,8 +262,6 @@ pub fn demo_of(settings: &Block, app: u32, full: u32) -> Vec<String> {
     wrong
 }
 
-/// The defaults the Steam Input page sets, by their key in `config`, their name on the page, and
-/// the choices it offers for them by value and name.
 const CONTROLS: [(&str, &str, Choices); 2] = [
     (
         "steamcontrollertemplateindex",
@@ -308,7 +287,6 @@ const CONTROLS: [(&str, &str, Choices); 2] = [
     ),
 ];
 
-/// The choices a select on the Steam Input page offers, by value and name.
 type Choices = &'static [(&'static str, &'static str)];
 
 /// The value of a default that is the game's own configuration, read from the action manifest
@@ -319,7 +297,6 @@ const BUNDLED: &str = "13";
 /// Default Controller Configuration.
 const MANIFEST: &str = "steaminputmanifestpath";
 
-/// The key in `config` of the Steam Deck's touchscreen mode, and the modes by value and name.
 const DECK_TOUCHSCREEN: &str = "steamdecktouchscreen";
 const DECK_MODES: [(&str, &str); 6] = [
     ("5", "None"),
@@ -330,7 +307,6 @@ const DECK_MODES: [(&str, &str); 6] = [
     ("4", "Touch API Pass-through"),
 ];
 
-/// The key in `config` of the controllers opted into Steam Input, and each one's bits in it.
 const OPTED_IN: &str = "steamconfigurator3rdpartynative";
 const CONTROLLERS: [(u32, &str); 5] = [
     (2, "Xbox"),
@@ -340,12 +316,8 @@ const CONTROLLERS: [(u32, &str); 5] = [
     (0xFFF0, "Any Future Devices"),
 ];
 
-/// Each Steam Input default the full game's settings `game` have that `settings` lack or set
-/// otherwise, which refuses them as the demo's.
-///
 /// A demo bundling a configuration of its own has that default whatever the game's is. `settings`
-/// are app `app`'s, and `game` app `full`'s. Without its defaults a Steam Deck gives a
-/// demo no input from its controls at all.
+/// are app `app`'s, and `game` app `full`'s.
 #[must_use]
 pub fn controls_unlike(settings: &Block, app: u32, game: &Block, full: u32) -> Vec<String> {
     let config = |of: &Block, key: &str| {
@@ -424,7 +396,6 @@ pub fn unlaunched(settings: &Block) -> Vec<String> {
     systems
 }
 
-/// A launch option as `settings` show it under `config`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Launch {
     /// Its key under `launch`, by which Steamworks numbers it from 0.
@@ -435,7 +406,6 @@ pub struct Launch {
     pub branch: Option<String>,
 }
 
-/// Each launch option `settings` show that names a program.
 #[must_use]
 pub fn launch_options(settings: &Block) -> Vec<Launch> {
     let Some(launch) = settings
@@ -470,11 +440,10 @@ pub fn launch_options(settings: &Block) -> Vec<Launch> {
 /// The app Steamworks' Common Redistributables are depots of.
 pub const REDISTRIBUTABLES: &str = "228980";
 
-/// Whether a player on `system`, or on any when none, installs content from a depot other than
-/// `uploaded`, as `settings` show the depots.
+/// Whether a player on `system`, or on any when none, installs content from a depot but `uploaded`.
 ///
-/// That is one of the app's own, or one another app shares with it. A Common Redistributable
-/// installs outside the install folder, and a DLC's depot only with the DLC, so neither counts.
+/// A Common Redistributable installs outside the install folder, and a DLC's depot only
+/// with the DLC, so neither counts.
 #[must_use]
 pub fn installs_beside(settings: &Block, system: Option<&str>, uploaded: &[u32]) -> bool {
     let Some(depots) = settings.block("depots") else {
@@ -534,7 +503,6 @@ fn own_depots(settings: &Block) -> Vec<(u32, &Block)> {
     })
 }
 
-/// The systems a `config` block's `oslist` names, such as `windows` and `linux`.
 fn systems_of(config: Option<&Block>) -> Vec<String> {
     config
         .and_then(|config| config.text("oslist"))
@@ -546,8 +514,6 @@ fn systems_of(config: Option<&Block>) -> Vec<String> {
         })
 }
 
-/// Reads a snapshot's `text`, which must be `app`'s.
-///
 /// # Errors
 ///
 /// When the text is not one block named by an app ID, or names another app.
@@ -572,14 +538,10 @@ pub fn read(text: &str, app: u32) -> Result<Block, String> {
     Ok(settings.clone())
 }
 
-/// A way Steam's settings and the file's differ, each by the path of keys to it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Drift {
-    /// In the file, not on Steam.
     NotOnSteam(String),
-    /// On Steam, not in the file.
     NotInFile(String),
-    /// One thing on Steam and another in the file.
     Differs {
         path: String,
         steam: String,
@@ -653,7 +615,6 @@ fn shown(value: &Value) -> String {
 mod tests {
     use super::*;
 
-    /// steamcmd's console as it printed Falcon Ridge Overseer's app info, trimmed.
     const CONSOLE: &str = "Logging in user 'ACCOUNT' [U:1:1] to Steam Public...OK\n\
         AppID : 1000010, change number : 39317222/39317222, last change : Tue Sep 29 2026 \n\
         \"1000010\"\n{\n\
@@ -690,9 +651,6 @@ mod tests {
         }\n\
         Unloading Steam API...OK\n";
 
-    /// A demo's settings, each section shaped as steamcmd printed a public demo's and a released
-    /// game's: typed Demo with its base game as `parent`, a launch option for Windows, and depots
-    /// for Windows and Linux beside a Common Redistributable's.
     const DEMO: &str = "\"1000070\"\n{\n\
         \t\"common\"\n\t{\n\
         \t\t\"name\"\t\t\"Sample Demo\"\n\
@@ -731,8 +689,6 @@ mod tests {
         from_console(text, 1_000_070).unwrap()
     }
 
-    /// `DEMO` with the Steam Input defaults `controls` in its `config`, written as a snapshot
-    /// holds them.
     fn controlled(controls: &[(&str, &str)]) -> Block {
         let installdir = "\t\t\"installdir\"\t\t\"SampleDemo\"\n";
         let mut lines = installdir.to_owned();
