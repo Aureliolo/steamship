@@ -28,7 +28,6 @@ fn steamship_run_with_nothing_says_what_it_does_and_exits_0_but_a_command_missin
     );
 }
 
-/// The SBOM a release of this version would publish, with `sha256` as this system's binary's.
 fn sbom_listing(sha256: &str) -> String {
     let version = env!("CARGO_PKG_VERSION");
     let target = itself::target().unwrap();
@@ -38,7 +37,6 @@ fn sbom_listing(sha256: &str) -> String {
     )
 }
 
-/// `self check`, which reads releases from `host`.
 fn self_check(host: &str) -> (Option<i32>, String, String) {
     let home = tempfile::tempdir().unwrap();
     steamship(

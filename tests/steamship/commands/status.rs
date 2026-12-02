@@ -65,8 +65,6 @@ fn status_with_nothing_saved_says_to_log_in_changes_nothing_and_exits_3() {
     );
 }
 
-/// What `status` prints in a new home when run as `program`, with no `STEAMSHIP_TEST_CONPTY`.
-/// It exits 3, since nothing is saved there.
 #[cfg(windows)]
 fn status_of(program: &Path) -> String {
     let home = tempfile::tempdir().unwrap();
@@ -84,7 +82,6 @@ fn status_of(program: &Path) -> String {
     stdout
 }
 
-/// A new folder holding steamship.exe, and the package's files when `with_console` is set.
 #[cfg(windows)]
 fn installed(with_console: bool) -> tempfile::TempDir {
     let folder = tempfile::tempdir().unwrap();
@@ -163,8 +160,8 @@ fn status_in_ci_logs_in_with_the_login_handed_over_and_puts_it_where_steamcmd_lo
     );
 }
 
-/// A steamcmd stopped from outside as it starts, as one was on a macOS runner: exit 137, with a
-/// line added to its own connection log and nothing said of why.
+/// A steamcmd stopped from outside as it starts: exit 137, with a line added to its own
+/// connection log and nothing said of why.
 const KILLED: &str = "#!/bin/sh\n\
     logs=\"$HOME/Steam/logs\"\n\
     [ \"$(uname)\" = Darwin ] && logs=\"$HOME/Library/Application Support/Steam/logs\"\n\
@@ -530,7 +527,6 @@ fn status_on_a_terminal_starts_with_the_banner() {
     );
 }
 
-/// A session bus that hangs up on everyone who connects, at a socket in the folder given back.
 #[cfg(target_os = "linux")]
 fn broken_bus() -> (tempfile::TempDir, String) {
     let folder = tempfile::tempdir().unwrap();

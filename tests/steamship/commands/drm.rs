@@ -7,9 +7,6 @@ use steamship::steamcmd;
 
 use crate::{faked_with, packed_login, saved_login, steamship};
 
-/// A steamcmd that wraps as steamcmd 1788292693 did an executable importing `GetModuleHandleA`:
-/// it writes the wrapped one where it was told and says so, keeping what it was started with in
-/// `args`.
 const WRAPS: &str = "#!/bin/sh\n\
     echo \"$*\" > \"$HOME/args\"\n\
     while [ $# -gt 0 ] && [ \"$1\" != +drm_wrap ]; do shift; done\n\
@@ -18,8 +15,6 @@ const WRAPS: &str = "#!/bin/sh\n\
     printf \"$STEAMSHIP_FAKE_WRAPPED\" > \"$4\"\n\
     echo \"DRM wrap completed; output is in $4\"\n";
 
-/// A steamcmd whose DRM wrap Valve's tool refuses, as it refused Falcon Ridge Overseer's Godot
-/// executable.
 const REFUSES_WRAP: &str = "#!/bin/sh\n\
     echo \"$*\" > \"$HOME/args\"\n\
     echo \"Logging in user 'build_bot' [U:1:1] to Steam Public...OK\"\n\

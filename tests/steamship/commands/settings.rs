@@ -17,7 +17,6 @@ fn app_info_cut_off_before_its_closing_brace_fails_settings_and_promote_saying_i
     let (_project, script) = project(false);
     let script = script.to_str().unwrap();
     let (silent, _unasked) = web_api::<&str>(vec![]);
-    // Each names what its command asked for.
     for (args, asked) in [
         (["settings", "1000"].as_slice(), "settings"),
         (
@@ -39,9 +38,6 @@ fn app_info_cut_off_before_its_closing_brace_fails_settings_and_promote_saying_i
     }
 }
 
-/// A steamcmd that prints app 1000's info as steamcmd 1788292693 printed Falcon Ridge
-/// Manager's, trimmed, with the executable `executable`, keeping what it was started with in
-/// `args`.
 fn app_info(executable: &str) -> String {
     format!(
         "#!/bin/sh\n\
@@ -161,7 +157,6 @@ fn settings_are_shown_saved_and_checked_leaving_steams_bookkeeping_out() {
         "{checked}"
     );
 
-    // Someone changed the executable in Steamworks.
     let changed = faked_with(&app_info("spacewar.x86_64"));
     saved_login(changed.path());
     let (drifted, shown, why) = steamship(

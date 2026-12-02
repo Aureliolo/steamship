@@ -17,7 +17,6 @@ use crate::{
     failure, faked_with, project, recorded, saved_login, steamship, upload, workshop_item,
 };
 
-/// `steamship install` with `STEAMSHIP_HOME` set to `home`, or with no environment at all.
 fn run(home: Option<&Path>) -> (Option<i32>, String, String) {
     steamship(&["install"], home, &[])
 }
@@ -102,12 +101,10 @@ fn install_says_where_it_could_not_find_a_home_and_exits_1() {
     );
 }
 
-/// The page that describes the home, as it is in the repository.
 fn install_page() -> String {
     fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/install.md")).unwrap()
 }
 
-/// A steamcmd that builds an upload as `BuildID` 4242 and publishes a Workshop item as 777.
 const BUILDING_AND_PUBLISHING: &str = "#!/bin/sh\n\
     case \" $* \" in\n\
     *' +run_app_build '*)\n\

@@ -11,11 +11,8 @@ use crate::{
     steamship, web_api,
 };
 
-/// Keeps a file out of a removal's reach until dropped.
-///
-/// Unix, for a user who is not root, does it with permissions: none on the file, and a folder
-/// whose entries cannot change. Windows does it by holding the file open and sharing it with
-/// nobody, which is what a virus scanner or an open editor does to a file there.
+/// Unix does it with permissions, for a user who is not root. Windows holds the file open and
+/// shares it with nobody, as a virus scanner or an open editor does.
 struct Kept {
     #[cfg(unix)]
     path: PathBuf,
@@ -57,8 +54,6 @@ impl Drop for Kept {
     }
 }
 
-/// A file that cannot be removed, in a folder of its own inside `parent`, so that clearing
-/// `parent` fails.
 fn stuck_in(parent: &Path, folder: &str) -> Kept {
     let file = parent.join(folder).join("file");
     fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -274,8 +269,6 @@ fn a_working_folder_that_cannot_be_cleared_fails_logout_once_the_login_is_gone()
     assert!(!saved.exists() && !account.exists());
 }
 
-/// A login `file` carried in `folder` of a home, beside a file in it that cannot be removed, and
-/// `logout` run on it. Whether the login file is left, the exit code, and what it printed.
 fn logout_beside_a_stuck_file(folder: &str, file: &str) -> (bool, Option<i32>, String, String) {
     let home = forgetting_home();
     let carried = write(home.path(), &format!("{folder}/{file}"), TOKEN);
@@ -303,8 +296,6 @@ fn a_carried_login_goes_even_when_its_folder_cannot_be_cleared() {
     }
 }
 
-/// A steamcmd that logs in, waits at its console, and installs the app it is typed `app_update`
-/// for, on the friends branch, as build 4100.
 const FETCHES_ANY_APP: &str = "#!/bin/sh\n\
     folder=\n\
     while [ $# -gt 0 ]; do\n\
@@ -326,8 +317,6 @@ const FETCHES_ANY_APP: &str = "#!/bin/sh\n\
     printf 'Steam>'\n\
     read -r quit\n";
 
-/// Fetches the friends branch of each of `apps` with `--keep-password`, so that a password is
-/// kept for each.
 fn keep_passwords(home: &Path, apps: &[&str]) {
     saved_login(home);
     for app in apps {
@@ -340,7 +329,6 @@ fn keep_passwords(home: &Path, apps: &[&str]) {
     }
 }
 
-/// What the store keeps for `home`, as its kinds in order.
 fn kept_kinds(home: &Path) -> Vec<&'static str> {
     let mut kinds: Vec<&'static str> = common::store::kept_for(home)
         .unwrap()
@@ -351,7 +339,6 @@ fn kept_kinds(home: &Path) -> Vec<&'static str> {
     kinds
 }
 
-/// Whether a fetch of app `app`'s friends branch with no password given finds one kept.
 fn finds_a_password(home: &Path, app: &str) -> bool {
     saved_login(home);
     let (code, stdout, stderr) = fetching(home, &[app, "--branch", "friends"], &[]);
@@ -400,7 +387,6 @@ fn logout_forgets_the_branch_passwords_of_a_home_that_kept_no_key() {
     assert_eq!(kept_kinds(home.path()), Vec::<&str>::new());
 }
 
-/// Copies the folder `from` and all it holds to the empty folder `to`.
 fn copy_tree(from: &Path, to: &Path) {
     for entry in fs::read_dir(from).unwrap() {
         let entry = entry.unwrap();
@@ -414,7 +400,6 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
-/// Homes beside another, whose key and passwords are forgotten by `logout` before they go.
 struct Beside(Vec<tempfile::TempDir>);
 
 impl Drop for Beside {

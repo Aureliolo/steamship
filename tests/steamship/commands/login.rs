@@ -89,13 +89,8 @@ fn login_that_steamcmd_ends_badly_exits_1_and_remembers_nothing() {
     assert!(!home.path().join("account").exists());
 }
 
-/// A home whose steamcmd asks for a password, keeps what was typed in `typed` in the home, and
-/// logs in only when that was `hunter2`. Otherwise it refuses it as steamcmd does.
-///
-/// With `STEAMSHIP_FAKE_GUARD` set to `code` it then asks for a Steam Guard code, kept in `code`
-/// and taken only when it is `AB12C`. Set to `app`, it waits for the login to be approved in the
-/// Steam Mobile app, and says something steamship has no meaning for meanwhile. With
-/// `STEAMSHIP_FAKE_DENY` set the approval never comes.
+/// `STEAMSHIP_FAKE_GUARD` set to `code` asks for a Steam Guard code, `app` waits for approval in
+/// the Steam Mobile app. `STEAMSHIP_FAKE_DENY` withholds the approval.
 fn asking() -> tempfile::TempDir {
     faked_with(
         "#!/bin/sh\n\
@@ -124,7 +119,6 @@ fn asking() -> tempfile::TempDir {
     )
 }
 
-/// `steamship login` in `home`, with `typed` piped to it as a script would, and `variables` set.
 fn login_typing(
     home: &Path,
     typed: &str,
@@ -256,9 +250,8 @@ fn login_never_approved_says_so_and_exits_1() {
     assert!(!home.path().join("account").exists());
 }
 
-/// A line that runs `steamship login` with no account named, then shows how the terminal was
-/// left: on Unix its settings, and on Windows whether a line typed at the shell's own prompt
-/// is echoed, as it is only in the mode steamship found it in.
+/// Shows how the terminal was left: on Unix its settings, on Windows whether a line typed at the
+/// shell's own prompt is echoed.
 fn login_then_look() -> String {
     let steamship = env!("CARGO_BIN_EXE_steamship");
     // A line reaches `cmd` with its quotes escaped as other programs read them, which `cmd` does
@@ -286,8 +279,6 @@ fn backspace_at_a_prompt_takes_the_character_off_the_screen_with_colour_turned_o
     typing_a_bad_account(&[("STEAMSHIP_NO_UPDATE_CHECK", "1"), ("NO_COLOR", "1")]);
 }
 
-/// Types an account name that is not one at `steamship login`, with `variables` set, taking a
-/// character back on the way.
 fn typing_a_bad_account(variables: &[(&str, &str)]) {
     let home = tempfile::tempdir().unwrap();
     let mut session = Session::start_with(&login_then_look(), home.path(), variables);
@@ -296,7 +287,6 @@ fn typing_a_bad_account(variables: &[(&str, &str)]) {
         session.seen().contains("uploads your build to Steam"),
         "the banner on a terminal"
     );
-    // A character of each length UTF-8 has, which are read as whole characters.
     session.type_in("+qx\u{7f}uit\u{e9}\u{20ac}\u{1f600}");
     session.wait_for("+quit\u{e9}\u{20ac}\u{1f600}");
     session.type_in("\r");
@@ -308,7 +298,6 @@ fn typing_a_bad_account(variables: &[(&str, &str)]) {
     );
 }
 
-/// Checks that `session`'s terminal is as steamship found it, once steamship has `exited` so.
 #[cfg(windows)]
 fn looks_as_it_was(session: &mut Session, exited: &str) {
     session.wait_for(exited);
@@ -355,7 +344,6 @@ fn login_on_a_terminal_hides_the_password_and_waits_for_approval_with_a_spinner(
     // Drawn over and over on a terminal, with how long it has been, where elsewhere it would be
     // written once, ending in "...".
     session.wait_for(" waiting for you in the Steam Mobile app ");
-    // Then the Web API key is offered, and Enter alone skips it.
     session.wait_for("Enter skips it");
     session.type_in("\r");
     session.wait_for("exited 0");
