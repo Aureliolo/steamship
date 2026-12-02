@@ -1195,7 +1195,6 @@ mod tests {
     use std::io::{ErrorKind, Read as _, Write as _};
     use std::net::TcpListener;
     use std::sync::mpsc;
-    use std::thread;
 
     use serde_json::json;
 

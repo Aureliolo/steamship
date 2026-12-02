@@ -499,8 +499,6 @@ impl Drop for Spinner {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
-
     use super::*;
 
     #[test]

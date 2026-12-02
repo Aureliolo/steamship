@@ -32,10 +32,7 @@ pub struct Pair {
 impl Block {
     /// Every value under `key`, in order. Keys match regardless of case, as they do in Valve's
     /// reader, and a key may repeat (`FileMapping` does).
-    pub fn all<'block, 'key>(
-        &'block self,
-        key: &'key str,
-    ) -> impl Iterator<Item = &'block Value> + use<'block, 'key> {
+    pub fn all<'block>(&'block self, key: &str) -> impl Iterator<Item = &'block Value> {
         self.pairs
             .iter()
             .filter(move |pair| pair.key.eq_ignore_ascii_case(key))

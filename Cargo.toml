@@ -111,24 +111,59 @@ default-members = ["."]
 # argue for itself rather than being appended quietly.
 
 [workspace.lints.rust]
-# unused_crate_dependencies is left off: it judges each target alone, so clap counts as unused in
-# the library and proptest in the binary. cargo-machete checks the manifest as a whole in CI.
+# unused_crate_dependencies and dead_code_pub_in_binary are left off: each judges every target
+# alone, so clap counts as unused in the library and a pub item the tests share as dead in each test
+# binary. cargo-machete checks the manifest as a whole in CI, and dead_code the library.
+# missing_docs is left off for the reason missing_docs_in_private_items is, under clippy below.
+# Off because stable rustc does not know them without a nightly feature: deprecated_llvm_intrinsic,
+# implicit_provenance_casts, multiple_supertrait_upcastable, must_not_suspend,
+# non_exhaustive_omitted_patterns, resolving_to_items_shadowing_supertrait_items,
+# shadowing_supertrait_items, unqualified_local_imports.
 unsafe_code = "deny"
+absolute_paths_not_starting_with_crate = "warn"
+ambiguous_negative_literals = "warn"
+closure_returning_async_block = "warn"
+deprecated_in_future = "warn"
+deprecated_safe_2024 = "warn"
+deref_into_dyn_supertrait = "warn"
+edition_2024_expr_fragment_specifier = "warn"
 elided_lifetimes_in_paths = "warn"
 explicit_outlives_requirements = "warn"
+ffi_unwind_calls = "warn"
+if_let_rescope = "warn"
+impl_trait_overcaptures = "warn"
+impl_trait_redundant_captures = "warn"
+keyword_idents_2018 = "warn"
+keyword_idents_2024 = "warn"
 let_underscore_drop = "warn"
+linker_info = "warn"
 macro_use_extern_crate = "warn"
 meta_variable_misuse = "warn"
 missing_copy_implementations = "warn"
 missing_debug_implementations = "warn"
+missing_unsafe_on_extern = "warn"
 non_ascii_idents = "warn"
+raw_borrows_via_references = "warn"
+redundant_imports = "warn"
 redundant_lifetimes = "warn"
+rust_2021_incompatible_closure_captures = "warn"
+rust_2021_incompatible_or_patterns = "warn"
+rust_2021_prefixes_incompatible_syntax = "warn"
+rust_2021_prelude_collisions = "warn"
+rust_2024_guarded_string_incompatible_syntax = "warn"
+rust_2024_incompatible_pat = "warn"
+rust_2024_prelude_collisions = "warn"
 single_use_lifetimes = "warn"
+tail_expr_drop_order = "warn"
 trivial_casts = "warn"
 trivial_numeric_casts = "warn"
 unit_bindings = "warn"
 unnameable_types = "warn"
 unreachable_pub = "warn"
+unsafe_attr_outside_unsafe = "warn"
+unsafe_op_in_unsafe_fn = "warn"
+unstable_features = "warn"
+unused_extern_crates = "warn"
 unused_import_braces = "warn"
 unused_lifetimes = "warn"
 unused_macro_rules = "warn"

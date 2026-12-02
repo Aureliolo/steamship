@@ -122,7 +122,7 @@ fn measure(file: &RgbaImage, served: &RgbImage) -> Likeness {
 
 #[cfg(test)]
 mod tests {
-    use image::{ImageBuffer, Rgb, RgbImage, Rgba, RgbaImage};
+    use image::{ImageBuffer, Rgb, Rgba};
 
     use super::*;
 
