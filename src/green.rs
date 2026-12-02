@@ -5,14 +5,12 @@ use std::path::Path;
 
 use crate::project::{git, git_held, git_run, short};
 
-/// The commit an upload is made from, and whether the green branch held it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shipped {
     pub commit: String,
     pub green: bool,
 }
 
-/// Where a commit stands against origin's green branch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Standing {
     /// The commit is the branch's tip or one of its ancestors.
@@ -21,7 +19,6 @@ pub enum Standing {
     Off { tip: Option<String> },
 }
 
-/// Whether a commit that is not green is let through.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Policy {
     Required,
@@ -29,7 +26,6 @@ pub enum Policy {
 }
 
 impl Policy {
-    /// `Allowed` when `allow_ungreen`, as `--allow-ungreen` asks.
     #[must_use]
     pub const fn from_flag(allow_ungreen: bool) -> Self {
         if allow_ungreen {
@@ -40,13 +36,11 @@ impl Policy {
     }
 }
 
-/// The commit at `root`'s HEAD, refused unless origin's `branch` holds it. Under `Allowed` it is
-/// let through, and `green` says which it was.
+/// Under `Allowed` a commit off the branch is let through, and `green` says which it was.
 ///
 /// # Errors
 ///
-/// When Git cannot be run, `root` is in no repository, or the commit is not on `branch` and the
-/// policy is `Required`.
+/// When Git fails, or the commit is off `branch` under `Required`.
 pub fn require(root: &Path, branch: &str, policy: Policy) -> Result<Shipped, String> {
     let commit = git(root, &["rev-parse", "HEAD"])?;
     let required = policy == Policy::Required;
@@ -64,11 +58,9 @@ pub fn require(root: &Path, branch: &str, policy: Policy) -> Result<Shipped, Str
     }
 }
 
-/// Whether `commit` is on origin's `branch`, asked of the remote.
-///
 /// # Errors
 ///
-/// When Git cannot be run or origin cannot be asked.
+/// When Git fails or origin cannot be asked.
 pub fn standing(root: &Path, branch: &str, commit: &str) -> Result<Standing, String> {
     let Some(tip) = tip(root, branch)? else {
         return Ok(Standing::Off { tip: None });
@@ -92,15 +84,12 @@ pub fn standing(root: &Path, branch: &str, commit: &str) -> Result<Standing, Str
     }
 }
 
-/// Whether `commit`, which may be abbreviated, is HEAD or one of its ancestors at `root`.
-///
-/// It reads the checkout alone, whose history [`crate::project::pushed`] fetches whole for green's
-/// tip. A commit missing from that history, or an abbreviation of more than one, is not in it.
-/// Missing history, as in a shallow clone, can only make a commit look absent, never present.
+/// Reads the checkout alone, whose history [`crate::project::pushed`] fetches whole for green's
+/// tip. Missing history, as in a shallow clone, can only make a commit look absent, never present.
 ///
 /// # Errors
 ///
-/// When Git cannot be run or cannot compare the two.
+/// When Git cannot compare the two.
 pub fn in_history(root: &Path, commit: &str) -> Result<bool, String> {
     let named = format!("{commit}^{{commit}}");
     // A partial clone holds every commit of HEAD's history, so one it lacks is outside it, and is
@@ -122,17 +111,14 @@ pub fn in_history(root: &Path, commit: &str) -> Result<bool, String> {
     }
 }
 
-/// The commit origin's `branch` is at, when origin has the branch.
-///
 /// # Errors
 ///
-/// When Git cannot be run or origin cannot be asked.
+/// When Git fails or origin cannot be asked.
 pub fn tip(root: &Path, branch: &str) -> Result<Option<String>, String> {
     let reference = format!("refs/heads/{branch}");
     git(root, &["ls-remote", "origin", &reference]).map(|printed| tip_of(&printed))
 }
 
-/// The commit `git ls-remote` printed for the branch, when it printed one.
 fn tip_of(printed: &str) -> Option<String> {
     printed
         .lines()

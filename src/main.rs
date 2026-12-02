@@ -120,7 +120,6 @@ fn main() -> ExitCode {
     code
 }
 
-/// Prints the completions of `shell` for the command line.
 fn run_completions(shell: clap_complete::Shell) -> ExitCode {
     clap_complete::generate(shell, &mut Cli::command(), "steamship", &mut io::stdout());
     ExitCode::SUCCESS
@@ -220,8 +219,7 @@ fn run(command: Command) -> ExitCode {
     }
 }
 
-/// Whether a newer steamship is out, found out while the command runs, when a person at a
-/// terminal would be told.
+/// Only when a person at a terminal would be told.
 fn update_check() -> Option<update::Check> {
     if !update::wanted(|name| env::var_os(name), io::stderr().is_terminal()) {
         return None;

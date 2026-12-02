@@ -15,8 +15,6 @@ use crate::webapi::Leaderboard;
 /// The longest name Steam takes, in bytes.
 const LONGEST: usize = 128;
 
-/// What the file holds: the app it is for, if it says, the leaderboards in its order, and the
-/// templates of dated leaderboards.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listed {
     pub app: Option<u64>,
@@ -24,7 +22,6 @@ pub struct Listed {
     pub templates: Vec<Template>,
 }
 
-/// How often a games-kit leaderboard with a `period` starts a new board.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Period {
     Day,
@@ -70,7 +67,6 @@ pub struct Template {
 }
 
 impl Template {
-    /// Whether the game made the board `name` from this template.
     #[must_use]
     pub fn made(&self, name: &str) -> bool {
         name.strip_prefix(self.board.name.as_str())
@@ -79,7 +75,6 @@ impl Template {
     }
 }
 
-/// The leaderboards and templates of every file, as [`together`] gathers them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Wanted {
     pub leaderboards: Vec<Leaderboard>,
@@ -97,19 +92,14 @@ impl Wanted {
     }
 }
 
-/// Reads the file's `text`: an object with a `leaderboards` list, or a list of games-kit's
-/// records, of which those typed `leaderboard` are read by the name in `steam`.
+/// Reads the file's `text`.
 ///
-/// Each entry has its `name`, `sort` (`ascending` or `descending`) and `display` (`numeric`,
-/// `seconds` or `milliseconds`), `trusted_writes` and `friends_only` when they are set, and a
-/// `period` that makes it a [`Template`]. Other
-/// keys, among them a record's `upload` and `details`, which the game sends with each score, are
-/// left alone.
+/// A list of games-kit's records is read by the `steam` name of those typed `leaderboard`. Other
+/// keys, such as `upload` and `details`, are left alone.
 ///
 /// # Errors
 ///
-/// When the text is neither, an entry lacks its name, sort or display or has one Steam does not
-/// take, a value has the wrong type, or a name is there twice.
+/// When the text is neither, an entry is missing a field or has a bad one, or a name repeats.
 pub fn read(text: &str) -> Result<Listed, String> {
     let file: Value = serde_json::from_str(text).map_err(|error| format!("not JSON: {error}"))?;
     let mut entries = Vec::new();
@@ -164,11 +154,11 @@ pub const SAVED: [List; 1] = [List {
     fields: &["name", "sort", "display", "trusted_writes", "friends_only"],
 }];
 
-/// `held`, Steam's leaderboards for `app`, as a file [`read`] reads back as the same boards.
+/// Written as a file [`read`] reads back as the same boards.
 ///
 /// # Errors
 ///
-/// When a board has no display type, which a file cannot give. The error names each such board.
+/// When a board has no display type, naming each.
 pub fn saved(app: u32, held: &[Leaderboard]) -> Result<String, String> {
     let undisplayed: Vec<&str> = held
         .iter()
@@ -284,12 +274,9 @@ fn leaderboard(
     Ok((board, period))
 }
 
-/// The leaderboards of the `files`, each read and named, of each in turn.
-///
 /// # Errors
 ///
-/// When a leaderboard or template is in two of the files, naming both, or a leaderboard has a
-/// name one of the templates makes, so that two records would write to one board.
+/// When two records would write to one board.
 pub fn together(files: Vec<(String, Listed)>) -> Result<Wanted, String> {
     let mut whole = Wanted::default();
     let mut from: BTreeMap<String, String> = BTreeMap::new();
@@ -322,14 +309,10 @@ pub fn together(files: Vec<(String, Listed)>) -> Result<Wanted, String> {
     Ok(whole)
 }
 
-/// A way Steam's leaderboards and the file's differ.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Drift {
-    /// In the file, not on Steam.
     NotOnSteam(String),
-    /// On Steam, not in the file.
     NotInFile(String),
-    /// A setting that is one thing on Steam and another in the file.
     Differs {
         name: String,
         field: &'static str,
@@ -416,11 +399,8 @@ fn display(display: &str) -> String {
     }
 }
 
-/// Every way `held`, Steam's leaderboards, differ from those the file `wants`.
-///
-/// First each of the file's in its order, then each board a template made, then those only Steam
-/// has, in Steam's. A template's own name is no board, so it is never missing: the game makes each
-/// period's board on first use.
+/// Every way `held`, Steam's leaderboards, differ from those the file `wants`. A template's own
+/// name is no board, so it is never missing: the game makes each period's board on first use.
 #[must_use]
 pub fn compare(wants: &Wanted, held: &[Leaderboard]) -> Vec<Drift> {
     let mut drift = Vec::new();
@@ -451,7 +431,6 @@ pub fn compare(wants: &Wanted, held: &[Leaderboard]) -> Vec<Drift> {
     drift
 }
 
-/// Each setting of `steam` that is not as the file's `wanted` has it, under `steam`'s name.
 fn settings(steam: &Leaderboard, wanted: &Leaderboard, drift: &mut Vec<Drift>) {
     let yes_no = |on: bool| if on { "yes" } else { "no" }.to_owned();
     for (field, on_steam, in_file) in [

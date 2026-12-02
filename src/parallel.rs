@@ -5,7 +5,7 @@ use std::num::NonZeroUsize;
 use std::panic;
 use std::thread;
 
-/// `each` of `items`, in their order, worked through on as many threads as the machine has cores.
+/// Results come back in the order of `items`.
 pub fn map<Item, Out, Each>(items: &[Item], each: Each) -> Vec<Out>
 where
     Item: Sync,

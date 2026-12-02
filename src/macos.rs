@@ -13,7 +13,6 @@ use zeroize::Zeroizing;
 
 use crate::keychain::{BRANCH_KIND, BRANCH_LABEL, Error, Item, KEY_KIND, LABEL, same_home};
 
-/// The Keychain's errSecItemNotFound.
 const NOT_FOUND: i32 = -25_300;
 
 /// errSecNoDefaultKeychain and errSecInteractionNotAllowed: no Keychain to use, as when no one is
@@ -28,7 +27,6 @@ fn failed(status: Status) -> Error {
     }
 }
 
-/// What the Keychain answered, with `missing` standing for an item it has not got.
 fn answered<Found>(answer: Result<Found, Status>, missing: Found) -> Result<Found, Error> {
     match answer {
         Ok(found) => Ok(found),
@@ -37,9 +35,6 @@ fn answered<Found>(answer: Result<Found, Status>, missing: Found) -> Result<Foun
     }
 }
 
-/// Whether the Keychain keeps `item`: a generic password whose service is the item's label and
-/// whose account is the item's own name.
-///
 /// # Errors
 ///
 /// When the Keychain cannot be searched.
@@ -55,8 +50,6 @@ pub fn has_secret(item: &Item) -> Result<bool, Error> {
     answered(found.map(|items| !items.is_empty()), false)
 }
 
-/// The secret the Keychain keeps as `item`, if it keeps one.
-///
 /// # Errors
 ///
 /// When the Keychain cannot be read.
@@ -68,7 +61,7 @@ pub fn kept_secret(item: &Item) -> Result<Option<Zeroizing<Vec<u8>>>, Error> {
     )
 }
 
-/// Keeps `secret` as `item`, in place of any kept before.
+/// Replaces any secret kept before.
 ///
 /// # Errors
 ///
@@ -81,9 +74,6 @@ pub fn keep_secret(item: &Item, secret: &[u8]) -> Result<(), Error> {
     set_generic_password_options(secret, options).map_err(failed)
 }
 
-/// The branch passwords the Keychain keeps for `home`: generic passwords whose service is the
-/// branch label and whose account is exactly the home, an app and a branch.
-///
 /// # Errors
 ///
 /// When the Keychain cannot be searched.
@@ -93,8 +83,6 @@ pub fn branch_items(home: &Path) -> Result<Vec<Item>, Error> {
     Ok(items)
 }
 
-/// Every key and branch password the Keychain keeps for steamship, whatever home it is kept for.
-///
 /// # Errors
 ///
 /// When the Keychain cannot be searched.
@@ -104,7 +92,6 @@ pub fn all_items() -> Result<Vec<Item>, Error> {
     Ok(items)
 }
 
-/// The items of `kind` whose generic password has the service `label`, for any home.
 fn listed(kind: &str, label: &str) -> Result<Vec<Item>, Error> {
     // Attributes alone, never the secrets, so the Keychain has nothing to ask permission for.
     let found = ItemSearchOptions::new()
@@ -129,7 +116,7 @@ fn listed(kind: &str, label: &str) -> Result<Vec<Item>, Error> {
     )
 }
 
-/// Removes `item`, and says whether it was kept.
+/// Says whether it was kept.
 ///
 /// # Errors
 ///

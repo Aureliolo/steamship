@@ -10,7 +10,6 @@ use serde_json::{Value, json};
 /// The folder of the home holding one file per app.
 pub const FOLDER: &str = "recorded-builds";
 
-/// One build set live on one branch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     pub app: u32,
@@ -25,13 +24,12 @@ pub struct Entry {
     pub rollback: bool,
 }
 
-/// The file recording `app`'s builds.
 #[must_use]
 pub fn file(home: &Path, app: u32) -> PathBuf {
     home.join(FOLDER).join(format!("{app}.json"))
 }
 
-/// The entries `text` holds, oldest first.
+/// Oldest first.
 ///
 /// # Errors
 ///
@@ -65,7 +63,6 @@ fn entry(value: &Value) -> Result<Entry, String> {
     })
 }
 
-/// `entries` as the file holds them.
 #[must_use]
 pub fn render(entries: &[Entry]) -> String {
     let list: Vec<Value> = entries
@@ -86,7 +83,7 @@ pub fn render(entries: &[Entry]) -> String {
     text
 }
 
-/// The builds recorded for `app`, oldest first. None when it has none yet.
+/// Oldest first, and empty when none are recorded yet.
 ///
 /// # Errors
 ///
@@ -105,8 +102,6 @@ pub fn load(home: &Path, app: u32) -> Result<Vec<Entry>, String> {
     }
 }
 
-/// Adds `added` to the builds recorded for its app.
-///
 /// # Errors
 ///
 /// When the file cannot be read, is not a list of builds, or cannot be written.

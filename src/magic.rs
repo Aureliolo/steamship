@@ -18,8 +18,6 @@ const PROGRAM_STARTS: [&[u8]; 9] = [
     b"\xca\xfe\xba\xbf",
 ];
 
-/// Whether `path` starts the way a program does.
-///
 /// # Errors
 ///
 /// When `path` cannot be read.
@@ -28,8 +26,6 @@ pub fn looks_like_program(path: &Path) -> io::Result<bool> {
     Ok(PROGRAM_STARTS.iter().any(|magic| start.starts_with(magic)))
 }
 
-/// Whether `path` starts the way a Windows executable does.
-///
 /// # Errors
 ///
 /// When `path` cannot be read.

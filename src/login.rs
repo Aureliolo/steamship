@@ -9,15 +9,11 @@ use crate::conversation::{self, Step};
 use crate::terminal::{Event, Reader};
 
 pub trait Person {
-    /// The password, typed.
-    ///
     /// # Errors
     ///
     /// When it cannot be read, or the person gives up.
     fn password(&mut self) -> io::Result<Zeroizing<String>>;
 
-    /// A Steam Guard code, typed.
-    ///
     /// # Errors
     ///
     /// As for [`Person::password`].
@@ -42,9 +38,6 @@ pub enum Ending {
     Refused(String),
 }
 
-/// Reads `output` to its end, answering each of steamcmd's prompts with what `person` types,
-/// written to `input`.
-///
 /// # Errors
 ///
 /// When the output cannot be read, the input cannot be written, or `person` gives no answer.
@@ -99,7 +92,7 @@ where
     Ok(refused.map_or(Ending::Finished, Ending::Refused))
 }
 
-/// Types `text` into steamcmd, and Enter, which a terminal sends as a carriage return.
+/// Enter is a carriage return, as a terminal sends it.
 fn answer<Input>(input: &mut Input, text: &str) -> io::Result<()>
 where
     Input: Write,
@@ -117,7 +110,6 @@ mod tests {
 
     use super::*;
 
-    /// A person who types the answers given and notes what they were shown.
     #[derive(Default)]
     struct Scripted {
         passwords: Vec<&'static str>,
@@ -155,7 +147,6 @@ mod tests {
         }
     }
 
-    /// Output that arrives in the chunks given, as a terminal delivers it.
     struct Chunks(Vec<&'static [u8]>);
 
     impl Read for Chunks {
@@ -261,7 +252,6 @@ mod tests {
         assert_eq!(person.seen, ["password", "code"]);
     }
 
-    /// One thing steamcmd says during a login.
     #[derive(Debug, Clone)]
     enum Say {
         Password { echoed: bool },
@@ -285,7 +275,6 @@ mod tests {
         ]
     }
 
-    /// Output that arrives in the pieces given.
     struct Pieces(VecDeque<Vec<u8>>);
 
     impl Read for Pieces {

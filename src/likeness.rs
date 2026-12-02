@@ -27,7 +27,6 @@ pub struct Likeness {
     pub compared: u64,
     /// Those of them with a channel more than [`OFF`] off.
     pub differing: u64,
-    /// How far off every channel compared is, added up.
     pub total: u64,
 }
 
@@ -71,12 +70,11 @@ fn decode(bytes: &[u8], format: ImageFormat) -> Result<DynamicImage, String> {
     reader.decode().map_err(|error| error.to_string())
 }
 
-/// How alike `file`, an icon's PNG, and `served`, the JPEG Steam serves of it, are, with the file
-/// scaled to the size Steam serves.
+/// The file is scaled to the size Steam serves.
 ///
 /// # Errors
 ///
-/// When either cannot be decoded. The error says which.
+/// When either cannot be decoded, naming which.
 pub fn compare(file: &[u8], served: &[u8]) -> Result<Likeness, String> {
     let file = decode(file, ImageFormat::Png)
         .map_err(|why| format!("the file: {why}"))?
@@ -92,7 +90,6 @@ pub fn compare(file: &[u8], served: &[u8]) -> Result<Likeness, String> {
     Ok(measure(&file, &served))
 }
 
-/// How alike `file` and `served` are, pixel by pixel, where both are the same size.
 fn measure(file: &RgbaImage, served: &RgbImage) -> Likeness {
     let mut likeness = Likeness::default();
     for (theirs, ours) in served.pixels().zip(file.pixels()) {
@@ -123,16 +120,12 @@ mod tests {
 
     use super::*;
 
-    /// The pixels of a 256-pixel icon.
     const ALL: u64 = 256 * 256;
 
-    /// A 256-pixel icon: a dark field with a light square of `side` pixels in its middle.
     fn drawn(side: u32) -> RgbaImage {
         drawn_at(256, side)
     }
 
-    /// An icon of `width` pixels square, a dark field with a light square of `side` pixels in its
-    /// middle.
     fn drawn_at(width: u32, side: u32) -> RgbaImage {
         let halved = |length: u32| length.checked_div(2).unwrap_or(0);
         let start = halved(width).saturating_sub(halved(side));

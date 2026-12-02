@@ -4,8 +4,7 @@
 use std::fmt::{self, Write as _};
 use std::path::{Component, Path};
 
-/// A depot to write a script for: its ID, and the folder its files ship from, relative to the
-/// folder `init` runs in.
+/// `folder` is relative to the folder `init` runs in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Depot {
     pub id: u32,
@@ -32,16 +31,12 @@ pub fn depot(text: &str) -> Result<Depot, String> {
     Ok(Depot { id, folder })
 }
 
-/// The scripts for `app` and its `depots`, by file name, to be written into `folder`.
-///
-/// `folder` is relative to where the depots' folders are. The app's script sets `set_live` live,
-/// the branch of the game it is the script of. With none, it leaves the branch to its author.
+/// The app's script sets `set_live` live, or leaves the branch to its author when there is none.
+/// `folder` is relative to where the depots' folders are.
 ///
 /// # Errors
 ///
-/// When `folder` climbs out of where it is written from, which the scripts could not name a way
-/// back from. Also when a depot's folder or the branch holds a double quote, which a quoted value
-/// cannot hold and would be read back as other keys.
+/// When `folder` leaves where it is written from, or a folder or the branch holds a quote.
 pub fn scripts(
     app: u32,
     depots: &[Depot],
