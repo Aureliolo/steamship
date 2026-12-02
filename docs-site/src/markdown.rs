@@ -163,7 +163,6 @@ pub fn escaped(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// The first paragraph after the page's title, marked as its lede.
 fn lede(page: &str) -> String {
     page.split_once("</h1>\n<p>").map_or_else(
         || page.to_owned(),
