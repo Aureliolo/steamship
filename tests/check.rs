@@ -137,9 +137,6 @@ fn an_action_manifest_must_ship_each_configuration_it_lists_beside_it() {
     );
 }
 
-/// App 1000's settings as a snapshot keeps them once the Steam Input page chooses a Custom
-/// Configuration with its action manifest at `manifest`, with depot 1001 for Windows and 1002
-/// for Linux.
 fn bundling(manifest: &str) -> vdf::Block {
     settings::read(
         &format!(
@@ -157,8 +154,6 @@ fn bundling(manifest: &str) -> vdf::Block {
     .unwrap()
 }
 
-/// What `check` says when the build installs no file at `manifest`, the action manifest's path
-/// the settings name, `on` a system or anywhere.
 fn manifest_missing(manifest: &str, on: &str) -> String {
     format!(
         "names \"{manifest}\" as app 1000's Steam Input action manifest, and the build installs \
@@ -380,7 +375,6 @@ fn debug_symbols_are_counted_without_being_refused() {
     assert_eq!(symbols(1002), 3);
 }
 
-/// The Linux depot script with `extra` lines added to it.
 fn with_linux_depot(project: &Project, extra: &str) {
     project.put(
         "steam/depot_linux.vdf",
@@ -504,7 +498,6 @@ fn a_shipped_steam_appid_txt_is_refused() {
     );
 }
 
-/// App 1000's settings ticking each depot of app 228980 in `ticked`.
 fn ticking(ticked: &[&str]) -> vdf::Block {
     let document = vdf::parse(&settings_ticking(ticked)).unwrap();
     document.block("1000").unwrap().clone()
@@ -517,9 +510,6 @@ fn texts(problems: &[Problem]) -> Vec<String> {
         .collect()
 }
 
-/// A build whose Windows depot ships `game.dll`, importing what Windows has, what the depot ships
-/// and what Visual C++ 2015 to 2022 and DirectX's June 2010 redistributable install, each named
-/// the ways a linker can, and answers where.
 fn needing_redistributables() -> (Project, PathBuf, PathBuf) {
     let (project, app) = Project::shipping("");
     let library = project.file(
@@ -928,7 +918,6 @@ fn a_macos_program_or_a_script_needs_its_executable_bit_and_a_library_does_not()
     );
 }
 
-/// A 64-bit position-independent ELF program: `ET_DYN` with a `PT_INTERP` segment.
 #[cfg(unix)]
 fn elf_program() -> Vec<u8> {
     let mut bytes = Vec::new();
@@ -947,7 +936,6 @@ fn elf_program() -> Vec<u8> {
     bytes
 }
 
-/// An app script in `scripts/`, with content beside it, and what `check` says about it.
 fn refusals(app: &str, depot: Option<&str>) -> Vec<String> {
     let project = Project::new();
     project.put("content/game.exe", b"MZ");
@@ -959,7 +947,6 @@ fn refusals(app: &str, depot: Option<&str>) -> Vec<String> {
     messages(&check(&app))
 }
 
-/// The same scripts with no content anywhere, and what `check` says about the scripts alone.
 fn script_refusals(app: &str, depot: Option<&str>) -> Vec<String> {
     let project = Project::new();
     if let Some(depot) = depot {
@@ -1078,9 +1065,6 @@ fn the_legacy_depot_block_name_is_read() {
     assert_eq!(refusals(app, Some(depot)), Vec::<String>::new());
 }
 
-/// A depot script one folder below the app script, with a `ContentRoot` of its own that names a
-/// folder existing under the app's content root, under the app script's folder and under the
-/// depot script's folder, each holding a different file.
 fn nested_depot(app_content_root: &str) -> Report {
     let project = Project::new();
     project.put("content/windows/under_the_app_root.txt", b"x");
@@ -1156,8 +1140,6 @@ fn a_mapping_descends_into_folders_only_when_recursive() {
 const PROGRAM: &[u8] = b"MZ";
 const DATA: &[u8] = b"pack";
 
-/// App 1000 with one depot mapping everything in `export`, holding `files` (each its bytes), and
-/// going live on `testing`.
 fn launch_project(files: &[(&str, &[u8])]) -> (Project, PathBuf) {
     let project = Project::new();
     for (name, contents) in files {
@@ -1174,9 +1156,6 @@ fn launch_project(files: &[(&str, &[u8])]) -> (Project, PathBuf) {
     (project, app)
 }
 
-/// App 1000's settings with these launch options, each its program, the systems it runs on and the
-/// beta branch it is offered on alone, and these depots, each its id, the systems it installs on
-/// and one more line of its own, if any.
 fn launching_settings(
     options: &[(&str, &str, Option<&str>)],
     depots: &[(&str, &str, &str)],
@@ -1216,8 +1195,6 @@ fn launching_settings(
     settings::read(&text, 1000).unwrap()
 }
 
-/// What `check` says of launch option `key`, which starts `program` `on` a system, when the build
-/// installs `instead`.
 fn starts(key: usize, program: &str, on: &str, instead: &str) -> String {
     format!(
         "starts \"{program}\" in app 1000's launch option {key}{on}, which the build does not \
@@ -1227,7 +1204,6 @@ fn starts(key: usize, program: &str, on: &str, instead: &str) -> String {
     )
 }
 
-/// What `check` says of a build holding `files`, against `options` and `depots`.
 fn launch_said(
     files: &[(&str, &[u8])],
     options: &[(&str, &str, Option<&str>)],
@@ -1397,7 +1373,6 @@ fn a_linux_or_macos_library_beside_the_program_is_not_named_as_a_program() {
     );
 }
 
-/// What `folder_launch` says of a folder `build` holding `files`, app 1000's, against `options`.
 fn folder_said(files: &[(&str, &[u8])], options: &[(&str, &str, Option<&str>)]) -> Option<String> {
     let project = Project::new();
     for (name, contents) in files {
@@ -1411,7 +1386,6 @@ fn folder_said(files: &[(&str, &[u8])], options: &[(&str, &str, Option<&str>)]) 
     problem.map(|found| found.message)
 }
 
-/// The refusal of a build folder holding `holding`, whose launch options start `started`.
 fn folder_refusal(holding: &str, started: &str) -> String {
     format!(
         "is a build of app 1000 holding {holding}, and none of the programs its launch options \
@@ -1582,17 +1556,14 @@ fn a_content_folder_that_cannot_be_read_is_refused_with_the_systems_reason() {
     );
 }
 
-/// `relative` in app 1000's content, as `check` writes the path of what it walks.
 fn content_path(project: &Project, relative: &str) -> PathBuf {
     relative
         .split('/')
         .fold(project.root.join("export"), |path, part| path.join(part))
 }
 
-/// The system's code for a file that is not there.
 const MISSING: i32 = 2;
 
-/// The system's code for a link that leads back to itself.
 #[cfg(windows)]
 const LOOPING: i32 = 1921;
 #[cfg(target_os = "macos")]
@@ -1606,7 +1577,6 @@ fn system_says(code: i32) -> String {
     io::Error::from_raw_os_error(code).to_string()
 }
 
-/// A link at `at` to `target`, a folder or a file.
 fn link(target: &Path, at: &Path) {
     #[cfg(unix)]
     {

@@ -3,7 +3,6 @@
 //! in every release build, rather than shipping unnoticed.
 use std::fs;
 
-/// The program's bytes, read as its own little-endian headers lay them out.
 struct Program(Vec<u8>);
 
 impl Program {
@@ -32,7 +31,6 @@ impl Program {
         usize::try_from(u64::from_le_bytes(self.bytes(at, 8).try_into().unwrap())).unwrap()
     }
 
-    /// Where the 64-bit optional header starts.
     #[cfg(windows)]
     fn optional(&self) -> usize {
         let pe = self.u32(0x3C);
@@ -42,14 +40,12 @@ impl Program {
         optional
     }
 
-    /// The file offset of a data directory's contents, and their size.
     #[cfg(windows)]
     fn directory(&self, index: usize) -> (usize, usize) {
         let entry = plus(plus(self.optional(), 112), index.checked_mul(8).unwrap());
         (self.offset(self.u32(entry)), self.u32(plus(entry, 4)))
     }
 
-    /// The file offset of an address as loaded, found through the section it falls in.
     #[cfg(windows)]
     fn offset(&self, address: usize) -> usize {
         let pe = self.u32(0x3C);
@@ -69,19 +65,15 @@ impl Program {
     }
 }
 
-/// `at` moved on by `by`, which must stay inside the address space.
 const fn plus(at: usize, by: usize) -> usize {
     at.checked_add(by).unwrap()
 }
 
-/// The start of each of `count` records of `size` bytes, the first at `first`.
 #[cfg(any(windows, target_os = "linux"))]
 fn records(first: usize, count: usize, size: usize) -> impl Iterator<Item = usize> {
     (0..count).map(move |index| plus(first, index.checked_mul(size).unwrap()))
 }
 
-/// ASLR, DEP, Control Flow Guard, the hardware shadow stack on x86-64, imports from System32
-/// alone, and the manifest Windows reads when it creates the process.
 #[cfg(windows)]
 #[test]
 fn the_windows_program_has_its_mitigations_and_manifest() {
@@ -123,8 +115,6 @@ fn the_windows_program_has_its_mitigations_and_manifest() {
     }
 }
 
-/// Loaded at a random address, its relocations made read-only before it runs and every symbol
-/// bound up front so none are written later, and a stack that cannot be executed.
 #[cfg(target_os = "linux")]
 #[test]
 fn the_linux_program_is_position_independent_with_full_relro_and_no_executable_stack() {
@@ -181,8 +171,7 @@ fn the_linux_program_is_position_independent_with_full_relro_and_no_executable_s
     );
 }
 
-/// Loaded at a random address, no stack that can be executed, and signed, which Apple silicon
-/// requires of anything it runs.
+/// Apple silicon requires anything it runs to be signed.
 #[cfg(target_os = "macos")]
 #[test]
 fn the_macos_program_is_position_independent_signed_and_has_no_executable_stack() {

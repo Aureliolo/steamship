@@ -1,11 +1,8 @@
 //! Windows programs and libraries as small as the tests need them.
 
-/// A 64-bit Windows library importing `dlls`, laid out as a linker lays one out: the headers, then
-/// one section holding the import table and the names it points to.
-///
 /// # Panics
 ///
-/// When the names are too many or too long for the section.
+/// Fails the test.
 #[must_use]
 pub fn windows_library(dlls: &[&str]) -> Vec<u8> {
     fn put(bytes: &mut Vec<u8>, at: usize, value: &[u8]) {
@@ -44,12 +41,9 @@ pub fn windows_library(dlls: &[&str]) -> Vec<u8> {
     bytes
 }
 
-/// A 64-bit Windows library importing `dlls` as [`windows_library`] does, and delay-loading
-/// `delayed`, whose table is further into the same section.
-///
 /// # Panics
 ///
-/// When the names are too many or too long for the section.
+/// Fails the test.
 #[must_use]
 pub fn windows_library_delaying(dlls: &[&str], delayed: &[&str]) -> Vec<u8> {
     let mut bytes = windows_library(dlls);
@@ -86,16 +80,11 @@ pub fn windows_library_delaying(dlls: &[&str], delayed: &[&str]) -> Vec<u8> {
     bytes
 }
 
-/// A redistributable an app ticks, depot `DEPOT` of app 228980, among the app's depots.
 const TICKED: &str = "\t\t\"DEPOT\"\n\t\t{\n\t\t\t\"config\"\n\t\t\t{\n\t\t\t\t\"oslist\"\t\t\
                       \"windows\"\n\t\t\t}\n\t\t\t\"depotfromapp\"\t\t\"228980\"\n\t\t\t\
                       \"sharedinstall\"\t\t\"1\"\n\t\t}\n";
 
-/// App 1000's settings as `app_info_print` shows them, ticking each depot of app 228980 in
-/// `ticked`.
-///
-/// Depot 1001 is for Windows and 1002 for Linux. Each redistributable is written as Steam shows
-/// one an app ticks, copied from what Steam showed of app 8930 on 2026-10-19.
+/// Each redistributable is written as Steam shows one an app ticks, copied from a real run.
 #[must_use]
 pub fn settings_ticking(ticked: &[&str]) -> String {
     let redistributables = ticked

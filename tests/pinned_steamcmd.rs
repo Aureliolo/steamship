@@ -15,18 +15,15 @@ use steamship::platform::{self, Platform};
 use steamship::run::{self, Finished, Startup};
 use steamship::steamcmd;
 
-/// How long steamcmd is held at its prompt before it is stopped.
 const HOLD: Duration = Duration::from_secs(15);
 
-/// The longest steamcmd may take here to add to its connection log: a sixth of the minute
-/// steamship gives it, and eight times the slowest of twelve starts timed on CI's four systems.
+/// A sixth of the minute steamship gives it.
 const START: Duration = Duration::from_secs(10);
 
 /// How long the first of two steamcmd in one home is held: past the ten seconds its log may take
 /// to come to rest and the hold of the second.
 const FIRST: Duration = Duration::from_secs(30);
 
-/// The commands that log steamcmd in anonymously and leave it at its prompt.
 const LOGIN: [&str; 6] = [
     "+@ShutdownOnFailedCommand",
     "1",
@@ -66,8 +63,6 @@ fn home() -> Option<PathBuf> {
     env::var_os(platform::HOME).map(PathBuf::from)
 }
 
-/// One steamcmd in `home`, held for `hold` at most and stopped sooner when it has not added to
-/// its connection log within `start`, and how long it ran.
 fn round(
     home: &Path,
     input: &Path,
@@ -90,7 +85,6 @@ fn round(
     Ok((finished, began.elapsed()))
 }
 
-/// What a round that did not last its hold shows of itself.
 fn shown((finished, took): &(Finished, Duration)) -> String {
     format!(
         "It ended after {took:?} with exit code {:?}, having said:\n{}",
@@ -99,10 +93,8 @@ fn shown((finished, took): &(Finished, Duration)) -> String {
     )
 }
 
-/// steamship stops a steamcmd that has added nothing to its connection log within a minute, as
-/// one that never started. A steamcmd that wrote that log only as it ended would so be stopped
-/// in every run past a minute. Here the start-up limit stops such a steamcmd before the hold is
-/// over.
+/// steamship stops a steamcmd that adds nothing to its connection log within a minute, as one that
+/// never started. Here the start-up limit stops such a steamcmd before the hold is over.
 #[test]
 #[ignore = "starts the steamcmd in STEAMSHIP_HOME, which CI installs from Valve"]
 fn the_pinned_steamcmd_adds_to_its_connection_log_while_it_still_runs() {

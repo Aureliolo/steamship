@@ -1,8 +1,8 @@
 //! The system's real credential store, as the library keeps a key in it, on a home of each test's own.
 //!
-//! On Linux the store is a gnome-keyring of this process's own. The `steamship` command's keeping is
-//! tested in `steamship/commands/`: a macOS Keychain item answers the program that made it, so a key
-//! this test program kept is not one `steamship` may remove.
+//! On Linux the store is a gnome-keyring of this process's own. The `steamship` command's keeping
+//! is tested in `steamship/commands/`: a macOS Keychain item answers the program that made it, so a
+//! key this test program kept is not one `steamship` may remove.
 
 pub mod common;
 
@@ -25,8 +25,6 @@ use steamship::{keychain, run};
 const FIRST: &str = "0123456789ABCDEF0123456789ABCDEF";
 const SECOND: &str = "fedcba9876543210fedcba9876543210";
 
-/// Points this process at its own store before anything here reads the environment. Every test
-/// calls it first.
 #[cfg(target_os = "linux")]
 #[expect(
     unsafe_code,
@@ -48,13 +46,11 @@ fn store() {
 #[cfg(not(target_os = "linux"))]
 const fn store() {}
 
-/// Forgets the key and every branch password kept for `home`.
 fn forget_all(home: &Path) {
     drop(keychain::forget(home));
     drop(keychain::forget_branch_passwords(home));
 }
 
-/// A home whose key and branch passwords the library forgets once the test is done with them.
 fn forgetting_home() -> common::store::Home {
     common::store::Home::new(forget_all)
 }
@@ -139,7 +135,6 @@ fn a_branch_password_is_kept_for_its_app_and_branch_apart_from_the_key() {
     );
 }
 
-/// Homes that only start like another's, which forget everything kept for them when dropped.
 struct Neighbours(Vec<PathBuf>);
 
 impl Drop for Neighbours {
@@ -204,13 +199,11 @@ fn a_home_that_keeps_a_branch_password_after_its_forget_ran_fails_its_test() {
     );
 }
 
-/// Forgets the key and every branch password kept for `home`, holding the store's lock.
 fn forget_locked(home: &Path) {
     let _store = common::store::lock();
     forget_all(home);
 }
 
-/// Forgets everything kept for its homes once dropped, holding the store's lock to do it.
 struct Remains(Vec<PathBuf>);
 
 impl Drop for Remains {
