@@ -51,8 +51,6 @@ pub struct Picture {
 
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
-/// Reads what `bytes`, a whole file, are.
-///
 /// # Errors
 ///
 /// When they are none of the four formats, or their header is cut short or says no size.
@@ -108,7 +106,6 @@ fn png(mut rest: &[u8]) -> Result<Picture, String> {
             b"IDAT" | b"IEND" => break,
             _ => {}
         }
-        // The chunk's type, data and checksum.
         rest = rest
             .get(length.checked_add(12).ok_or_else(cut)?..)
             .ok_or_else(cut)?;
@@ -119,7 +116,6 @@ fn png(mut rest: &[u8]) -> Result<Picture, String> {
     sized(Format::Png { transparent }, width, height)
 }
 
-/// A JPEG after its start marker: segments up to the frame header that holds the size.
 fn jpeg(mut rest: &[u8]) -> Result<Picture, String> {
     let cut = || "is a JPEG cut short".to_owned();
     loop {
@@ -132,7 +128,6 @@ fn jpeg(mut rest: &[u8]) -> Result<Picture, String> {
             .get(fill.checked_add(1).ok_or_else(cut)?..)
             .ok_or_else(cut)?;
         match marker {
-            // Markers that stand alone, with no length after them.
             0x01 | 0xd0..=0xd7 => {}
             0xd9 | 0xda => return Err("is a JPEG with no frame header".to_owned()),
             _ => {
@@ -149,8 +144,7 @@ fn jpeg(mut rest: &[u8]) -> Result<Picture, String> {
     }
 }
 
-/// A Windows icon after its first four bytes: the count of images, then an entry for each, in
-/// which a size of 0 stands for 256.
+/// A size of 0 in an icon's entry stands for 256.
 fn ico(rest: &[u8]) -> Result<Picture, String> {
     let cut = || "is a Windows icon cut short".to_owned();
     let [low, high, ..] = *rest else {
@@ -203,8 +197,7 @@ const ICNS_SIDES: [(&[u8; 4], u32); 30] = [
     (b"ic10", 1024),
 ];
 
-/// An Apple icon after its type: its whole length, then elements that each start with their type
-/// and their length, both lengths counting the eight bytes that say them.
+/// Both lengths count the eight bytes that say them.
 fn icns(rest: &[u8]) -> Result<Picture, String> {
     let cut = || "is an Apple icon cut short".to_owned();
     let length = be32(rest, 0)
@@ -297,7 +290,6 @@ mod tests {
     #[test]
     fn a_jpeg_is_read_from_its_frame_header_past_what_comes_first() {
         let mut file = b"\xff\xd8".to_vec();
-        // An EXIF segment, fill bytes, a standalone marker, then a progressive frame header.
         file.extend_from_slice(b"\xff\xe1\x00\x06Exif");
         file.extend_from_slice(b"\xff\xff\xd0");
         file.extend_from_slice(b"\xff\xc4\x00\x03\x00");
@@ -356,7 +348,6 @@ mod tests {
         );
     }
 
-    /// An Apple icon of elements of these types and lengths, each filled with zeros.
     fn icns_of(elements: &[(&[u8; 4], u32)]) -> Vec<u8> {
         let mut body = Vec::new();
         for &(kind, length) in elements {
@@ -374,8 +365,7 @@ mod tests {
 
     #[test]
     fn an_apple_icon_is_as_large_as_its_largest_image_whatever_else_it_holds() {
-        // The kinds of element Steam's own Mac icon for app 203160 holds, the largest image not
-        // last.
+        // The kinds of element a real Steam Mac icon holds, the largest image not last.
         let icon = icns_of(&[
             (b"TOC ", 80),
             (b"is32", 782),
@@ -447,7 +437,6 @@ mod tests {
                 icns_of(&[(b"TOC ", 8), (b"icnV", 12)]),
                 "is an Apple icon with no images",
             ),
-            // A whole length too short to count its own eight bytes.
             (
                 b"icns\x00\x00\x00\x07".to_vec(),
                 "is an Apple icon cut short",

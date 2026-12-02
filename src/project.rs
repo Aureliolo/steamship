@@ -21,28 +21,21 @@ use crate::unix as native;
 use crate::windows as native;
 use crate::{branch, check, run, settings, show, upload, workshop};
 
-/// The file a game names its own layout in, at its root.
 pub const FILE: &str = "steamship.toml";
 
-/// Where a game keeps its app build script when its `steamship.toml` names none.
 const SCRIPT: &str = "steam/app_build.vdf";
 
-/// Where a game keeps its demo's app build script when its `steamship.toml` names none: a folder
-/// of its own, since the demo's settings snapshot and depot scripts go beside it.
+/// A folder of its own, since the demo's settings snapshot and depot scripts go beside it.
 const DEMO_SCRIPT: &str = "steam/demo/app_build.vdf";
 
-/// The changelog whose newest release heading is the version a game ships as.
 const CHANGES: &str = "CHANGES.md";
 
-/// The branch a game's build goes live on when its `steamship.toml` names none: the default branch
-/// is the publisher's to set, once the game is released.
+/// The default branch is the publisher's to set, once the game is released.
 const BRANCH: &str = "testing";
 
-/// The most processors steamcmd and a game's build run on when `steamship.toml` says no other, so
-/// that shipping leaves the rest of the machine to whoever works on it.
+/// Capped so that shipping leaves the rest of the machine to whoever works on it.
 const CORES: usize = 4;
 
-/// Every setting `steamship.toml` takes at its top, under `[workshop]` and under `[demo]`.
 const SETTINGS: [&str; 13] = [
     "steamship",
     "released",
@@ -68,25 +61,18 @@ const DEMO: [&str; 6] = [
     "released",
 ];
 
-/// The custom feature that marks a Godot export preset as the demo's when `steamship.toml` names
-/// none.
 const FEATURE: &str = "demo";
 
-/// games-kit's record types `achievements` reads, and the list a file of steamship's own holds
-/// them in.
 pub const ACHIEVEMENTS: Records = Records {
     types: &["achievement", "stat", "achievement_set"],
     list: "achievements",
 };
 
-/// games-kit's record type `leaderboards` reads, and the list a file of steamship's own holds them
-/// in.
 pub const LEADERBOARDS: Records = Records {
     types: &["leaderboard"],
     list: "leaderboards",
 };
 
-/// Which of the record files a command reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Records {
     types: &'static [&'static str],
@@ -107,15 +93,12 @@ impl Given {
     }
 }
 
-/// A game, found from a folder inside it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Project {
     pub root: PathBuf,
     pub configured: bool,
-    /// The one steamship version the game ships with, when it pins one.
     pub pin: Option<String>,
     pub script: PathBuf,
-    /// The one branch the script may set live.
     pub branch: String,
     /// Whether the app is released, so that an upload never sets a build live on the default
     /// branch, whatever Steam shows.
@@ -123,31 +106,22 @@ pub struct Project {
     /// The branch on origin that the game's tests move to each commit they pass. When set, an
     /// upload ships only a commit on it.
     pub green: Option<String>,
-    /// What an upload describes that branch as, when not the version.
     pub description: Option<String>,
-    /// The program and arguments that build the game into the folders its depots ship. Empty
-    /// when the content is built some other way.
+    /// Empty when the content is built some other way.
     pub build: Vec<String>,
-    /// The most processors steamcmd and the build run on.
     pub cores: usize,
-    /// The folders and files of records: games-kit's, or steamship's own.
     pub records: Vec<Given>,
     pub locale: Given,
     /// Where the achievement editor's import is written, and Steam's icon receipt beside it.
     pub import: PathBuf,
     pub mods: Given,
-    /// The file keeping each Workshop item's ID by its mod's name.
     pub items: PathBuf,
-    /// Text set below every example mod's own description on the Workshop.
     pub footer: Option<String>,
     /// Whether no Workshop item for the game's app goes up while Steam shows the game unreleased,
     /// but on the run given `--for-launch`.
     pub held_until_launch: bool,
-    /// The game's demo, its own app on Steam, when it has one.
     pub demo: Option<Demo>,
-    /// The full game's app build script, when this is the game seen as its demo.
     pub full: Option<PathBuf>,
-    /// The custom feature of the Godot export presets that make the demo.
     pub feature: String,
 }
 
@@ -155,19 +129,14 @@ pub struct Project {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Demo {
     pub script: PathBuf,
-    /// The program and arguments that build the demo into the folders its depots ship.
     pub build: Vec<String>,
     pub branch: String,
-    /// Whether the demo's app is released, as the game's `released` says for the game's.
     pub released: bool,
-    /// What an upload describes that branch as, when not the version.
     pub description: Option<String>,
 }
 
-/// An example mod, as its Workshop item.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mod {
-    /// Its folder's name, which is its name in the items file.
     pub name: String,
     pub folder: PathBuf,
     pub preview: PathBuf,
@@ -176,7 +145,6 @@ pub struct Mod {
     pub version: String,
 }
 
-/// The commit a game is shipped from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pushed {
     pub commit: String,
@@ -184,16 +152,11 @@ pub struct Pushed {
     /// Whether the commit is the tip of the game's green branch, in the default branch's history
     /// but behind its tip.
     pub at_green_tip: bool,
-    /// Whether a shallow clone fetched more history to tell.
     pub deepened: bool,
-    /// The lock file that kept origin's default branch from moving to what the fetch brought.
     pub held_back: Option<PathBuf>,
 }
 
 impl Project {
-    /// The game `start` is in: the nearest folder holding a `steamship.toml`, or else
-    /// `steam/app_build.vdf`.
-    ///
     /// # Errors
     ///
     /// When the `steamship.toml` found cannot be read, or says what steamship does not take.
@@ -249,9 +212,6 @@ impl Project {
         }
     }
 
-    /// The game seen as its demo: the demo's script, build and branch in place of the game's, and
-    /// the game's own script kept as the full game's.
-    ///
     /// # Errors
     ///
     /// When the game has no demo.
@@ -274,8 +234,6 @@ impl Project {
         })
     }
 
-    /// The game at `root`, as the `steamship.toml` `text` lays it out.
-    ///
     /// # Errors
     ///
     /// When the text is not TOML, or names a setting steamship does not take, one of the wrong
@@ -383,8 +341,6 @@ impl Project {
         Ok(project)
     }
 
-    /// Refuses a steamship other than the one the game pins.
-    ///
     /// # Errors
     ///
     /// When the game pins a version and `running` is another.
@@ -398,8 +354,6 @@ impl Project {
         }
     }
 
-    /// Refuses an app build script that sets another branch live than the game's, or none.
-    ///
     /// # Errors
     ///
     /// When `set_live`, the script's `SetLive`, is not the game's branch.
@@ -428,16 +382,13 @@ impl Project {
         self.script.parent().unwrap_or(&self.root)
     }
 
-    /// The snapshot of the app's settings in Steamworks, beside the build scripts.
     #[must_use]
     pub fn snapshot(&self) -> PathBuf {
         self.scripts().join(settings::SNAPSHOT)
     }
 
-    /// The version the game ships as: the newest release `CHANGES.md` heads, or else
-    /// `project.godot`'s `config/version`. A project whose changelog holds its releases may keep
-    /// 0.0.0 in `project.godot` and write the release into the export, so noughts alone are
-    /// refused rather than uploaded.
+    /// A project whose changelog holds its releases may keep 0.0.0 in `project.godot`, so noughts
+    /// alone are refused rather than uploaded.
     ///
     /// # Errors
     ///
@@ -476,8 +427,8 @@ impl Project {
         released(version, &path, "config/version")
     }
 
-    /// The record files holding what `kind` reads: each JSON file in a records folder, and each
-    /// file named, that holds any, or that cannot be read as JSON, for the command to refuse.
+    /// A file that holds no records is left out. One that cannot be read as JSON is kept, for the
+    /// command to refuse.
     ///
     /// # Errors
     ///
@@ -490,8 +441,6 @@ impl Project {
             .collect())
     }
 
-    /// Every record file: each JSON file in a records folder, and each file named.
-    ///
     /// # Errors
     ///
     /// When `steamship.toml` names records that are not there.
@@ -516,8 +465,6 @@ impl Project {
         Ok(found)
     }
 
-    /// Every language's gettext catalogue.
-    ///
     /// # Errors
     ///
     /// When `steamship.toml` names a locale folder that is not there, or it cannot be read.
@@ -536,8 +483,7 @@ impl Project {
         })
     }
 
-    /// Every language's rich presence file, `rich_presence_<language>.vdf` beside the scripts. A
-    /// demo shows the full game's, beside the full game's scripts.
+    /// A demo shows the full game's, beside the full game's scripts.
     ///
     /// # Errors
     ///
@@ -556,8 +502,6 @@ impl Project {
         })
     }
 
-    /// Every example mod, a folder holding a games-kit `manifest.json`, as its Workshop item.
-    ///
     /// # Errors
     ///
     /// When `steamship.toml` names a mods folder that is not there, or a manifest cannot be read,
@@ -620,8 +564,7 @@ impl Project {
     }
 }
 
-/// The `[demo]` `section` of the game at `root`, whose own settings `game` holds: its branch is the
-/// game's unless it names one.
+/// Its branch is the game's unless it names one.
 fn demo_configured(root: &Path, section: &toml::Value, game: &Project) -> Result<Demo, String> {
     let demo = section
         .as_table()
@@ -683,7 +626,6 @@ fn demo_configured(root: &Path, section: &toml::Value, game: &Project) -> Result
     })
 }
 
-/// The branch on origin that `green` names, refused when it is empty or holds a space.
 fn green_branch(value: &toml::Value) -> Result<String, String> {
     let branch = text_of(value, "green")?;
     if branch.is_empty() || branch.contains(char::is_whitespace) {
@@ -695,7 +637,6 @@ fn green_branch(value: &toml::Value) -> Result<String, String> {
     Ok(branch.to_owned())
 }
 
-/// Whether the app is released, as the setting `name` gives it.
 fn release_flag(value: &toml::Value, name: &str) -> Result<bool, String> {
     value.as_bool().ok_or_else(|| {
         format!(
@@ -704,7 +645,6 @@ fn release_flag(value: &toml::Value, name: &str) -> Result<bool, String> {
     })
 }
 
-/// The branch description `value` gives as the setting `name`, refused when it is empty.
 fn description(value: &toml::Value, name: &str) -> Result<String, String> {
     let text = text_of(value, name)?;
     if text.trim().is_empty() {
@@ -716,7 +656,6 @@ fn description(value: &toml::Value, name: &str) -> Result<String, String> {
     Ok(text.to_owned())
 }
 
-/// Refuses any key of `table` not among `settings`, each shown after `prefix`.
 fn known(table: &toml::Table, settings: &[&str], prefix: &str) -> Result<(), String> {
     table
         .keys()
@@ -739,15 +678,13 @@ fn text_of<'value>(value: &'value toml::Value, key: &str) -> Result<&'value str,
         .ok_or_else(|| format!("`{key}` is not text. Write it in quotes"))
 }
 
-/// The Workshop footer `value` gives, which goes into each item's script.
 fn footer_of(value: &toml::Value) -> Result<String, String> {
     let footer = text_of(value, "workshop.footer")?;
     unquoted(footer, "workshop.footer", "Write a footer without one")?;
     Ok(footer.to_owned())
 }
 
-/// Refuses a `value` of the setting `key` that holds a double quote, which ends a value in a build
-/// script. `then` is what to do about it.
+/// A double quote ends a value in a build script.
 fn unquoted(value: &str, key: &str, then: &str) -> Result<(), String> {
     if value.contains('"') {
         return Err(format!(
@@ -757,7 +694,6 @@ fn unquoted(value: &str, key: &str, then: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// A list of text, as `build` and `records` take it.
 fn texts(value: &toml::Value, key: &str) -> Result<Vec<String>, String> {
     let wrong = || format!("`{key}` is not a list of text. Write it as [\"one\", \"two\"]");
     value
@@ -768,7 +704,6 @@ fn texts(value: &toml::Value, key: &str) -> Result<Vec<String>, String> {
         .collect()
 }
 
-/// One path or a list of them, each inside `root`.
 fn paths(root: &Path, value: &toml::Value, key: &str) -> Result<Vec<Given>, String> {
     let written = if value.is_str() {
         vec![text_of(value, key)?.to_owned()]
@@ -785,8 +720,7 @@ const fn named(path: PathBuf) -> Given {
     Given { path, named: true }
 }
 
-/// The path `value` names, relative to `root`, which it must stay inside: a game's settings travel
-/// with it to every machine it is checked out on.
+/// It must stay inside `root`, since a game's settings travel with it to every machine.
 fn inside(root: &Path, value: &toml::Value, key: &str) -> Result<PathBuf, String> {
     let written = text_of(value, key)?;
     unquoted(written, key, "Name a path without one")?;
@@ -825,7 +759,6 @@ fn missing(path: &Path, key: &str) -> String {
     )
 }
 
-/// The entries of `folder` whose names `wanted` takes, in order of name.
 fn listed(folder: &Path, wanted: impl Fn(&str) -> bool) -> Result<Vec<PathBuf>, String> {
     let entries = fs::read_dir(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     let mut found = Vec::new();
@@ -839,8 +772,7 @@ fn listed(folder: &Path, wanted: impl Fn(&str) -> bool) -> Result<Vec<PathBuf>, 
     Ok(found)
 }
 
-/// Whether the JSON file at `path` holds records `kind` reads, either as games-kit's list of them
-/// or as steamship's own file. One that cannot be read is kept, for the command to name why.
+/// One that cannot be read is kept, for the command to name why.
 fn holds(path: &Path, kind: Records) -> bool {
     let Ok(text) = fs::read_to_string(path) else {
         return true;
@@ -858,7 +790,6 @@ fn holds(path: &Path, kind: Records) -> bool {
     }
 }
 
-/// `version`, read from `path`'s `what`, unless it is noughts alone.
 fn released(version: String, path: &Path, what: &str) -> Result<String, String> {
     if upload::unreleased(&version) {
         return Err(format!(
@@ -870,10 +801,8 @@ fn released(version: String, path: &Path, what: &str) -> Result<String, String> 
     Ok(version)
 }
 
-/// The newest release a changelog's `text` heads.
-///
-/// That is the first `## ` heading that starts with a version, `1.2.0`, `v1.2.0`, Keep a
-/// Changelog's `[1.2.0]` or changie's `1.2.0, 2026-10-30`, so `## Unreleased` is passed over.
+/// The first `## ` heading that starts with a version, `1.2.0`, `v1.2.0`, Keep a Changelog's
+/// `[1.2.0]` or changie's `1.2.0` with a date after it, so `## Unreleased` is passed over.
 #[must_use]
 pub fn newest_release(text: &str) -> Option<String> {
     text.lines().find_map(|line| {
@@ -896,7 +825,6 @@ pub fn newest_release(text: &str) -> Option<String> {
     })
 }
 
-/// The `config/version` a `project.godot`'s `text` gives under `[application]`.
 #[must_use]
 pub fn godot_version(text: &str) -> Option<String> {
     let mut section = "";
@@ -915,17 +843,15 @@ pub fn godot_version(text: &str) -> Option<String> {
     None
 }
 
-/// The commit the game at `root` is at, refused unless its tree holds nothing that commit does
-/// not and origin's default branch or `green` branch is at it.
+/// The newest pushed commit, or the newest the game's tests passed.
 ///
-/// So what goes up is the newest pushed commit, or the newest the game's tests passed. The
+/// The
 /// default branch is asked first, so a commit at both is its tip. Green's tip is taken only once
 /// the default branch has it in its history.
 ///
 /// # Errors
 ///
-/// When Git cannot be run, the game is not in a repository, its tree holds changes, or origin
-/// cannot be asked or has neither branch at the commit.
+/// When Git cannot be run, the tree holds changes, or origin has neither branch at the commit.
 pub fn pushed(root: &Path, green: Option<&str>) -> Result<Pushed, String> {
     in_repository(root)?;
     unchanged(root)?;
@@ -976,10 +902,6 @@ pub fn pushed(root: &Path, green: Option<&str>) -> Result<Pushed, String> {
     }
 }
 
-/// Whether `at`, the commit origin's `branch` is at, has `commit` in its history, whether a
-/// shallow clone fetched more history to tell, and the lock file that kept origin's branch from
-/// moving, if one did. That leaves every commit in the checkout for any later comparison.
-///
 /// It compares with `at` itself, never with what a fetch names, which another git run in the
 /// checkout can rewrite.
 fn in_history_of(
@@ -1027,8 +949,8 @@ fn partial(root: &Path) -> Result<bool, String> {
     }))
 }
 
-/// Whether the checkout at `root` has `commit`, never fetching it, so one that a force-push took
-/// from origin's branch while it was fetched answers no.
+/// It never fetches, so a commit that a force-push took from origin's branch while it was
+/// fetched answers no.
 fn has_commit(root: &Path, commit: &str) -> Result<bool, String> {
     let named = format!("{commit}^{{commit}}");
     Ok(git_held(root, &["cat-file", "-e", &named])?
@@ -1036,8 +958,7 @@ fn has_commit(root: &Path, commit: &str) -> Result<bool, String> {
         .success())
 }
 
-/// Fetches origin's `branch` until the checkout has `at`, the whole history too when `shallow`.
-/// It gives the lock file that kept origin's branch from moving, when that is what failed.
+/// Gives the lock file that kept origin's branch from moving, when that is what failed.
 fn fetched(
     root: &Path,
     (branch, at): (&str, &str),
@@ -1106,7 +1027,6 @@ fn held_back(root: &Path, (branch, at): (&str, &str)) -> Result<Option<PathBuf>,
     Ok(None)
 }
 
-/// The file `name` in the checkout's git folder, wherever a worktree or a subfolder puts it.
 fn git_path(root: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(native(
         &root.join(git(root, &["rev-parse", "--git-path", name])?),
@@ -1119,10 +1039,8 @@ fn native(path: &Path) -> PathBuf {
     path.components().collect()
 }
 
-/// This moment as the file system tells a file's change time, read back from a file made for it.
-///
-/// That clock is coarser than [`SystemTime::now`], and a file a build writes straight after could
-/// otherwise look older than the build.
+/// Read back from a file made for it, since that clock is coarser than [`SystemTime::now`] and a
+/// file a build writes straight after could otherwise look older than the build.
 ///
 /// # Errors
 ///
@@ -1144,8 +1062,6 @@ pub fn written_now() -> io::Result<SystemTime> {
 
 /// Every file the depots of the app build script at `script` upload that last changed before
 /// `since`, as one a build had written since would not.
-///
-/// The depots' content is `content_root` when given, in place of the script's.
 #[must_use]
 pub fn unwritten(
     script: &Path,
@@ -1194,8 +1110,7 @@ pub fn left_over(unwritten: &BTreeSet<PathBuf>, root: &Path, build: &str) -> Str
     )
 }
 
-/// Refuses a tree at `root` holding anything its commit does not, untracked files among it. What
-/// Git ignores, such as the build, is left out.
+/// Untracked files count. What Git ignores, such as the build, does not.
 ///
 /// # Errors
 ///
@@ -1215,13 +1130,11 @@ pub fn unchanged(root: &Path) -> Result<(), String> {
     ))
 }
 
-/// The first twelve digits of a commit, as Git shows one.
 #[must_use]
 pub fn short(commit: &str) -> &str {
     commit.get(..12).unwrap_or(commit)
 }
 
-/// The default branch and its commit, from what `git ls-remote --symref origin HEAD` printed.
 fn remote_head(printed: &str) -> Option<(String, String)> {
     let mut branch = None;
     let mut commit = None;
@@ -1238,8 +1151,8 @@ fn remote_head(printed: &str) -> Option<(String, String)> {
     Some((branch?, commit?))
 }
 
-/// What Git printed for `args` in `root`, without the line ending it closed with. The start is
-/// kept, as `status --porcelain` begins a line with a space for a file changed but not staged.
+/// Only the line ending is trimmed, as `status --porcelain` begins a line with a space for a file
+/// changed but not staged.
 ///
 /// # Errors
 ///
@@ -1271,8 +1184,6 @@ fn failure_line(stderr: &str) -> &str {
         .unwrap_or(first)
 }
 
-/// Git run with `args` in `root`, however it ended.
-///
 /// # Errors
 ///
 /// When Git cannot be run.
@@ -1280,9 +1191,8 @@ pub fn git_run(root: &Path, args: &[&str]) -> Result<process::Output, String> {
     git_output(root, args, false)
 }
 
-/// Git run with `args` in `root`, however it ended, never fetching an object the checkout lacks
-/// from git 2.45 on. A partial clone would otherwise fetch a missing commit alone, with its whole
-/// history.
+/// It never fetches an object the checkout lacks, from git 2.45 on. A partial clone would
+/// otherwise fetch a missing commit alone, with its whole history.
 ///
 /// # Errors
 ///
@@ -1291,7 +1201,6 @@ pub fn git_held(root: &Path, args: &[&str]) -> Result<process::Output, String> {
     git_output(root, args, true)
 }
 
-/// Git run with `args` in `root`, `held` from fetching what the checkout lacks.
 fn git_output(root: &Path, args: &[&str], held: bool) -> Result<process::Output, String> {
     run::output(
         run::command("git")
@@ -1313,7 +1222,6 @@ fn git_output(root: &Path, args: &[&str], held: bool) -> Result<process::Output,
     })
 }
 
-/// Refuses a game at `root` that is in no Git repository, which has no commit to ship.
 fn in_repository(root: &Path) -> Result<(), String> {
     if git_run(root, &["rev-parse", "--is-inside-work-tree"])?
         .status
@@ -1335,13 +1243,11 @@ mod tests {
     use std::thread;
     use std::time::Duration;
 
-    /// git run with `args` in `root`, which has to succeed.
     fn ran(root: &Path, args: &[&str]) {
         let output = git_run(root, args).unwrap();
         assert!(output.status.success(), "git {args:?}: {output:?}");
     }
 
-    /// A commit made in `origin` with `message`, in full.
     fn committed(origin: &Path, message: &str) -> String {
         ran(
             origin,
@@ -1362,7 +1268,6 @@ mod tests {
         git(origin, &["rev-parse", "HEAD"]).unwrap()
     }
 
-    /// A repository `origin` in `temp`, with one commit, and the URL a clone of it takes.
     fn origin_in(temp: &Path) -> (PathBuf, String, String) {
         ran(temp, &["init", "--quiet", "origin"]);
         let origin = temp.join("origin");
@@ -1422,7 +1327,6 @@ mod tests {
             .join(format!("{branch}.lock"));
         fs::write(&lock, "").unwrap();
         assert_eq!(held_back(&files, (&branch, &first)), Ok(None));
-        // A game in a subfolder, and a linked worktree, share the clone's refs.
         for root in [
             files.clone(),
             files.join("game"),
@@ -1430,7 +1334,6 @@ mod tests {
         ] {
             let held = held_back(&root, (&branch, &second)).unwrap().unwrap();
             assert_eq!(held.canonicalize().unwrap(), lock.canonicalize().unwrap());
-            // One kind of separator, as Windows' del refuses a path that mixes them.
             let native: PathBuf = held.components().collect();
             assert_eq!(held.to_string_lossy(), native.to_string_lossy());
         }
@@ -1964,7 +1867,6 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let source = temp.path().join("source.pck");
         fs::write(&source, "built long ago").unwrap();
-        // Past the coarsest clock a file's times are kept by.
         thread::sleep(Duration::from_millis(50));
         let since = written_now().unwrap();
         let copy = temp.path().join("copy.pck");
@@ -1989,7 +1891,6 @@ mod tests {
         assert_eq!(short("abc"), "abc");
     }
 
-    /// A game laid out in a folder of its own, with `files` written into it.
     fn game(files: &[(&str, &str)], toml: Option<&str>) -> (tempfile::TempDir, Project) {
         let folder = tempfile::tempdir().unwrap();
         for (relative, contents) in files {
