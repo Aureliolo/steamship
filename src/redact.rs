@@ -1,12 +1,8 @@
 //! Keeping steamcmd's login out of everything steamship prints or writes.
 //!
-//! steamcmd keeps the token that logs the account in, with no password, in its `config.vdf`,
-//! and more about the account in each `localconfig.vdf`. Every long value in those files is
-//! taken as a secret, and every copy of one is replaced before output leaves steamship.
-//!
-//! The build account's name is hidden too, but not as a secret: it can be shorter than the marker,
-//! and a name such as `view` or `273645` also stands inside the words and numbers of steamcmd's
-//! lines. So it is replaced only where it stands as a whole word, in any letter case.
+//! Every long value in steamcmd's `config.vdf` and `localconfig.vdf` is taken as a secret, and every
+//! copy of one is replaced before output leaves steamship. The build account's name is not a secret
+//! and can be shorter than the marker, so it is replaced only as a whole word, in any letter case.
 
 use std::fs;
 use std::io;
@@ -40,7 +36,6 @@ const SHORTEST: usize = 16;
 pub struct Redactor {
     /// Longest first, so that a secret holding another is replaced whole.
     secrets: Vec<Vec<u8>>,
-    /// The account's name, or empty when none is hidden.
     name: Vec<u8>,
 }
 
@@ -110,7 +105,6 @@ impl Redactor {
         }
     }
 
-    /// The secrets, longest first.
     #[must_use]
     pub fn secrets(&self) -> &[Vec<u8>] {
         &self.secrets

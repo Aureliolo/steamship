@@ -1,9 +1,7 @@
-//! What a build's Windows programs and libraries load that neither Windows nor the build itself
-//! gives them, and which of Steamworks' Common Redistributables installs it.
+//! What a build's Windows programs load that Windows and the build do not give them.
 //!
-//! Steam runs a ticked redistributable's installer before the game first starts, so a DLL one of
-//! them installs is there for a game that ticks it. An app shows each it ticks among its own
-//! depots, as a depot of app 228980, in what `app_info_print` prints and in a settings snapshot.
+//! Steam runs a ticked Common Redistributable's installer before the game starts, and an app shows
+//! each as a depot of app 228980 in `app_info_print` and its snapshot.
 
 use std::collections::BTreeSet;
 use std::path::Path;

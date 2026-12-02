@@ -1,9 +1,8 @@
 //! Workshop items: Valve's `workshopitem` script checked, and the copy steamcmd is given.
 //!
-//! steamcmd's `workshop_build_item` creates an item when the script names no `publishedfileid`,
-//! or `0`, and then writes the new item's ID into the script it was given. steamship gives it a
-//! copy in the home with every path made absolute, so the ID is read back from the copy, and the
-//! original is left for its author to change.
+//! `workshop_build_item` creates an item when the script names no `publishedfileid`, or `0`, and
+//! writes the new ID into the script it was given. steamship gives it a copy with absolute paths and
+//! reads the ID back from there, leaving the original for its author.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -15,30 +14,23 @@ use crate::scripts::{self, Problem};
 use crate::upload;
 use crate::vdf::{self, Block, Pair, Value};
 
-/// The folder in the home that holds each app's copy of its item scripts.
 pub const ITEMS: &str = "workshop";
 
-/// The longest title Steam takes for an item, in bytes.
 const TITLE: usize = 128;
 
-/// The longest description or change note Steam takes, in bytes.
 const TEXT: usize = 8000;
 
 /// Why a new item is refused without a preview: Steam makes it anyway, and says nothing.
 const GREY: &str = ", as Steam gives an item made without one its grey default picture";
 
-/// The largest preview image Steam takes, in bytes.
 const PREVIEW: u64 = 1024 * 1024;
 
-/// A checked item script.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
     pub app_id: u32,
     /// The item it updates, or none when it makes a new one.
     pub published: Option<u64>,
-    /// The folder uploaded as the item's content, if it names one.
     pub content: Option<PathBuf>,
-    /// How many files the content folder holds.
     pub files: usize,
 }
 

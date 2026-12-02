@@ -1,19 +1,8 @@
-//! The credential store as the tests use it: a lock on it, and on Linux a Secret Service of the
-//! tests' own.
+//! The credential store as the tests use it: a lock on it, and on Linux a Secret Service of their own.
 //!
-//! Windows' Credential Manager loses changes that different processes make at the same moment: a
-//! credential one deletes can come back when another writes its own, which its own `cmdkey` shows
-//! with a few processes at once. So every test that keeps or forgets a key holds [`lock`],
-//! which also holds off the test runs cargo-mutants starts side by side.
-//!
-//! steamship's runs take turns on a mutex of their own while each changes a credential. A test
-//! holds [`lock`] across all the runs it starts, so the two cannot be one lock.
-//!
-//! One gnome-keyring shared by every test run falls over under many at once (it has been seen to
-//! fail its own assertions and exit), and would hold a person's real keys besides. So each test
-//! process starts a session bus and gnome-keyring of its own, in a folder of its own, unlocked,
-//! with no display for any prompt to open on, and both end when the process does: the script
-//! holding them waits on its input, which closes as the process exits.
+//! Windows' Credential Manager loses changes made by different processes at once, so every test that
+//! keeps or forgets a key holds [`lock`] (not steamship's own mutex, which a test holds across runs).
+//! On Linux each test process starts its own session bus and unlocked gnome-keyring, ended with it.
 
 use std::env;
 #[cfg(target_os = "linux")]

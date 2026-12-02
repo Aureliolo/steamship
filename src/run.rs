@@ -1,13 +1,8 @@
-//! Running steamcmd: out of sight of whoever is at the machine, fed nothing on its input, heard in
-//! full, and stopped, together with everything it started, when it runs past its time.
+//! Running steamcmd: hidden, fed nothing, heard in full, and stopped with all it started on timeout.
 //!
-//! On Windows a hidden window is not enough: it still takes the keyboard. So the program runs on
-//! a desktop of its own, which Windows keeps focus from leaving, inside a job that ends every
-//! process it starts. Elsewhere it runs in a process group of its own, for the same ending.
-//!
-//! Every program steamship starts with the standard library, steamcmd outside Windows and Git and
-//! the GitHub command line everywhere, is made by [`command`] and started by [`spawn`] or
-//! [`output`].
+//! Windows runs it on a desktop of its own inside a job, since a hidden window still takes the
+//! keyboard, elsewhere a process group. [`command`] makes every program steamship starts, and
+//! [`spawn`] or [`output`] starts it.
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -117,7 +112,6 @@ impl<'file> Startup<'file> {
         }
     }
 
-    /// Whether the program has started.
     #[must_use]
     pub fn begun(&self) -> bool {
         length(self.shown_in) != self.from
@@ -291,7 +285,6 @@ pub fn end_as_told() {
     }
 }
 
-/// The longest one look at a running program lasts.
 const POLL: Duration = Duration::from_millis(50);
 
 /// Looks at a running program until a look sees it ended, and gives what that look gave. None once
@@ -587,10 +580,9 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_program_is_stopped_at_its_limit_and_not_a_look_later() {
-        // A look a whole pause late takes 50 ms or more in every run, so that over half of the
-        // runs end sooner shows the pause is cut short at the limit. A limit past one pause is
-        // left to `a_limit_between_whole_pauses_is_not_run_past`, since a loaded macOS runner
-        // oversleeps a 50 ms pause by as much as a look a pause late would add.
+        // A look a whole pause late takes 50 ms or more, so over half the runs ending sooner shows
+        // the pause is cut short at the limit. Longer limits are left to
+        // `a_limit_between_whole_pauses_is_not_run_past`: loaded macOS runners oversleep a pause.
         for limit in [Duration::ZERO, Duration::from_millis(1)] {
             let sooner = (0_i32..40_i32)
                 .filter(|_| {

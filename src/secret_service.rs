@@ -125,12 +125,9 @@ impl Service {
         Lookup: Fn(&str) -> Option<OsString>,
     {
         let mut bus = Connection::session(lookup).map_err(|error| failed(&error))?;
-        // GNOME Keyring records a caller only after a first message from it, and a session asked
-        // for before then ends the daemon and leaves every keyring locked
-        // (GNOME/gnome-keyring#190).
-        // Asking where the default keyring is, which needs no record, and waiting for the answer
-        // leaves the record made: in bursts of fresh callers the daemon died in 13 rounds of 100
-        // asked for a session first, and in none asked this first.
+        // GNOME Keyring records a caller only after its first message, and a session asked for
+        // before then ends the daemon and leaves every keyring locked (GNOME/gnome-keyring#190).
+        // Waiting for the answer to a `ReadAlias`, which needs no record, makes the record first.
         drop(
             bus.call(
                 SERVICE,
@@ -285,12 +282,10 @@ impl Service {
         self.prompt(created.get(1).and_then(Value::path).unwrap_or(NONE))
     }
 
-    /// The branch passwords kept for `home`.
     fn branch_items(&mut self, home: &Path) -> Result<Vec<Item>, Error> {
         self.items_by(of_kind(BRANCH_KIND, &home.display().to_string()))
     }
 
-    /// Every item kept for steamship, whatever home it is kept for.
     fn all_items(&mut self) -> Result<Vec<Item>, Error> {
         self.items_by(Value::texts(&[("application", "steamship")]))
     }

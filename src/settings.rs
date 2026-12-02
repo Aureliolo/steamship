@@ -1,10 +1,8 @@
-//! The settings made in Steamworks that a build depends on, as steamcmd's `app_info_print` shows
-//! them to the build account, and a snapshot of them kept beside the build scripts.
+//! The settings made in Steamworks that a build depends on, and a snapshot of them beside the scripts.
 //!
-//! Steam shows its own bookkeeping beside them (each depot's manifests, the build on each
-//! branch), and for a released app store details that change on Valve's side. Only what is set in
-//! Steamworks for the build is kept, so that the snapshot differs from Steam when someone changed
-//! the app there, and not after every upload.
+//! Steam's own bookkeeping and a released app's store details change on Valve's side, so only what
+//! the build sets is kept from `app_info_print`. The snapshot then differs from Steam only when
+//! someone changed the app there.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -12,7 +10,6 @@ use std::path::{Path, PathBuf};
 use crate::release;
 use crate::vdf::{self, Block, Pair, Value};
 
-/// The snapshot's name, beside the build scripts.
 pub const SNAPSHOT: &str = "settings.vdf";
 
 /// Where the snapshot lies beside the build script `script`.
@@ -432,11 +429,9 @@ pub fn unlaunched(settings: &Block) -> Vec<String> {
 pub struct Launch {
     /// Its key under `launch`, by which Steamworks numbers it from 0.
     pub key: String,
-    /// The program it starts, by its path from the install folder.
     pub executable: String,
     /// The systems it runs on, by their names in `oslist`. None when it runs on every one.
     pub systems: Vec<String>,
-    /// The beta branch it is offered on alone, if any.
     pub branch: Option<String>,
 }
 

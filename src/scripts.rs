@@ -1,10 +1,8 @@
 //! Valve's app and depot build scripts, read into what steamship needs from them.
 //!
 //! Paths follow steamcmd, as tried: the app script's `ContentRoot` and depot script names are
-//! relative to the app script, and `LocalPath` is relative to the content root. A depot script's
-//! own `ContentRoot` is relative to the app's, or to the app script when it has none, never to
-//! the depot script. It also says which files a depot's mappings take, and where they install
-//! them.
+//! relative to the app script, `LocalPath` to the content root, and a depot script's own
+//! `ContentRoot` to the app's, or to the app script when it has none, never to the depot script.
 
 use std::fmt;
 use std::fs;
@@ -185,7 +183,6 @@ impl FileMapping {
         )
     }
 
-    /// The files the mapping takes under `root`.
     pub(crate) fn files_under(&self, root: &Path) -> Result<Vec<PathBuf>, String> {
         if let Some(message) = self.unmappable() {
             return Err(format!(" {message}"));
