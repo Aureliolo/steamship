@@ -17,7 +17,6 @@ use super::key::{offer_to_keep, print_unanswered, web_api, web_api_failed};
 use super::ready::{home, named};
 use super::released::refused_once_released;
 
-/// What `leaderboards` changes on Steam before it compares.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Changes<'command> {
     create: bool,
@@ -25,18 +24,13 @@ pub(crate) struct Changes<'command> {
     account: Option<&'command str>,
 }
 
-/// How `leaderboards` with no files to check gives what Steam holds.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Listing<'command> {
-    /// A line for each.
     Lines,
-    /// One line of JSON on standard output.
     Json,
-    /// Written to this file, as `--check` reads it.
     Saved(&'command Path),
 }
 
-/// `leaderboards` with whatever is not given taken from the game.
 pub(crate) fn leaderboards_in(request: cli::Leaderboards) -> Result<ExitCode, ExitCode> {
     let cli::Leaderboards {
         app,
@@ -99,7 +93,6 @@ fn leaderboards_file(path: &Path, app: u32) -> Result<leaderboards::Listed, Exit
     Ok(listed)
 }
 
-/// Gives `held`, app `app_id`'s leaderboards on Steam, as `listing` asks.
 fn list_leaderboards(
     app_id: u32,
     held: &[webapi::Leaderboard],

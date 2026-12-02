@@ -11,8 +11,6 @@ use steamship::{run, scripts};
 
 use super::exit::fail;
 
-/// The game the current folder is in: refused when there is none, its `steamship.toml` says what
-/// steamship does not take, or it pins another steamship.
 pub(crate) fn game() -> Result<Project, ExitCode> {
     let here = env::current_dir()
         .map_err(|error| fail(&format!("the current folder: {error}"), FAILED))?;
@@ -36,7 +34,6 @@ pub(crate) fn game() -> Result<Project, ExitCode> {
     Ok(found)
 }
 
-/// The game the current folder is in, or with `demo` that game seen as its demo.
 pub(crate) fn game_as(demo: bool) -> Result<Project, ExitCode> {
     let found = game()?;
     if demo {
@@ -46,20 +43,14 @@ pub(crate) fn game_as(demo: bool) -> Result<Project, ExitCode> {
     }
 }
 
-/// The app as `app` names it, or else as the game the current folder is in, or with `demo` its
-/// demo: its build script.
 pub(crate) fn app_or_game(app: Option<String>, demo: bool) -> Result<String, ExitCode> {
     app.map_or_else(|| game_as(demo).map(|found| script_named(&found)), Ok)
 }
 
-/// The game's app build script, as an app is named on the command line.
 pub(crate) fn script_named(game: &Project) -> String {
     game.script.display().to_string()
 }
 
-/// The folder `--content-root` names, made absolute from the current folder, or none when it was
-/// not given. Refused when it is a file, and when it is missing unless a build is to make it
-/// (`built_later`).
 pub(crate) fn content_root_given(
     given: Option<&Path>,
     built_later: bool,
@@ -86,8 +77,6 @@ pub(crate) fn content_root_given(
     ))
 }
 
-/// The game's app build script, read, every problem in it shown, and refused unless it sets the
-/// game's branch live. Its content is `content_root` when given, in place of the script's.
 pub(crate) fn game_script(
     game: &Project,
     content_root: Option<&Path>,
@@ -103,8 +92,6 @@ pub(crate) fn game_script(
     Ok(script)
 }
 
-/// The game's files `achievements` checks or writes from: the records holding achievements,
-/// stats or sets, and every catalogue beside them.
 pub(crate) fn game_achievements(game: &Project) -> Result<Vec<PathBuf>, ExitCode> {
     let refused = |why: String| fail(&why, REFUSED);
     let mut files = game.records(project::ACHIEVEMENTS).map_err(refused)?;
@@ -114,8 +101,6 @@ pub(crate) fn game_achievements(game: &Project) -> Result<Vec<PathBuf>, ExitCode
     Ok(files)
 }
 
-/// Shows the game, and refuses it unless its tree holds nothing uncommitted and origin's default
-/// branch, or the `green` branch when given, is at its commit.
 pub(crate) fn shipped_from(
     game: &Project,
     green: Option<&str>,
@@ -165,8 +150,6 @@ pub(crate) fn shipped_from(
     }
 }
 
-/// Holds steamship, and so steamcmd and the build it starts, to `cores` processors, and says what
-/// came of it.
 fn held_to(cores: usize) -> Result<String, ExitCode> {
     match run::hold_to(cores) {
         Ok(Some((held, of))) if held < of => Ok(format!(
@@ -183,9 +166,7 @@ fn held_to(cores: usize) -> Result<String, ExitCode> {
     }
 }
 
-/// The app a command works on, as its ID, and the game when one was looked for. A given app is
-/// read before the game, so a file given first is told it is no app. The game is read when no app
-/// is given or `own` asks for its files, and a given app must be the game's.
+/// A given app is read before the game, so a file given first is told it is no app.
 pub(crate) fn game_for(
     app: Option<&str>,
     own: bool,
@@ -205,7 +186,6 @@ pub(crate) fn game_for(
     }
 }
 
-/// Refuses `app_id` unless the game's app build script names it.
 fn names_app(game: &Project, app_id: u32) -> Result<(), ExitCode> {
     match scripts::app_named(&game.script) {
         Some(named) if named == app_id => Ok(()),
@@ -226,8 +206,6 @@ fn names_app(game: &Project, app_id: u32) -> Result<(), ExitCode> {
     }
 }
 
-/// The app build script `app` names for `upload` and `check`: the game's own when no app is
-/// given or the number is the game's app, else the path given.
 pub(crate) fn script_given(app: Option<&str>, demo: bool) -> Result<PathBuf, ExitCode> {
     match app {
         None => Ok(game_as(demo)?.script),
@@ -242,8 +220,6 @@ pub(crate) fn script_given(app: Option<&str>, demo: bool) -> Result<PathBuf, Exi
     }
 }
 
-/// The app named by its ID, or by the app build script that names it, with nothing shown unless
-/// the word is refused.
 pub(crate) fn app_read(app: &str) -> Result<u32, ExitCode> {
     match app.parse::<u32>() {
         Ok(app_id) if app_id > 0 => Ok(app_id),
@@ -266,7 +242,6 @@ pub(crate) fn app_read(app: &str) -> Result<u32, ExitCode> {
     }
 }
 
-/// The app named by its ID, or by the app build script that names it, shown.
 pub(crate) fn app_named(app: &str) -> Result<u32, ExitCode> {
     let app_id = app_read(app)?;
     show::field("app", &app_id.to_string());

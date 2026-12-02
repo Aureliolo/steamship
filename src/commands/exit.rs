@@ -6,7 +6,6 @@ use std::process::ExitCode;
 use steamship::cli::{REFUSED, UNFINISHED};
 use steamship::show;
 
-/// The first code of `codes` that is not success, or success.
 pub(crate) fn first_failure(codes: impl IntoIterator<Item = ExitCode>) -> ExitCode {
     codes
         .into_iter()
@@ -14,7 +13,6 @@ pub(crate) fn first_failure(codes: impl IntoIterator<Item = ExitCode>) -> ExitCo
         .unwrap_or(ExitCode::SUCCESS)
 }
 
-/// The code a command exits with, whether it finished or stopped early.
 pub(crate) const fn either(result: Result<ExitCode, ExitCode>) -> ExitCode {
     match result {
         Ok(code) | Err(code) => code,
@@ -26,8 +24,7 @@ pub(crate) fn fail(error: &dyn Display, code: u8) -> ExitCode {
     ExitCode::from(code)
 }
 
-/// The code of a failure once steamcmd has run: `UNFINISHED` when the run left something a second
-/// run would duplicate, otherwise `code`.
+/// `UNFINISHED` when the run left something a second run would duplicate, otherwise `code`.
 pub(crate) fn late(code: ExitCode, again: bool) -> ExitCode {
     if again {
         ExitCode::from(UNFINISHED)
@@ -36,7 +33,6 @@ pub(crate) fn late(code: ExitCode, again: bool) -> ExitCode {
     }
 }
 
-/// Each of `wrong` shown as refused, and the exit code for it.
 pub(crate) fn refusals(wrong: &[String]) -> ExitCode {
     for why in wrong {
         show::failure("refused", why, None);

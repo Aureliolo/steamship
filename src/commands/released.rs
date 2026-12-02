@@ -13,9 +13,6 @@ use steamship::{ci, conversation, release, steamcmd};
 use super::exit::fail;
 use super::ready::{ready, restore, run_as, steamcmd_failed, verdict};
 
-/// What steamcmd, run from `home` and logged in as `account`, printed of `app`'s info, redacted,
-/// with the spinner that said it was `doing` so still turning. Refused when Steam did not take
-/// the login.
 pub(crate) fn app_info(
     home: &Path,
     account: &Account,
@@ -46,20 +43,14 @@ pub(crate) fn app_info(
     }
 }
 
-/// The default branch, as [`unreleased`] leaves it: a build live on a released app's default
-/// branch is the one its players get, and Valve then asks for a Steam Mobile confirmation, given in
-/// Steamworks.
+/// A build live on a released app's default branch is the one its players get, and Valve then
+/// asks for a Steam Mobile confirmation, given in Steamworks.
 pub(crate) const DEFAULT_RELEASED: (&str, &str) = (
     "its default branch is set live in Steamworks, where Valve asks for a Steam Mobile \
      confirmation",
     "its default branch",
 );
 
-/// Whether steamship may do what is only safe before players have the app: only while Steam
-/// shows `account` that nobody can buy it yet, asked through steamcmd run from `home`. `left`
-/// says what happens instead once the app is released, and what steamship leaves to Steamworks
-/// when Steam shows no release state. Answers why not when it may not, and fails when Steam could
-/// not be asked.
 fn unreleased(
     home: &Path,
     account: &Account,
@@ -77,8 +68,6 @@ fn unreleased(
     Ok(judged)
 }
 
-/// Whether Steam's release `state` for `app` shows it unreleased, as [`unreleased`] answers, with
-/// what the step that asked says.
 pub(crate) fn release_judged(
     state: Option<&str>,
     app: u32,
@@ -102,8 +91,6 @@ pub(crate) fn release_judged(
     }
 }
 
-/// The release state Steam shows `account` for `app`, asked through steamcmd run from `home`, with
-/// the spinner that asked, for the caller to finish as the state is good or bad for it.
 pub(crate) fn release_shown(
     home: &Path,
     account: &Account,
@@ -126,7 +113,6 @@ pub(crate) fn release_shown(
     }
 }
 
-/// Whether steamship may set `app`'s default branch live, as [`unreleased`] answers.
 pub(crate) fn default_unreleased(
     home: &Path,
     account: &Account,
@@ -136,8 +122,6 @@ pub(crate) fn default_unreleased(
     unreleased(home, account, app, packed, DEFAULT_RELEASED)
 }
 
-/// Refuses, as [`unreleased`] says why, unless Steam shows the build account named `asked_as`,
-/// or the CI login's, that `app` is unreleased.
 pub(crate) fn refused_once_released(
     home: &Path,
     app: u32,
@@ -150,8 +134,6 @@ pub(crate) fn refused_once_released(
     })
 }
 
-/// Refuses as `ask` says why, asked of Steam with the pinned steamcmd, held, restored to `packed`'s
-/// login in `home`, and verified once it has run.
 pub(crate) fn refused_unless(
     home: &Path,
     packed: Option<&ci::Login>,

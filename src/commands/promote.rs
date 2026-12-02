@@ -11,7 +11,6 @@ use super::key::{offer_to_keep, web_api, web_api_failed};
 use super::ready::{home, named};
 use super::released::{DEFAULT_RELEASED, refused_once_released};
 
-/// `promote` of the app named, or else the game's.
 pub(crate) fn promote_in(mut request: cli::Promote) -> Result<ExitCode, ExitCode> {
     request.app = Some(app_or_game(request.app.take(), request.demo)?);
     try_promote(&request)

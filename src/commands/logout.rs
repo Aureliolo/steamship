@@ -13,7 +13,7 @@ use steamship::{install, keychain, steamcmd};
 use super::ready::{hold, home};
 
 /// Each step runs even when an earlier one failed, so one file that cannot be removed does not
-/// leave the rest for the next job. Any failure gives exit code 1 once every step has run.
+/// leave the rest for the next job.
 pub(crate) fn run_logout() -> ExitCode {
     show::title("logout");
     let home = match home() {
@@ -48,7 +48,6 @@ pub(crate) fn run_logout() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// What to do about a failure here: a file steamship cannot remove stays until a person does.
 const BY_HAND: Hint<'_> = Hint {
     before: "remove what is named by hand, then run ",
     command: "steamship logout",
@@ -59,8 +58,6 @@ fn report(error: &dyn Display, hint: Hint<'_>) {
     show::failure(&error.to_string(), "", Some(hint));
 }
 
-/// Removes steamcmd's saved login, a stopped install's carried one included. Returns true when it
-/// failed.
 fn forget_login(home: &Path) -> bool {
     let mut problems = Vec::new();
     let mut found = false;
@@ -92,7 +89,6 @@ fn forget_login(home: &Path) -> bool {
     false
 }
 
-/// Forgets the remembered account name. Returns true when it failed.
 fn forget_account(home: &Path) -> bool {
     match Account::forget(home) {
         Ok(true) => show::done("account", "forgotten"),
@@ -106,7 +102,6 @@ fn forget_account(home: &Path) -> bool {
     false
 }
 
-/// Forgets the Web API key kept for `home`. Returns true when it failed.
 fn forget_key(home: &Path) -> bool {
     match keychain::forget(home) {
         Ok(true) => show::done("api key", "forgotten"),
@@ -131,13 +126,10 @@ fn forget_key(home: &Path) -> bool {
     false
 }
 
-/// Forgets every branch password `fetch --keep-password` kept for `home`. Returns true when it
-/// failed.
 fn forget_passwords(home: &Path) -> bool {
     show_passwords(keychain::forget_branch_passwords(home))
 }
 
-/// Shows what forgetting the branch passwords came to. Returns true when it failed.
 fn show_passwords(forgotten: Result<usize, keychain::Error>) -> bool {
     match forgotten {
         Ok(0) | Err(keychain::Error::Unavailable(_)) => show::field("passwords", "none kept"),

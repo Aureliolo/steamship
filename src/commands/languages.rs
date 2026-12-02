@@ -5,7 +5,6 @@ use std::process::ExitCode;
 use steamship::po;
 use steamship::show;
 
-/// `languages`: every locale a catalogue may be named by, with Steam's name for its language.
 pub(crate) fn run_languages(json: bool) -> ExitCode {
     let languages = po::languages();
     if json {

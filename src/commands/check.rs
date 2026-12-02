@@ -24,8 +24,6 @@ use super::leaderboards::{Changes, Listing, try_leaderboards};
 use super::presence::{presence_read, try_rich_presence};
 use super::settings::settings_file;
 
-/// `check` of the build's folder or the app's script given, or of the game, or its demo, when there
-/// is neither.
 pub(crate) fn check_in(
     app: Option<&str>,
     scripts_only: bool,
@@ -51,11 +49,6 @@ pub(crate) fn check_in(
     }
 }
 
-/// Refuses the game's settings snapshot when it shows `script`'s app unfit for it: an install
-/// folder of anything but letters and digits, a depot of the script's not among the app's own, a
-/// system the app's depots install on that no launch option runs on, or, for a demo, an app not
-/// typed Demo with the full game as its base game, or without the Steam Input defaults the full
-/// game's snapshot shows. Refused too when there is none and one is `needed`.
 pub(crate) fn snapshot_sound(
     game: &Project,
     script: &scripts::AppScript,
@@ -124,12 +117,9 @@ pub(crate) fn snapshot_sound(
     Err(ExitCode::from(REFUSED))
 }
 
-/// Refuses a game and its demo that share an app or a depot, so that neither's build can go up
-/// into the other's. Does nothing when the game has no demo.
-///
-/// The full game is shipped whatever is wrong with the demo's script, such as an app ID of 0
-/// held in place until the demo's app exists: steamship cannot upload that script, so it cannot
-/// take the full game's place. The demo's own check and upload refuse it.
+/// The full game ships whatever is wrong with the demo's script, such as an app ID of 0 held
+/// until the demo's app exists: steamship cannot upload that script, so it cannot take the full
+/// game's place.
 pub(crate) fn apart(game: &Project) -> Result<(), ExitCode> {
     let (full_path, demo_path) = match (&game.full, &game.demo) {
         (Some(full), _) => (full.clone(), game.script.clone()),
@@ -182,9 +172,6 @@ pub(crate) fn apart(game: &Project) -> Result<(), ExitCode> {
     }
 }
 
-/// Refuses `script`'s depots shipping an export that the game's Godot presets make for the other
-/// of the full game and its demo: one with the demo's feature in the full game's, or one without
-/// it in the demo's.
 pub(crate) fn exports_apart(game: &Project, script: &scripts::AppScript) -> Result<(), ExitCode> {
     let presets = presets::read(&game.root).map_err(|why| fail(&why, FAILED))?;
     let demo = game.full.is_some();
@@ -222,8 +209,6 @@ pub(crate) fn exports_apart(game: &Project, script: &scripts::AppScript) -> Resu
     }
 }
 
-/// Compares the game's achievements, leaderboards and rich presence with Steam's, each that the
-/// game has, every one whatever the others found.
 pub(crate) fn compared(game: &Project, app: &str) -> Result<ExitCode, ExitCode> {
     let refused = |why: String| fail(&why, REFUSED);
     let records = || {
@@ -284,7 +269,6 @@ pub(crate) fn compared(game: &Project, app: &str) -> Result<ExitCode, ExitCode> 
     compared_presence(game, app, codes)
 }
 
-/// The first failure of `codes` and the comparison of the game's rich presence with Steam's.
 fn compared_presence(
     game: &Project,
     app: &str,
@@ -305,15 +289,12 @@ fn compared_presence(
     Ok(first_failure(codes))
 }
 
-/// Says that the game gave `command` nothing to compare, so that a comparison left out is never
-/// taken for one that passed.
+/// A comparison left out must never be taken for one that passed.
 fn unchecked(command: &str, why: &str) {
     show::title(command);
     show::field("unchecked", why);
 }
 
-/// `check` in a game: its scripts, then its records and rich presence against Steam's, and its
-/// branches. Given a `--content-root`, the content in that folder is checked too.
 fn try_game_check(demo: bool, content_root: Option<&Path>) -> Result<ExitCode, ExitCode> {
     let content_root = content_root_given(content_root, false)?;
     let game = game_as(demo)?;
@@ -342,9 +323,6 @@ fn try_game_check(demo: bool, content_root: Option<&Path>) -> Result<ExitCode, E
     Ok(first_failure([compared, builds]))
 }
 
-/// Runs the game's `build` command in its folder, its output shown as it comes, and refuses when
-/// it fails or leaves the tree changed. The files the depots upload must be written by it, in
-/// `content_root` when given, which it must have made by then, else where the script puts them.
 pub(crate) fn built(game: &Project, content_root: Option<&Path>) -> Result<(), ExitCode> {
     let Some((program, args)) = game.build.split_first() else {
         show::field(
@@ -421,10 +399,6 @@ pub(crate) fn built(game: &Project, content_root: Option<&Path>) -> Result<(), E
     Ok(())
 }
 
-/// Refuses, naming every problem, when `check` found any. Otherwise shows what was checked, and
-/// answers whether the branch the script sets live can be. The content is checked against the
-/// settings snapshot beside the script when there is one. With `scripts_only`, it is left
-/// unchecked.
 pub(crate) fn checked(
     script: &Path,
     scripts_only: bool,
@@ -463,8 +437,6 @@ pub(crate) fn checked(
     Err(ExitCode::from(REFUSED))
 }
 
-/// The settings snapshot beside `script`, for `app`, when there is one. Refused when it cannot be
-/// read.
 fn snapshot_beside(script: &Path, app: Option<u32>) -> Result<Option<vdf::Block>, ExitCode> {
     let path = settings::snapshot_beside(script);
     match app {
@@ -479,8 +451,6 @@ fn snapshot_beside(script: &Path, app: Option<u32>) -> Result<Option<vdf::Block>
     }
 }
 
-/// Shows which of Steamworks' Common Redistributables the build's Windows files need, refusing
-/// what nothing gives them. `unknown` says that which the app ticks was not known.
 pub(crate) fn redistributables_shown(
     judged: &redist::Judged,
     unknown: bool,
@@ -516,15 +486,12 @@ pub(crate) fn redistributables_shown(
     Ok(())
 }
 
-/// How to have checked which redistributables an app ticks.
 const UNKNOWN_TICKS: &str = "upload asks Steam which redistributables the app ticks, and check \
                              reads them from a settings snapshot beside the script";
 
-/// Why an unchecked `SetLive` branch matters, and how to have it checked.
 const UNCHECKED_BRANCH: &str = "a branch the app does not have leaves the build uploaded but not \
                                 live. steamship login --web-api-key-only keeps a key to check it with";
 
-/// Whether the branch an app build script sets live can be set live.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Branch {
     /// Found on Steam, or left for Steam to judge.
@@ -534,9 +501,8 @@ pub(crate) enum Branch {
     Unbranched,
 }
 
-/// Refuses a `SetLive` branch the app does not have, which Valve would otherwise report only
-/// after the whole upload. Steam is asked only with a key already at hand, never one typed for
-/// the purpose, and when it cannot answer the upload is not held up by it.
+/// Valve would otherwise report a `SetLive` branch the app lacks only after the whole upload.
+/// Steam is asked only with a key already at hand, never one typed for the purpose.
 fn live_branch_found(script: &Path, app: u32, branch: &str) -> Result<Branch, ExitCode> {
     let Some(api) = key_at_hand()? else {
         show::field(
@@ -580,7 +546,6 @@ fn live_branch_found(script: &Path, app: u32, branch: &str) -> Result<Branch, Ex
     }
 }
 
-/// `check` of `script`, or of `game`'s script, whose content waits for its upload to build it.
 fn run_check(
     script: &Path,
     scripts_only: bool,
@@ -639,10 +604,8 @@ fn run_check_folder(folder: &Path, scripts_only: bool, demo: bool) -> ExitCode {
     either(try_check_folder(folder, scripts_only, demo))
 }
 
-/// Checks the build in `folder` on its own, as soon as it is built. In a game's folder its
-/// Windows files are judged against the redistributables its settings snapshot ticks: the demo's
-/// with `demo`, or when only the demo's depots ship the folder, as a demo can tick fewer than the
-/// full game. Its rich presence files are read as `rich-presence` sends them.
+/// A demo can tick fewer redistributables than the full game, so its build is judged against the
+/// demo's settings snapshot.
 fn try_check_folder(folder: &Path, scripts_only: bool, demo: bool) -> Result<ExitCode, ExitCode> {
     if scripts_only {
         return Err(fail(
@@ -749,8 +712,6 @@ fn try_check_folder(folder: &Path, scripts_only: bool, demo: bool) -> Result<Exi
     Ok(ExitCode::SUCCESS)
 }
 
-/// Whether the build `found` in a folder under `here` is the demo's alone: some of its files are
-/// shipped by the depots of `game`'s demo, and none by the full game's.
 fn demos_alone(game: &Project, here: &Path, found: &check::Report) -> bool {
     let Some(demo) = &game.demo else {
         return false;

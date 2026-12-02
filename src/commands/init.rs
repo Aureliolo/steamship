@@ -89,7 +89,6 @@ pub(crate) fn run_init(app: u32, mut depots: Vec<init::Depot>, folder: &Path) ->
     ExitCode::SUCCESS
 }
 
-/// The branch of the game in the current folder whose app build script, or demo's, `script` is.
 fn branch_of_game(script: &Path) -> Option<String> {
     let here = env::current_dir().ok()?;
     let game = Project::find(&here).ok()??;
