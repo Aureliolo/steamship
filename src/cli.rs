@@ -694,11 +694,21 @@ pub struct Leaderboards {
 
 /// What `text` writes, checks or prints.
 #[derive(Debug, Clone, Copy, Args)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a switch of its own on the command line, which clap reads into a field"
+)]
 pub struct Text {
     /// Write nothing, and exit 2 naming each file that differs from what would be written, is
     /// missing, or is left over.
     #[arg(long, conflicts_with = "steam")]
     pub unchanged: bool,
+    /// Write a text a catalogue does not translate or marks fuzzy in English, as the game shows
+    /// it, rather than refuse the files. Each catalogue that leaves texts in English is named
+    /// with their count. Everything else is checked as without it. The files are then not ready
+    /// for Steam, which run without it refuses, so a push can go ahead before the translations.
+    #[arg(long, conflicts_with_all = ["template", "steam"])]
+    pub allow_untranslated: bool,
     /// Print every English text Steam shows as a gettext template, for a game's own template to
     /// take in. Nothing is written beside the scripts. Each text is under the context the
     /// catalogues translate it by, with a translator note and `max-length:N` where Steam's room

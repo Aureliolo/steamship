@@ -103,6 +103,66 @@ fn a_game_writes_its_text_in_every_language_and_then_finds_it_unchanged() {
 }
 
 #[test]
+fn a_text_no_catalogue_translates_passes_in_english_while_a_stale_file_still_fails() {
+    let (_temp, root) = pushed_game(None);
+    let steam = root.join("steam");
+    fs::write(
+        steam.join("workshop_english.json"),
+        r#"{"title": "Harbours", "description": "Made by players."}"#,
+    )
+    .unwrap();
+
+    let (code, wrote, why) = in_game(&root, &["text", "--allow-untranslated"]);
+    assert_eq!(code, Some(0_i32), "{why}");
+    let told = format!("{wrote}{why}");
+    assert!(
+        told.contains(
+            "de.po leaves 3 texts in English, as it does not translate them or marks them \
+             fuzzy. Translate them before the files go to Steam"
+        ),
+        "{told}"
+    );
+    assert_eq!(
+        fs::read_to_string(steam.join("workshop/german.json")).unwrap(),
+        "{\n  \"language\": \"german\",\n  \"title\": \"Harbours\",\n  \
+         \"description\": \"Made by players.\"\n}\n"
+    );
+
+    let (same, unchanged, failures) =
+        in_game(&root, &["text", "--unchanged", "--allow-untranslated"]);
+    assert_eq!(same, Some(0_i32), "{failures}");
+    assert!(
+        unchanged.contains("are as the files make them"),
+        "{unchanged}"
+    );
+
+    let (untranslated, _, refusals) = in_game(&root, &["text", "--unchanged"]);
+    assert_eq!(untranslated, Some(2_i32), "{refusals}");
+    assert!(
+        refusals
+            .contains("de.po does not translate \"Harbours\", under msgctxt \"steam workshop\""),
+        "{refusals}"
+    );
+
+    fs::write(steam.join("workshop/german.json"), "{}").unwrap();
+    let (stale, _, differs) = in_game(&root, &["text", "--unchanged", "--allow-untranslated"]);
+    assert_eq!(stale, Some(2_i32), "{differs}");
+    assert!(
+        differs.contains("workshop/german.json differs from what the files make"),
+        "{differs}"
+    );
+
+    fs::write(
+        steam.join("workshop_english.json"),
+        r#"{"title": "Harbours"}"#,
+    )
+    .unwrap();
+    let (malformed, _, refused) = in_game(&root, &["text", "--unchanged", "--allow-untranslated"]);
+    assert_eq!(malformed, Some(2_i32), "{refused}");
+    assert!(refused.contains("workshop_english.json"), "{refused}");
+}
+
+#[test]
 fn a_game_s_rich_presence_names_each_of_its_records_of_a_type_in_every_language() {
     let (_temp, root) = pushed_game(None);
     fs::write(
