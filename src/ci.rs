@@ -30,7 +30,6 @@ pub const VARIABLE: &str = "STEAMSHIP_LOGIN";
 /// Marks a value as a login packed by steamship. The format's number follows it.
 const PREFIX: &str = "steamship-login-";
 
-/// The format `packed` writes.
 const WRITTEN: u64 = 2;
 
 const NEWEST: u64 = 3;
@@ -94,8 +93,7 @@ impl fmt::Display for Error {
 impl error::Error for Error {}
 
 impl Login {
-    /// The login steamcmd saved in `home` on `platform`, for `account`, without the servers
-    /// steamcmd last reached (see [`without_servers`]).
+    /// Without the servers steamcmd last reached (see [`without_servers`]).
     ///
     /// # Errors
     ///
@@ -114,7 +112,6 @@ impl Login {
         }
     }
 
-    /// The login as one line of text, for a secret, packed on the day `on` (YYYY-MM-DD).
     #[must_use]
     pub fn packed(&self, on: &str) -> Zeroizing<String> {
         let digits = Zeroizing::new(digest::hex(&self.config));
@@ -198,8 +195,7 @@ impl Login {
         self.packed_on.as_deref()
     }
 
-    /// Puts the login where steamcmd on `platform` looks for it in `home`, over any there, and
-    /// says where that is.
+    /// Replaces any login already there, and returns where it is.
     ///
     /// # Errors
     ///
@@ -220,10 +216,8 @@ impl Login {
 
 /// steamcmd's `config.vdf` without its `CMWebSocket` block, the servers it last reached.
 ///
-/// steamcmd finds them again for itself, and they are most of the file, more of it the longer
-/// steamcmd runs. The login is a small part. The rest is kept byte for byte and in its order,
-/// since steamcmd reads the login only where it wrote it: cut down to the login alone, the file
-/// is refused. A file not laid out as steamcmd lays it out is kept whole.
+/// The rest is kept byte for byte and in order, since steamcmd reads the login only where it
+/// wrote it. A file not laid out as steamcmd lays it out is kept whole.
 #[must_use]
 pub fn without_servers(config: &[u8]) -> Vec<u8> {
     let Ok(text) = str::from_utf8(config) else {
@@ -273,8 +267,7 @@ pub fn day(seconds: u64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-/// Writes `contents` to `path`, for the current user alone to read, whatever its folder allows
-/// others.
+/// Writes `contents` readable by the current user alone.
 ///
 /// # Errors
 ///
@@ -296,7 +289,6 @@ pub fn secret_name(name: &str) -> bool {
         && !name.to_ascii_uppercase().starts_with("GITHUB_")
 }
 
-/// The `owner/name` of the GitHub repository a Git remote at `url` points at.
 #[must_use]
 pub fn github_repository(url: &str) -> Option<String> {
     let url = url.trim();
@@ -327,10 +319,8 @@ const LARGEST: u64 = 1 << 20;
 /// Folders that tools fill, which hold no build script of the project's own.
 const SKIPPED: [&str; 2] = ["target", "node_modules"];
 
-/// The app build scripts under `root`, found by what they hold rather than by name.
-///
-/// That is every `.vdf` file whose outer block is `AppBuild`. Hidden folders and those tools
-/// fill are not searched, nor are folders that cannot be read.
+/// The app build scripts under `root`, found by an outer `AppBuild` block rather than by name.
+/// Hidden folders and tool-filled ones are not searched.
 ///
 /// # Errors
 ///
@@ -378,10 +368,10 @@ fn is_app_script(path: &Path) -> bool {
         .is_some_and(|document| document.block("AppBuild").is_some())
 }
 
-/// The workflow step that uploads `script`, a path from the repository's root.
+/// The workflow step that uploads `script`.
 ///
 /// The action is pinned to commit `pinned`, which is `release`, and logs in with the secret
-/// `secret`. The step goes after the steps that build the content.
+/// `secret`.
 #[must_use]
 pub fn step(script: &str, pinned: &str, release: &str, secret: &str) -> String {
     format!(
@@ -648,7 +638,6 @@ mod tests {
         assert!(matches!(empty, Error::NotSaved { .. }), "{empty}");
     }
 
-    /// A config.vdf laid out as steamcmd writes it, the servers it reached among its settings.
     const CONFIG: &str = "\"InstallConfigStore\"\n{\n\t\"Software\"\n\t{\n\t\t\"Valve\"\n\t\t{\n\t\t\t\"Steam\"\n\t\t\t{\n\t\t\t\t\"AutoUpdateWindowEnabled\"\t\t\"0\"\n\t\t\t\t\"CMWebSocket\"\n\t\t\t\t{\n\t\t\t\t\t\"cmp1.steamserver.net:443\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"dc\"\t\t\"fra\"\n\t\t\t\t\t}\n\t\t\t\t\t\"cmp2.steamserver.net:27018\"\n\t\t\t\t\t{\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\t\"MTBF\"\t\t\"123\"\n\t\t\t\t\"ConnectCache\"\n\t\t\t\t{\n\t\t\t\t\t\"1a2b3c\"\t\t\"a_saved_login_token\"\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n";
 
     #[test]

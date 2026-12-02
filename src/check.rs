@@ -13,13 +13,11 @@ use crate::{magic, pattern, pe, settings, show, vdf};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
-    /// Present when the scripts could be read at all.
     pub app_id: Option<u32>,
     /// The branch `SetLive` names, which only Steam can say whether the app has.
     pub set_live: Option<String>,
     pub depots: Vec<DepotFiles>,
     pub problems: Vec<Problem>,
-    /// Whether the content the scripts map was checked too, and the depots' files counted.
     pub content: bool,
 }
 
@@ -27,9 +25,7 @@ pub struct Report {
 pub struct DepotFiles {
     pub depot_id: u32,
     pub files: BTreeSet<PathBuf>,
-    /// How many of the files are debug symbols, which some teams ship on purpose.
     pub debug_symbols: usize,
-    /// Each of the files that is a Windows program or library, with the DLLs it imports.
     pub windows: Vec<(PathBuf, pe::Imports)>,
     /// Whether the depot runs an install script, which can install anything.
     pub install_scripts: bool,
@@ -41,35 +37,30 @@ const DO_NOT_SHIP: [&str; 2] = [
     "*_BackUpThisFolder_ButDontShipItWithYourGame",
 ];
 
-/// Checks the app script at `path`, its depot scripts, and the content they map.
 #[must_use]
 pub fn check(path: &Path) -> Report {
     checked(path, true, None, None)
 }
 
-/// Checks as [`check`] does, and the content against `settings`, the app's settings snapshot,
-/// when there is one.
+/// Also checks the content against `settings`, the app's settings snapshot.
 #[must_use]
 pub fn against(path: &Path, settings: Option<&Block>) -> Report {
     against_in(path, settings, None)
 }
 
-/// Checks as [`against`] does, with the content read from `content_root`, when given, in place of
-/// the one the app script names.
+/// Reads the content from `content_root`, when given, in place of the one the app script names.
 #[must_use]
 pub fn against_in(path: &Path, settings: Option<&Block>, content_root: Option<&Path>) -> Report {
     checked(path, true, settings, content_root)
 }
 
-/// Checks the app script at `path` and its depot scripts alone, as can be done before the build
-/// they map exists.
+/// Checks the scripts alone, which works before the build they map exists.
 #[must_use]
 pub fn scripts_only(path: &Path) -> Report {
     checked(path, false, None, None)
 }
 
-/// Checks every file in the build folder `path`, as before a script maps it: for app `app`, when
-/// it is known, which says whose redistributables count.
+/// `app`, when known, says whose redistributables count.
 #[must_use]
 pub fn folder(path: &Path, app: Option<u32>) -> Report {
     let mut problems = Vec::new();
@@ -210,8 +201,6 @@ fn check_loaded(app: &AppScript, content: bool, settings: Option<&Block>) -> Rep
 /// which runs to tens of kilobytes even with every language's strings.
 const MANIFEST_LIMIT: u64 = 4 * 1024 * 1024;
 
-/// A problem for each controller configuration that an Action Manifest in `depots` lists and the
-/// build does not ship where the manifest says, which is beside it.
 fn unshipped_configurations(depots: &[DepotFiles], problems: &mut Vec<Problem>) {
     let mut shipped: Option<BTreeSet<PathBuf>> = None;
     for depot in depots {
@@ -249,10 +238,8 @@ fn unshipped_configurations(depots: &[DepotFiles], problems: &mut Vec<Problem>) 
 const NAME_THE_MANIFEST: &str = "Enter its path from the install folder on the app's Steam Input \
                                  page in Steamworks, then save the settings again";
 
-/// A problem for each system the build installs on without the action manifest of the Steam
-/// Input configuration that `settings`, `app`'s, say the game bundles. One for the snapshot when
-/// they name none. Steam reads the manifest from the install folder, where the depots' mappings
-/// put each file, so a depot for one system shipping it leaves the others without.
+/// Steam reads the manifest from the install folder, where the depots' mappings put each file,
+/// so a depot for one system shipping it leaves the others without.
 fn unshipped_manifest(app: &AppScript, settings: &Block, problems: &mut Vec<Problem>) {
     let Some(manifest) = settings::action_manifest(settings) else {
         return;
@@ -306,8 +293,6 @@ fn unshipped_manifest(app: &AppScript, settings: &Block, problems: &mut Vec<Prob
     }
 }
 
-/// A problem when the build in `folder`, app `app`'s, lacks the action manifest of the Steam
-/// Input configuration that `settings` say the game bundles, or when they name none.
 #[must_use]
 pub fn folder_manifest(folder: &Path, app: u32, settings: &Block) -> Option<Problem> {
     let manifest = settings::action_manifest(settings)?;
@@ -333,9 +318,8 @@ pub fn folder_manifest(folder: &Path, app: u32, settings: &Block) -> Option<Prob
     })
 }
 
-/// None when `on`, depots with their files, install `wanted`, a path's folders and name from the
-/// install folder, matched by case or, with `any_case`, in any. Otherwise the programs and macOS
-/// apps they install in its folder instead.
+/// None when a depot installs `wanted` (folders and name from the install folder). Otherwise the
+/// programs and macOS apps installed in its folder instead.
 fn programs_beside(
     on: &[(&DepotScript, &DepotFiles)],
     wanted: &[String],
@@ -374,14 +358,9 @@ fn programs_beside(
     Some(beside)
 }
 
-/// A problem for each launch option in `settings`, `app`'s, whose program the build does not
-/// install on a system the option runs on.
-///
-/// Steam starts the program from the install folder, where the depots' mappings put each file,
-/// so a build whose program was renamed without its launch option goes up unable to start.
-/// Linux alone tells names apart by case. A system whose content comes from a depot the build
-/// leaves out is not judged, nor an option offered only on a beta branch the build does not set
-/// live.
+/// Steam starts the program from the install folder, where the depots' mappings put each file.
+/// Linux alone tells names apart by case. A system whose depot the build leaves out is not judged,
+/// nor an option offered only on a beta branch the build does not set live.
 fn unlaunchable(
     app: &AppScript,
     depots: &[DepotFiles],
@@ -489,15 +468,12 @@ fn quoted<'name>(names: impl IntoIterator<Item = &'name String>) -> String {
     )
 }
 
-/// Whether `name` is a macOS app's folder.
 fn is_bundle(name: &str) -> bool {
     Path::new(name)
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("app"))
 }
 
-/// Whether `folder` holds `wanted`, a path's folders and name, matching each by case or, with
-/// `any_case`, in any case.
 fn holds(folder: &Path, wanted: &[String], any_case: bool) -> bool {
     let mut at = folder.to_path_buf();
     for part in wanted {
@@ -524,9 +500,6 @@ fn holds(folder: &Path, wanted: &[String], any_case: bool) -> bool {
     true
 }
 
-/// A problem when the build in `folder`, app `app`'s, holds a program and none of the programs
-/// `settings` say its launch options start.
-///
 /// A build's folder is one system's, which the folder does not say, so any option's program will
 /// do. A folder holding no program, such as a depot of data alone, is not judged.
 #[must_use]
@@ -586,8 +559,6 @@ pub fn folder_launch(folder: &Path, app: u32, settings: &Block) -> Option<Proble
     ))
 }
 
-/// Each controller and the configuration file `file` lists for it, when `file` is Steam Input's
-/// Action Manifest. None when it is any other file.
 fn configurations(file: &Path) -> Vec<(String, String)> {
     let vdf = file
         .extension()
@@ -624,7 +595,6 @@ fn configurations(file: &Path) -> Vec<(String, String)> {
     found
 }
 
-/// A problem for each of `depot`'s mappings that no content could make right.
 fn mappings(depot: &DepotScript, problems: &mut Vec<Problem>) {
     for mapping in &depot.mappings {
         if let Some(message) = mapping.unmappable() {
@@ -639,7 +609,6 @@ fn mappings(depot: &DepotScript, problems: &mut Vec<Problem>) {
     }
 }
 
-/// The files `depot` maps, after its exclusions, with a problem for everything wrong in them.
 fn files(depot: &DepotScript, problems: &mut Vec<Problem>) -> BTreeSet<PathBuf> {
     let root = &depot.content_root;
     if !root.is_dir() {
@@ -714,7 +683,6 @@ fn files(depot: &DepotScript, problems: &mut Vec<Problem>) -> BTreeSet<PathBuf> 
     mapped
 }
 
-/// Each folder under `root`, holding one of `files`, that Unity names as not to be shipped.
 fn not_to_ship(root: &Path, files: &BTreeSet<PathBuf>) -> BTreeSet<PathBuf> {
     let mut folders = BTreeSet::new();
     for file in files {
@@ -747,7 +715,6 @@ fn is_debug_symbols(file: &Path) -> bool {
         || file.ancestors().any(|folder| extension(folder, "dSYM"))
 }
 
-/// Whether two paths name the same file, however each was spelt.
 fn same_file(one: &Path, other: &Path) -> bool {
     match (fs::canonicalize(one), fs::canonicalize(other)) {
         (Ok(one), Ok(other)) => one == other,
@@ -755,7 +722,6 @@ fn same_file(one: &Path, other: &Path) -> bool {
     }
 }
 
-/// What is wrong with `file`, which ships in `place`, a depot or a build's folder.
 fn content_problems(place: &str, file: &Path, problems: &mut Vec<Problem>) {
     let name = file
         .file_name()
@@ -778,8 +744,6 @@ fn content_problems(place: &str, file: &Path, problems: &mut Vec<Problem>) {
     }
 }
 
-/// Each of `files` that is a Windows program or library, with the DLLs it imports, and a problem
-/// for each that says it is one but cannot be read as one.
 fn windows_files(
     files: &BTreeSet<PathBuf>,
     problems: &mut Vec<Problem>,
