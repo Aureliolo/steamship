@@ -374,7 +374,6 @@ where
 mod tests {
     use super::*;
     use std::env;
-    use std::path::PathBuf;
     use std::sync::mpsc;
     use std::thread;
     #[cfg(windows)]

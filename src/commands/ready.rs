@@ -303,8 +303,6 @@ pub(crate) fn dump_in_actions(
 
 #[cfg(test)]
 mod tests {
-    use std::io;
-
     use steamship::download;
 
     use super::*;

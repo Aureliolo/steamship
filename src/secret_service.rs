@@ -431,7 +431,6 @@ mod tests {
     use std::iter;
     use std::os::linux::net::SocketAddrExt as _;
     use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
-    use std::path::Path;
     use std::process;
     use std::sync::Mutex;
     use std::thread::{self, JoinHandle};

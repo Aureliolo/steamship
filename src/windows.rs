@@ -2086,14 +2086,8 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
     use std::cell::Cell;
-    use std::env;
-    use std::fs;
-    use std::mem;
     use std::os::windows::ffi::OsStringExt as _;
-    use std::path::PathBuf;
-    use std::slice;
     use std::sync::mpsc;
-    use std::time::Instant;
     use windows_sys::Win32::Foundation::E_INVALIDARG;
     use windows_sys::Win32::Foundation::GetHandleInformation;
     use windows_sys::Win32::Globalization::lstrlenW;
