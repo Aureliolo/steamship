@@ -205,6 +205,10 @@ pub fn kept_for(home: &Path) -> Result<Vec<Item>, keychain::Error> {
 }
 
 /// Looked up in this process's own Secret Service, which no environment variable names.
+///
+/// # Errors
+///
+/// When the store cannot be read.
 #[cfg(target_os = "linux")]
 pub fn kept_for(home: &Path) -> Result<Vec<Item>, keychain::Error> {
     secret_service::kept_for(home, own_bus)
@@ -229,6 +233,9 @@ struct Held {
     _running: ChildStdin,
 }
 
+/// # Panics
+///
+/// When dbus-daemon or gnome-keyring-daemon cannot be started.
 #[cfg(target_os = "linux")]
 #[expect(
     clippy::zombie_processes,
