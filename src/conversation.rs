@@ -9,20 +9,16 @@ use crate::terminal::Event;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
     Password,
-    /// steamcmd waits for a Steam Guard code, from the email Steam sent or from the authenticator.
     Code,
     Approve,
     Approved,
-    /// steamcmd logs in with the login it saved last time, and asks for nothing.
     Saved,
     Refused(String),
     Other(String),
-    /// Nothing to show: steamcmd's own chatter, or a line not yet finished.
     Quiet,
 }
 
-/// The lines steamcmd writes on every run, which say nothing about this login. One of them names
-/// the account, which steamship never prints.
+/// One of them names the account, which steamship never prints.
 const CHATTER: [&str; 15] = [
     "Redirecting stderr",
     "Logging directory",
@@ -41,7 +37,6 @@ const CHATTER: [&str; 15] = [
     "password:",
 ];
 
-/// What `event`, from steamcmd logging in, means.
 #[must_use]
 pub fn step(event: &Event) -> Step {
     match event {
@@ -96,11 +91,9 @@ pub fn refusal(line: &str) -> Option<&str> {
 /// steamcmd prints this in place of a refusal when it never reached Steam.
 pub const NO_CONNECTION: &str = "No Connection";
 
-/// The reason given when a login line says it failed and names none.
 const NO_REASON: &str = "Steam refused the saved login";
 
-/// Why steamcmd could not log in with the login it saved, when that is what its `console` says.
-/// The reason is taken from the line and not the line itself, which names the account.
+/// The reason is taken from the line, which names the account.
 ///
 /// A missing saved login is a refusal here. `step` treats the same words as chatter because a run
 /// that asks for a password carries on to the prompt.
@@ -122,7 +115,6 @@ pub fn refused_login(console: &str) -> Option<String> {
     })
 }
 
-/// Whether `reason` is Steam limiting login attempts. A new login adds attempts.
 #[must_use]
 pub fn limited(reason: &str) -> bool {
     ["Account Login Denied Throttle", "Rate Limit Exceeded"]
@@ -130,9 +122,7 @@ pub fn limited(reason: &str) -> bool {
         .any(|said| reason.eq_ignore_ascii_case(said))
 }
 
-/// A refused saved login in words for the person who must act on it, from the `reason`
-/// [`refused_login`] gave. Also whether logging in again is the advice: it is not when Steam is
-/// limiting attempts.
+/// Also whether logging in again is the advice: it is not when Steam is limiting attempts.
 #[must_use]
 pub fn saved_login_words(reason: &str) -> (String, bool) {
     if limited(reason) {
@@ -187,11 +177,9 @@ pub fn explain(reason: &str) -> String {
 pub enum Login {
     Taken,
     Refused(String),
-    /// The check itself failed, for every reason steamcmd gave.
     Failed(Vec<String>),
 }
 
-/// Reads steamcmd's exit `code` and `console` from a run that only logged in and quit.
 #[must_use]
 pub fn judge_login(code: Option<i32>, console: &str) -> Login {
     refused_login(console).map_or_else(
@@ -206,8 +194,7 @@ pub fn judge_login(code: Option<i32>, console: &str) -> Login {
     )
 }
 
-/// Every error steamcmd reported, from the log and the console, once each, and what its exit
-/// said when nothing else did. First of all comes what told steamship to stop it, if anything did.
+/// First of all comes what told steamship to stop it, if anything did.
 #[must_use]
 pub fn reasons(code: Option<i32>, console: &str, log: Option<&str>) -> Vec<String> {
     reasons_with(
@@ -218,8 +205,6 @@ pub fn reasons(code: Option<i32>, console: &str, log: Option<&str>) -> Vec<Strin
     )
 }
 
-/// As [`reasons`], with `exited_0` as the sentence for an exit 0 that printed no error. Each
-/// command words it by what it checked.
 #[must_use]
 pub fn reasons_with(
     code: Option<i32>,
@@ -238,11 +223,8 @@ pub fn reasons_with(
     found
 }
 
-/// What steamcmd says when it finds no certificates to check Steam's servers against.
 pub const NO_CERTIFICATES: &str = "unable to load trusted SSL root certificates";
 
-/// Every error steamcmd reported, from the log and the console, once each, after what told
-/// steamship to stop it, if anything did. Empty when the run printed none.
 fn errors(console: &str, log: Option<&str>) -> Vec<String> {
     let mut found: Vec<String> = run::told()
         .map(|signal| format!("steamship was told to stop by {signal}, and stopped steamcmd"))
@@ -269,9 +251,7 @@ fn errors(console: &str, log: Option<&str>) -> Vec<String> {
     found
 }
 
-/// Why steamcmd could not open a network socket, from what it `said`. Error 38 is ENOSYS, which
-/// Docker's default seccomp filter answers the socket call 32-bit steamcmd makes with: seen in a
-/// container, and gone when the same container runs without the filter.
+/// Error 38 is ENOSYS, which Docker's default seccomp filter answers the 32-bit socket call with.
 fn no_socket(said: &str) -> String {
     if said.ends_with("(38)") {
         "steamcmd could not open a network socket. In a Docker container, the default seccomp \

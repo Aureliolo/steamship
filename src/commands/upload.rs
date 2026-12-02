@@ -40,7 +40,6 @@ use super::ready::{
 use super::released::{DEFAULT_RELEASED, app_info, default_unreleased, release_judged};
 use super::settings::try_settings;
 
-/// `upload` of the script given, or of the game when there is none.
 pub(crate) fn upload_in(request: &cli::Upload) -> ExitCode {
     let shipping = Shipping {
         version: request.version.as_deref(),
@@ -86,7 +85,6 @@ pub(crate) fn upload_in(request: &cli::Upload) -> ExitCode {
     }
 }
 
-/// How `upload` ships a game.
 struct Shipping<'command> {
     version: Option<&'command str>,
     preview: bool,
@@ -97,8 +95,6 @@ struct Shipping<'command> {
     content_root: Option<&'command Path>,
 }
 
-/// `upload` in a game: the pushed commit, built, checked against Steam, uploaded, and its branch
-/// described.
 fn try_game_upload(shipping: &Shipping<'_>) -> Result<ExitCode, ExitCode> {
     if shipping.json {
         show::divert();
@@ -200,9 +196,6 @@ fn try_game_upload(shipping: &Shipping<'_>) -> Result<ExitCode, ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// Refuses what nothing gives the Windows files of the build `found`, which no setting in
-/// Steamworks changes, and answers whether they need a redistributable, which only Steam can say
-/// the app ticks.
 fn needs_redistributable(found: &check::Report) -> Result<bool, ExitCode> {
     let needs = redist::judged(found, None);
     if !needs.refused.is_empty() {
@@ -211,8 +204,6 @@ fn needs_redistributable(found: &check::Report) -> Result<bool, ExitCode> {
     Ok(!needs.unchecked.is_empty())
 }
 
-/// Judges what the build `found` needs against the redistributables its app ticks, as Steam
-/// shows them to `account` through the steamcmd `ready` gave.
 fn ticked_on_steam(
     found: &check::Report,
     (held, home, manifest): (&install::Held, &Path, &Manifest),
@@ -251,15 +242,10 @@ struct Upload<'command> {
     default: bool,
     account: Option<&'command str>,
     json: bool,
-    /// The folder a game's content is read from in place of the script's `ContentRoot`.
     content_root: Option<&'command Path>,
-    /// The commit a game's upload is made from, to record for a rollback, and whether its green
-    /// branch held it.
     shipped: Option<&'command green::Shipped>,
 }
 
-/// The ways round a refusal of green's tip, which the default branch has moved past: one starting
-/// a sentence and one continuing it.
 struct Ways {
     starting: String,
     continuing: String,
@@ -276,11 +262,7 @@ impl Ways {
     }
 }
 
-/// Refuses the game's commit, the tip of origin's `passed` behind its `default`, unless each
-/// build live on a branch `script` sets live was made from a commit in its history. The default
-/// branch counts too while the game is not marked released.
-///
-/// A build from the default branch, such as a hotfix, must not be undone. So a live build this
+/// A build from the default branch, such as a hotfix, must not be undone, so a live build this
 /// cannot compare refuses the commit too, as do no key at hand and a Steam that cannot be asked.
 fn nothing_newer_live(
     game: &Project,
@@ -340,8 +322,6 @@ fn nothing_newer_live(
     }
 }
 
-/// Says that Steam did not say which builds are live, with Steam's own words, and the exit code.
-/// Only a failure that may pass is worth trying again.
 fn unasked(spinner: Spinner, error: &webapi::Error, ways: &Ways) -> ExitCode {
     spinner.failed(&failed_word(error));
     let passing = match error {
@@ -363,8 +343,6 @@ fn unasked(spinner: Spinner, error: &webapi::Error, ways: &Ways) -> ExitCode {
     )
 }
 
-/// Refuses the game's commit unless each build live on `targets` was made from a commit in its
-/// history, as the branches and builds Steam listed show, and says so.
 fn in_history(
     game: &Project,
     targets: &[&str],
@@ -434,8 +412,6 @@ fn in_history(
     Ok(())
 }
 
-/// The commit at `root`, refused unless origin's `branch` holds it or `policy` allows otherwise,
-/// and said either way.
 fn green_commit(
     root: &Path,
     branch: &str,
@@ -465,8 +441,6 @@ fn green_commit(
     }
 }
 
-/// Uploads as `upload` asks, and answers the exit code with the branch the script sets live that
-/// the upload held back from, as the app cannot have it yet.
 fn run_upload(upload: &Upload<'_>) -> (ExitCode, Option<String>) {
     match try_upload(upload) {
         Ok(uploaded) => uploaded,
@@ -474,7 +448,6 @@ fn run_upload(upload: &Upload<'_>) -> (ExitCode, Option<String>) {
     }
 }
 
-/// Records, for a rollback, the build just uploaded on each branch it was set live on.
 fn record_live(
     home: &Path,
     prepared: &upload::Prepared,
@@ -511,8 +484,6 @@ fn record_live(
     }
 }
 
-/// The copy of the script that steamcmd is given, with the branch it sets live held back while the
-/// app cannot have that branch yet.
 fn prepared_copy(
     request: &Upload<'_>,
     home: &Path,
@@ -633,11 +604,8 @@ fn try_upload(request: &Upload<'_>) -> Result<(ExitCode, Option<String>), ExitCo
     Ok((reported.code, prepared.held_back))
 }
 
-/// What the check of steamcmd's files after a run found: nothing, or the exit code with the fault's
-/// text.
 type Checked = Result<(), (ExitCode, String)>;
 
-/// Prints the line of an upload whose retry stopped, when steamcmd has run before it.
 fn print_halted(halt: &Halt, prepared: &upload::Prepared, description: &str) {
     if let Some(earlier) = &halt.earlier {
         let error = error_of(halt.code, "", Some(&halt.failure), None);
@@ -646,9 +614,6 @@ fn print_halted(halt: &Halt, prepared: &upload::Prepared, description: &str) {
     }
 }
 
-/// Prints an upload's line once the check after its run is made. `ended` holds the outcome, the
-/// run's exit code and what that check found. `reported` holds what the run said. `shown` hides the
-/// secrets in the fault.
 fn print_ended(
     ended: (&upload::Outcome, (ExitCode, &Checked)),
     (reported, shown): (&Reported, &Redactor),
@@ -674,27 +639,21 @@ fn print_ended(
     ));
 }
 
-/// Prints `line`, an upload's or a Workshop run's JSON, on its own line.
 pub(crate) fn print_line(line: &serde_json::Value) {
     show::plain(&format!("{line}\n"));
 }
 
-/// The first failure of a run, for the `error` of its `--json` line.
 pub(crate) struct Failure {
-    /// The word for the failure. Under exit 5 `error_of` reports `unfinished` instead.
+    /// Under exit 5 `error_of` reports `unfinished` instead.
     code: &'static str,
-    /// What a person reads, redacted.
     message: String,
 }
 
 impl Failure {
-    /// The failure the word `code` names, said as `message`.
     pub(crate) const fn new(code: &'static str, message: String) -> Self {
         Self { code, message }
     }
 
-    /// The failure the word `code` names, said as the `reasons` steamcmd gave that may be shown.
-    /// When none may be, the sentence of the `log` line stands in.
     pub(crate) fn of_reasons(code: &'static str, reasons: &[String], log: &str) -> Self {
         let message = if reasons.is_empty() {
             log.strip_prefix("log  ").unwrap_or(log).to_owned()
@@ -704,13 +663,11 @@ impl Failure {
         Self { code, message }
     }
 
-    /// The `error` of a `--json` line.
     pub(crate) fn json(&self) -> serde_json::Value {
         builds::failure_json(self.code, &self.message)
     }
 }
 
-/// The failure of a login Steam refused, which [`login_refusal`] answered `code` and `message` for.
 pub(crate) fn login_failure(code: ExitCode, message: String) -> Failure {
     let word = if code == ExitCode::from(LIMITED) {
         "login-limited"
@@ -720,7 +677,6 @@ pub(crate) fn login_failure(code: ExitCode, message: String) -> Failure {
     Failure::new(word, message)
 }
 
-/// `headline` and `reason` as `show::failure` prints them, without its mark.
 pub(crate) fn said(headline: &str, reason: &str) -> String {
     if reason.is_empty() {
         headline.to_owned()
@@ -729,8 +685,6 @@ pub(crate) fn said(headline: &str, reason: &str) -> String {
     }
 }
 
-/// Prints a failure of steamship's own that stops steamcmd from running, and answers the exit code
-/// and the failure. `redactor` hides the secrets in its text, when one could be built.
 pub(crate) fn not_run(error: &dyn Display, redactor: Option<&Redactor>) -> (ExitCode, Failure) {
     let code = fail(error, FAILED);
     let message = error.to_string();
@@ -744,11 +698,9 @@ pub(crate) fn not_run(error: &dyn Display, redactor: Option<&Redactor>) -> (Exit
     )
 }
 
-/// The `error` a run's `--json` line holds, or none when the run exited 0.
-///
-/// Exit 5 is `unfinished`: its message opens with `held`, what Steam holds and what to do, then
-/// the `first` failure and the `later` steamcmd fault. Any other exit gives the word and message
-/// of the `first` failure, or `steamcmd-install` with the `later` fault when nothing failed before.
+/// Exit 5 is `unfinished`: its message opens with `held`, then the `first` failure and the `later`
+/// steamcmd fault. Any other exit gives the `first` failure, or `steamcmd-install` with the `later`
+/// fault when nothing failed before.
 pub(crate) fn error_of(
     exit: ExitCode,
     held: &str,
@@ -773,8 +725,6 @@ pub(crate) fn error_of(
     })
 }
 
-/// The title of the run, and what the spinner says while a run of steamcmd goes on and when it is
-/// run again.
 const fn wording(preview: bool) -> (&'static str, &'static str, &'static str) {
     if preview {
         (
@@ -787,9 +737,7 @@ const fn wording(preview: bool) -> (&'static str, &'static str, &'static str) {
     }
 }
 
-/// Checks steamcmd's files again after the run. A failed check exits 5 when Steam holds a build
-/// that a second upload would duplicate, and says so. It answers the exit code and the fault's
-/// text.
+/// A failed check exits 5 when Steam holds a build that a second upload would duplicate.
 fn checked_after(
     held: &install::Held,
     manifest: &Manifest,
@@ -815,13 +763,8 @@ fn checked_after(
     Err((failed, error.to_string()))
 }
 
-/// The key an upload `asked` for the default branch too sets it live with, and whether the build's
-/// own steamcmd run is to show first that `app` is unreleased.
-///
-/// Asked for on every upload by a game's tools, the default branch is left once the game is
-/// released, and the upload goes on to its own branch as ever. With a key at hand Steam is asked
-/// in the build's run, which saves a login. Without one it is asked here, so a key that is needed
-/// is asked for before anything goes up.
+/// With a key at hand Steam is asked in the build's run, which saves a login. Without one it is
+/// asked here, so a key that is needed is asked for before anything goes up.
 fn default_key(
     asked: bool,
     (held, home, manifest): (&install::Held, &Path, &Manifest),
@@ -848,10 +791,7 @@ fn default_key(
     })
 }
 
-/// The `default` key to set the default branch live with, kept, when the build's own steamcmd run
-/// printed the app's `info`, only while that shows `app` unreleased, said while the build's
-/// `spinner`, `doing` so, waits. Nothing is said for a build that never reached Steam. `info` holds
-/// whether a line of it may be shown, and none of it is when it may not.
+/// `info` holds whether a line of it may be shown, and none of it is when it may not.
 fn shown_unreleased<Key>(
     default: Option<Key>,
     outcome: &upload::Outcome,
@@ -914,8 +854,6 @@ fn shown_unreleased<Key>(
     (judged.is_ok().then_some(key), spinner)
 }
 
-/// The logs of a failed upload, steamcmd's console among them when it was saved at `saved`, as
-/// [`dump_in_actions`] shows them with what steamcmd `added` to its own.
 fn dump_failed(
     saved: Option<PathBuf>,
     prepared: &upload::Prepared,
@@ -931,49 +869,36 @@ fn dump_failed(
     dump_in_actions(&files, &[], added, redactor);
 }
 
-/// What every run of steamcmd for one upload is given.
 struct Steam<'upload> {
     account: &'upload Account,
     prepared: &'upload upload::Prepared,
     home: &'upload Path,
-    /// Where steamcmd's console is written, redacted.
     saved: &'upload Path,
     preview: bool,
-    /// The app whose info the first run prints before it builds.
     info_of: Option<u32>,
 }
 
-/// What one run of steamcmd for an upload came to, its spinner still turning.
 struct Ran {
     outcome: upload::Outcome,
-    /// Why the build failed, if running steamcmd again may pass.
     retry: Option<upload::Retry>,
     spinner: Spinner,
     took: String,
-    /// The redactor built again after the run. None when that failed, and then none of steamcmd's
-    /// output may be shown.
+    /// None when that failed, and then none of steamcmd's output may be shown.
     redactor: Option<Redactor>,
-    /// The redactor from before the run: all that a refused login's text can hold.
     before: Redactor,
-    /// What steamcmd printed of the app's info, when it was asked to.
     info: Option<String>,
-    /// Where the run's console and steamcmd's logs are, or which could not be kept.
     log: String,
-    /// Whether this run's console was saved.
     written: bool,
 }
 
-/// Why an upload's runs of steamcmd stopped short of an outcome.
 struct Halt {
     code: ExitCode,
     failure: Failure,
-    /// What the run before came to, when steamcmd had run: the upload's line is due then.
     earlier: Option<upload::Outcome>,
 }
 
-/// Runs steamcmd's build, saying it is `doing` so, and runs it `again` while it fails in a way
-/// that may pass: once Steam's CDN serves a manifest it did not, and once more for no connection
-/// to Steam's build server.
+/// Runs it again while it fails in a way that may pass: once when Steam's CDN serves a manifest it
+/// did not, and once for no connection to Steam's build server.
 fn build_retrying(steam: &Steam<'_>, (doing, again): (&str, &str)) -> Result<Ran, Halt> {
     let mut ran = build(steam, doing, steam.info_of).map_err(|(code, failure)| Halt {
         code,
@@ -1046,8 +971,6 @@ fn build_retrying(steam: &Steam<'_>, (doing, again): (&str, &str)) -> Result<Ran
     Ok(ran)
 }
 
-/// Runs steamcmd's build once, printing first the info of the app `info_of` names, saying it is
-/// `doing` so, and reads what it came to.
 fn build(steam: &Steam<'_>, doing: &str, info_of: Option<u32>) -> Result<Ran, (ExitCode, Failure)> {
     upload::clear_log(steam.prepared).map_err(|error| not_run(&error, None))?;
     // A console left by an earlier run must never pass for this one's, so it goes first. One that
@@ -1124,7 +1047,6 @@ fn build(steam: &Steam<'_>, doing: &str, info_of: Option<u32>) -> Result<Ran, (E
     })
 }
 
-/// What is said when a log of the build's folder could neither be redacted nor removed.
 fn logs_unredacted(error: &io::Error) -> String {
     format!(
         "These logs may still hold the token or the account's name: {error}. Check them before \
@@ -1132,8 +1054,7 @@ fn logs_unredacted(error: &io::Error) -> String {
     )
 }
 
-/// Hides the token and the account's name in the logs `app`'s earlier runs left in the home, for a
-/// run of steamcmd that refused before any build: the build's own redaction never runs then.
+/// The build's own redaction never runs when steamcmd refused before any build.
 fn hide_in_logs(home: &Path, account: &Account, app: u32) {
     let output = home.join(upload::APPS).join(app.to_string()).join("output");
     let done = Redactor::for_home(home).map_or_else(
@@ -1145,8 +1066,6 @@ fn hide_in_logs(home: &Path, account: &Account, app: u32) {
     }
 }
 
-/// Whether steamcmd's console was saved, and the `log` line that says where its logs are. `failed`
-/// is why the console could not be written, and `removed` why the earlier one could not go.
 fn console_line(
     steam: &Steam<'_>,
     failed: Option<io::Error>,
@@ -1170,14 +1089,12 @@ fn console_line(
     (false, line)
 }
 
-/// The words that say the earlier console could not be removed, or none when it could.
 pub(crate) fn earlier_kept(removed: Option<io::Error>) -> String {
     removed.map_or_else(String::new, |why| {
         format!(". The earlier console could not be removed: {why}")
     })
 }
 
-/// The `log` line for a run whose login could not be read again, as upload and workshop say it.
 pub(crate) fn login_unread(error: &io::Error) -> String {
     format!(
         "log  none kept, since steamcmd's login could not be read again to hide its secrets: \
@@ -1185,8 +1102,6 @@ pub(crate) fn login_unread(error: &io::Error) -> String {
     )
 }
 
-/// The `log` line for a run whose login could not be read again, so that none of its logs may be
-/// kept. `removed` is why the logs of the build's folder could not all go.
 fn logs_removed(steam: &Steam<'_>, error: &io::Error, removed: Option<io::Error>) -> String {
     let output = steam.prepared.output.display();
     let kept = login_unread(error);
@@ -1196,9 +1111,8 @@ fn logs_removed(steam: &Steam<'_>, error: &io::Error, removed: Option<io::Error>
     )
 }
 
-/// Asks Steam, when a key is at hand, whether `build_id` is what is live on `branch` now. False
-/// only when Steam shows another build there, or no such branch. Asked a few times, since a
-/// build just set live may not show at once. A Steam that cannot be asked holds nothing up.
+/// False only when Steam shows another build there, or no such branch. A Steam that cannot be
+/// asked holds nothing up.
 fn confirmed_live(app: u32, branch: &str, build_id: u64, answers: Option<&Redactor>) -> bool {
     const APART: Duration = Duration::from_secs(2);
     let Ok(Some(api)) = key_at_hand() else {
@@ -1230,8 +1144,7 @@ fn confirmed_live(app: u32, branch: &str, build_id: u64, answers: Option<&Redact
     }
 }
 
-/// A build Steam kept but set live nowhere, found by its description when a key is at hand, as
-/// the build it is: steamcmd reports no build ID when Steam refuses to set one live.
+/// Steamcmd reports no build ID when Steam refuses to set one live.
 fn found_on_steam(
     outcome: upload::Outcome,
     prepared: &upload::Prepared,
@@ -1260,10 +1173,6 @@ fn found_on_steam(
     }
 }
 
-/// What the end of an upload is said with: the spinner, steamcmd's duration, the `log` line,
-/// whether steamcmd's lines may be shown and the redactor for them, the login handed over, and the
-/// Web API for setting the build live. `answers` is the redactor of the login after the run, none
-/// when it could not be read, and the Web API's words are shown only through it.
 struct Reporting<'upload> {
     spinner: Spinner,
     took: &'upload str,
@@ -1276,27 +1185,20 @@ struct Reporting<'upload> {
     default: Option<&'upload webapi::Api>,
 }
 
-/// Where an upload's build ended up live.
 #[derive(Clone, Copy, Default)]
 struct Live {
-    /// On the branch the script sets live.
     branch: bool,
-    /// On the default branch.
     default: bool,
 }
 
-/// What [`report`] says an upload came to.
 struct Reported {
     code: ExitCode,
-    /// Where the build is live.
     live: Live,
-    /// The failure that gave `code`, if any.
     failure: Option<Failure>,
 }
 
 impl Reported {
-    /// Exit 5 for a build Steam holds but did not set live everywhere it was asked to. `live`
-    /// shows where it is live. The failure's text is the `headline` and `reason` as printed.
+    /// Exit 5 is for a build Steam holds but did not set live everywhere it was asked to.
     fn unfinished(live: Live, headline: &str, reason: &str) -> Self {
         Self {
             code: ExitCode::from(UNFINISHED),
@@ -1309,7 +1211,6 @@ impl Reported {
     }
 }
 
-/// Says what `outcome` came to, and answers its exit code, where the build is live and the failure.
 fn report(outcome: &upload::Outcome, reporting: Reporting<'_>) -> Reported {
     let Reporting {
         spinner,
@@ -1405,9 +1306,7 @@ fn report(outcome: &upload::Outcome, reporting: Reporting<'_>) -> Reported {
     }
 }
 
-/// Says what a failed build left, and answers the exit code and the failure. `reasons` are
-/// steamcmd's, `lines` the ones that were shown. Exit 5 is for a build Steam kept without setting
-/// it live.
+/// Exit 5 is for a build Steam kept without setting it live.
 fn refused(
     reasons: &[String],
     lines: &[String],
@@ -1433,21 +1332,15 @@ fn refused(
     (ExitCode::from(code), Failure::of_reasons(word, lines, logs))
 }
 
-/// `error` as a person reads it, with the words Steam gave redacted, or withheld when no redactor
-/// could be built.
 fn steams_words(error: &webapi::Error, answers: Option<&Redactor>) -> String {
     error.said_with(&|steam| redact::answer(answers, steam))
 }
 
-/// `text` with every secret `redactor` knows replaced, for what steamship prints after judging it.
 /// The account's name stays: it can be a word of steamship's own sentences.
 pub(crate) fn redacted(redactor: &Redactor, text: &str) -> String {
     String::from_utf8_lossy(&redactor.redact_secrets(text.as_bytes())).into_owned()
 }
 
-/// Says where `build_id`, just uploaded for `app`, is live: on `branch`, which the script set it
-/// live on, once Steam shows it there, and then on default, set through `default` when given.
-/// Answers as [`report`] does. `logs` says where to look.
 fn set_live(
     app: u32,
     build_id: u64,
@@ -1499,9 +1392,6 @@ fn set_live(
     }
 }
 
-/// Says where `build_id`, just uploaded for `app`, is live while the app has no branch but
-/// default, so that `branch`, which the script sets live, cannot be made yet: on default, set
-/// through `default` when given. Answers as [`set_live`] does.
 fn first_on_default(
     app: u32,
     build_id: u64,
@@ -1552,9 +1442,6 @@ fn first_on_default(
     reported
 }
 
-/// Sets `build_id` of `app` live on the default branch through `api`. When Steam did not, prints it
-/// and answers the failure's text. The build is already live on `branch`, if the script sets one
-/// live.
 fn live_on_default(
     api: &webapi::Api,
     app: u32,
@@ -1585,10 +1472,7 @@ fn live_on_default(
     Err(said(&headline, &reason))
 }
 
-/// What an upload came to, for the program that ran steamship with `--json`: `outcome` (`uploaded`
-/// where Steam holds a build, `dry-run` for a dry run that finished, otherwise null), `app`,
-/// `build_id` (null where nothing gave it), the `branch` the script sets live, whether the build is
-/// `live` there and on `default`, and the build's `description`. A run that failed adds `error`.
+/// The `--json` line of an upload. A run that failed adds `error`.
 fn summary(
     outcome: &upload::Outcome,
     live: Live,
@@ -1627,7 +1511,6 @@ fn summary(
     printed
 }
 
-/// Each depot's build log in `output`, by name, in name order.
 fn depot_logs(output: &Path) -> Vec<(String, PathBuf)> {
     let mut found: Vec<(String, PathBuf)> = fs::read_dir(output)
         .into_iter()
@@ -1645,14 +1528,11 @@ fn depot_logs(output: &Path) -> Vec<(String, PathBuf)> {
     found
 }
 
-/// Hands `build_id` on as the `build-id` output of the GitHub Actions step steamship runs in.
 fn hand_on(build_id: u64) {
     output("build-id", build_id, "the BuildID");
 }
 
-/// Sets the output `name` of the GitHub Actions step steamship runs in to `value`, through the
-/// file GitHub names for a step's outputs. The upload is done by then, so a file that cannot be
-/// written is said, as `what`, and does not fail it.
+/// The upload is done by then, so a file that cannot be written is said and does not fail it.
 pub(crate) fn output(name: &str, value: u64, what: &str) {
     let Some(outputs) = env::var_os("GITHUB_OUTPUT").filter(|path| !path.is_empty()) else {
         return;

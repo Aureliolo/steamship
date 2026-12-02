@@ -15,9 +15,6 @@ use super::achievements::{achievements_file, catalogue_file, unchanged_or_not};
 use super::exit::{fail, refusals};
 use super::game::{game, game_script};
 
-/// `text` in a game: its English beside the build scripts translated by every catalogue, written
-/// there, or with `unchanged` compared with what is there. With `allow_untranslated`, a text a
-/// catalogue leaves untranslated is in English.
 fn try_text(unchanged: bool, allow_untranslated: bool) -> Result<ExitCode, ExitCode> {
     show::title(if unchanged {
         "text, unchanged"
@@ -90,7 +87,6 @@ fn try_text(unchanged: bool, allow_untranslated: bool) -> Result<ExitCode, ExitC
     Ok(ExitCode::SUCCESS)
 }
 
-/// `text`, or `--template` or `--steam` of it, in a game.
 pub(crate) fn text_in(request: cli::Text) -> Result<ExitCode, ExitCode> {
     if request.steam {
         try_text_on_steam()
@@ -101,8 +97,6 @@ pub(crate) fn text_in(request: cli::Text) -> Result<ExitCode, ExitCode> {
     }
 }
 
-/// A note for each catalogue named in `in_english`, with how many of its texts it leaves in
-/// English.
 fn left_in_english(in_english: &[String]) {
     let mut named: Vec<&String> = Vec::new();
     for file in in_english {
@@ -120,8 +114,6 @@ fn left_in_english(in_english: &[String]) {
     }
 }
 
-/// `text --template` in a game: every English text Steam shows, as a gettext template on standard
-/// output, for the game's own template to take in.
 fn try_text_template() -> Result<ExitCode, ExitCode> {
     show::divert();
     show::title("text, template");
@@ -141,8 +133,6 @@ fn try_text_template() -> Result<ExitCode, ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// `text --steam` in a game: each system requirement its English and catalogues give, looked for
-/// on its public store page in that language.
 fn try_text_on_steam() -> Result<ExitCode, ExitCode> {
     show::title("text, on Steam");
     let game = game()?;
@@ -243,8 +233,6 @@ fn try_text_on_steam() -> Result<ExitCode, ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// How many of the requirements `wanted` in `language` were compared with what the store page
-/// `shown` holds, and how many it lacks, each named. Those Steam rewords are added to `reworded`.
 fn requirements_shown(
     wanted: &[text::Requirement],
     language: &str,
@@ -279,7 +267,6 @@ fn requirements_shown(
     (compared, missing)
 }
 
-/// Every language's catalogue in the game's locale folder, read.
 fn text_catalogued(game: &Project) -> Result<Vec<achievements::Catalogued>, ExitCode> {
     let mut catalogued: Vec<achievements::Catalogued> = Vec::new();
     for path in game.catalogues().map_err(|why| fail(&why, REFUSED))? {
@@ -289,7 +276,6 @@ fn text_catalogued(game: &Project) -> Result<Vec<achievements::Catalogued>, Exit
     Ok(catalogued)
 }
 
-/// The game's English, read from the files beside its build scripts in `folder`, each shown.
 fn text_english(game: &Project, folder: &Path) -> Result<text::English, ExitCode> {
     let read = |name: &str| -> Result<Option<(PathBuf, String)>, ExitCode> {
         let path = folder.join(name);
@@ -332,9 +318,7 @@ fn text_english(game: &Project, folder: &Path) -> Result<text::English, ExitCode
     Ok(english)
 }
 
-/// The template's entries for the texts of the game's achievements and sets that neither a record
-/// id nor a named context keys, which the game's own template does not give. None when it keeps no
-/// achievements.
+/// None when the game keeps no achievements.
 fn text_achievements(game: &Project) -> Result<Vec<text::Entry>, ExitCode> {
     let paths = game
         .records(project::ACHIEVEMENTS)
@@ -351,7 +335,6 @@ fn text_achievements(game: &Project) -> Result<Vec<text::Entry>, ExitCode> {
     Ok(text::achievement_entries(&listed))
 }
 
-/// Every record of the game, from each of its record files that holds a list of them.
 fn text_records(game: &Project) -> Result<Vec<serde_json::Value>, ExitCode> {
     let mut records = Vec::new();
     for path in game.record_files().map_err(|why| fail(&why, REFUSED))? {
@@ -366,10 +349,6 @@ fn text_records(game: &Project) -> Result<Vec<serde_json::Value>, ExitCode> {
     Ok(records)
 }
 
-/// Each file in `folder` of a kind `text` writes from the `english` the game gives, by its path from
-/// there: the rich presence files but a hand-kept English one, the store's JSON files, the
-/// statement of how AI was used and the sheets typed by hand, and the Workshop's JSON files. A kind whose English the game does
-/// not give is left to whatever else writes it.
 fn text_kept(folder: &Path, english: &text::English) -> Result<Vec<String>, ExitCode> {
     let failed =
         |path: &Path, error: &io::Error| fail(&format!("{}: {error}", path.display()), FAILED);
@@ -427,7 +406,6 @@ fn text_kept(folder: &Path, english: &text::English) -> Result<Vec<String>, Exit
     Ok(kept)
 }
 
-/// Where each kind of file `text` wrote goes in Steamworks.
 fn text_next(files: &[(String, String)]) {
     let wrote = |prefix: &str| files.iter().any(|(name, _)| name.starts_with(prefix));
     if wrote(text::STORE_FOLDER) {

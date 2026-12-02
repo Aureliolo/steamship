@@ -28,8 +28,6 @@ use super::upload::{
     redacted, said,
 };
 
-/// `workshop` of the item its fields give, after the app or the game's own. With no field, a first
-/// word that is not a number is an item script, and a number or no word is the game's example mods.
 pub(crate) fn workshop_in(request: &cli::Workshop) -> Result<ExitCode, ExitCode> {
     // clap takes `--items` only with `--name`. No name reads as the empty one, which is refused.
     if let Some(item) = &request.item {
@@ -47,7 +45,6 @@ pub(crate) fn workshop_in(request: &cli::Workshop) -> Result<ExitCode, ExitCode>
     }
 }
 
-/// The item script `word` names, refused when a flag of the game's own mods stands beside it.
 fn given_script<'command>(
     word: &'command str,
     request: &cli::Workshop,
@@ -76,8 +73,7 @@ fn given_script<'command>(
     Ok(vec![Given::Script(Path::new(word))])
 }
 
-/// `workshop` in a game: each example mod, or the one `--name` names, from a pushed tree. A dry run
-/// needs no pushed tree, like `rich-presence`'s.
+/// A dry run needs no pushed tree.
 fn try_game_workshop(request: &cli::Workshop) -> Result<ExitCode, ExitCode> {
     let script = script_given(request.app.as_deref(), false)?;
     let game = game()?;
@@ -140,9 +136,6 @@ fn try_game_workshop(request: &cli::Workshop) -> Result<ExitCode, ExitCode> {
     })
 }
 
-/// Whether a Workshop item for `app`, whose game's settings `file` holds its items until launch,
-/// may go up: only once Steam shows `account` the app released. Answers why not when it may not,
-/// and fails when Steam could not be asked.
 fn launched(
     home: &Path,
     account: &Account,
@@ -174,8 +167,6 @@ fn launched(
     })
 }
 
-/// Refuses an item for `app` while Steam shows it unreleased, when the game the current folder is
-/// in holds its Workshop items until launch and `app` is the game's own.
 fn held_until_launch(
     app: u32,
     account: &Account,
@@ -196,21 +187,17 @@ fn held_until_launch(
     })
 }
 
-/// Where an item given by its fields keeps its ID: under `name` in the `--items` file at `path`.
 struct Kept<'command> {
     path: &'command Path,
     name: &'command str,
 }
 
-/// How the item to upload was given.
 enum Given<'command> {
     Script(&'command Path),
     Fields(Box<workshop::Fields>, Kept<'command>),
 }
 
-/// `workshop` for the items of one run. Every item is checked before the account is asked for, and
-/// a dry run ends there. The items share one app, so the account, the release question and the home
-/// are asked once.
+/// Every item is checked before the account is asked for, and a dry run ends there.
 fn try_workshop<'command>(
     request: &cli::Workshop,
     given: impl FnOnce() -> Result<Vec<Given<'command>>, ExitCode>,
@@ -305,16 +292,13 @@ fn try_workshop<'command>(
     Ok(code)
 }
 
-/// An item Steam holds that no file names, so that the next upload would make another.
 struct Unkept {
     app: u32,
     published: u64,
-    /// The script or `--items` file that has to name it.
     path: String,
 }
 
 impl Unkept {
-    /// What Steam holds and what to do. It opens the `error` message of a run's JSON line.
     fn holding(&self) -> String {
         format!(
             "Steam holds Workshop item {} of app {}, which {} does not name. Add its ID there \
@@ -324,20 +308,14 @@ impl Unkept {
     }
 }
 
-/// What came of one item's upload.
 struct Went {
     code: ExitCode,
     unkept: Option<Unkept>,
-    /// The failure that gave `code`, if any.
     failure: Option<Failure>,
-    /// The item as the run's JSON lists it.
     line: serde_json::Value,
-    /// Hides the secrets in what is said after the run.
     redactor: Redactor,
 }
 
-/// What a run of `items` for `app` came to, as `--json` prints it: the `items` as far as the run
-/// went, and `error` when it failed.
 fn run_summary(
     app: u32,
     items: &[serde_json::Value],
@@ -350,8 +328,6 @@ fn run_summary(
     line
 }
 
-/// Uploads `item`, given as `given`, and says what came of it. `run` holds the account, the login
-/// handed over and the home the run readied.
 fn upload_item(
     run: (&Account, Option<&ci::Login>, &Path),
     given: &Given<'_>,
@@ -467,8 +443,6 @@ fn upload_item(
     })
 }
 
-/// The exit of a failed run. When Steam made the item during it (`copied` holds an ID that `item`
-/// lacked), the ID is kept or named as after a success, and the exit is 5 if no file holds it.
 fn after_failure(
     given: &Given<'_>,
     item: &workshop::Item,
@@ -484,8 +458,6 @@ fn after_failure(
         })
 }
 
-/// Writes `console` at `saved`, and answers whether that worked with the `log` line that says
-/// where it is, or why it is not. `removed` is why the earlier console could not be removed.
 fn save_console(saved: &Path, console: &[u8], removed: Option<io::Error>) -> (bool, String) {
     match fs::write(saved, console) {
         Ok(()) => (true, format!("log  {}", saved.display())),
@@ -500,11 +472,7 @@ fn save_console(saved: &Path, console: &[u8], removed: Option<io::Error>) -> (bo
     }
 }
 
-/// What came of `item`, given as `given`, as one of the `items` of a run's `--json` line: `name`,
-/// `item_id`, `outcome` (`made`, `updated`, `dry-run` or null) and `log`. An upload gives its
-/// outcome with `log`, where steamcmd's console was saved, if it was. A dry run gives `None`, and
-/// the ID the item already has. `copied` is the ID steamcmd left in its copy of the script, which
-/// names the item a failed run made.
+/// `copied` is the ID steamcmd left in its copy of the script, which names the item a failed run made.
 fn item_summary(
     uploaded: Option<(&workshop::Outcome, Option<&Path>)>,
     copied: Option<u64>,
@@ -533,7 +501,6 @@ fn item_summary(
     })
 }
 
-/// The item a run stopped at before steamcmd was started for it, as the run's JSON lists it.
 fn unreached(item: &workshop::Item, given: &Given<'_>) -> serde_json::Value {
     serde_json::json!({
         "name": item_name(given),
@@ -543,7 +510,6 @@ fn unreached(item: &workshop::Item, given: &Given<'_>) -> serde_json::Value {
     })
 }
 
-/// The item's name in the `--items` file, or none for a script.
 const fn item_name<'command>(given: &Given<'command>) -> Option<&'command str> {
     match given {
         Given::Script(_) => None,
@@ -551,20 +517,14 @@ const fn item_name<'command>(given: &Given<'command>) -> Option<&'command str> {
     }
 }
 
-/// What came of keeping an item Steam made.
 struct Saved {
     code: ExitCode,
     /// Set when no file holds the item's ID, which means a second run would make another item.
     unkept: Option<Unkept>,
-    /// The failure printed when the ID could not be kept.
     failure: Option<String>,
 }
 
-/// Says that `item`, given as `given`, is up as `published`, and keeps a new one's ID where it
-/// was given by its fields. A failed run's new item is kept or named the same way, as notes
-/// since the run did not succeed.
-///
-/// Answers whether the item's ID is in a file, and why not when it is not.
+/// A failed run's new item is kept or named the same way, as notes since the run did not succeed.
 fn item_published(
     given: &Given<'_>,
     item: &workshop::Item,
@@ -621,8 +581,7 @@ fn item_published(
     }
 }
 
-/// The `--items` file at `path` for `app_id`. No file is an empty record, and a record for another
-/// app is refused.
+/// No file is an empty record, and a record for another app is refused.
 fn record_in(path: &Path, app_id: u32) -> Result<workshop::Record, String> {
     let record = match fs::read_to_string(path) {
         Ok(text) => {
@@ -644,8 +603,6 @@ fn record_in(path: &Path, app_id: u32) -> Result<workshop::Record, String> {
     Ok(record)
 }
 
-/// The item `item` gives by its fields for `app`, kept as `name` and seen as `visibility` says.
-/// Its ID is the one the `--items` file holds under `name`.
 fn given_fields<'command>(
     app: &str,
     item: &'command cli::WorkshopItem,
@@ -671,10 +628,7 @@ fn given_fields<'command>(
     Ok(Given::Fields(Box::new(fields), Kept { path, name }))
 }
 
-/// Writes `published`, the item just made for `app_id`, into the `--items` file under its name,
-/// and says so. The file is read again first, so an item an earlier one of the run kept stays.
-/// When the file cannot be read or written, it says what to add to it by hand, and answers that
-/// failure's text.
+/// The file is read again first, so an item an earlier one of the run kept stays.
 fn keep_item(kept: &Kept<'_>, app_id: u32, published: u64, failed: bool) -> Option<String> {
     let written = record_in(kept.path, app_id).and_then(|mut record| {
         let _: Option<u64> = record.items.insert(kept.name.to_owned(), published);
@@ -720,7 +674,6 @@ fn keep_item(kept: &Kept<'_>, app_id: u32, published: u64, failed: bool) -> Opti
     }
 }
 
-/// The Workshop item `given`, checked, and said.
 fn checked_item(given: &Given<'_>, new: bool) -> Result<workshop::Item, ExitCode> {
     let item = match given {
         Given::Script(script) => workshop::check(script).map_err(|problems| {
