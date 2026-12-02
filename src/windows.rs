@@ -104,26 +104,18 @@ use windows_sys::core::BOOL;
 /// when its last handle closes, and a run opening one by the same name at that moment is refused.
 static DESKTOPS: AtomicU64 = AtomicU64::new(0);
 
-/// Held while a handle of steamship's is marked to be handed down, and while the standard library
-/// starts a program.
-///
-/// The standard library hands a program every handle the process has marked so at that moment.
-/// steamship marks the output of a run for as long as it takes to start the program, and making a
-/// pseudo console marks its pipes for as long as it takes to start the console. A program the
-/// standard library started then would hold that output open for as long as it ran.
+/// Held while a handle is marked to be handed down and while the standard library starts a program,
+/// which hands a program every handle marked at that moment: one started then would hold a run's
+/// output open for as long as it ran.
 static HANDING_DOWN: Mutex<()> = Mutex::new(());
 
-/// `HANDING_DOWN`, held until dropped.
 pub fn handing_down() -> MutexGuard<'static, ()> {
     // The lock guards no data, so one a panic left is as good as any.
     HANDING_DOWN.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// [`crate::run::run`], for Windows: on a desktop of its own, inside a job that ends every process
-/// in it, with only its input and output handed down to it.
-///
+/// [`crate::run::run`] on a desktop of its own, inside a job, with only input and output handed down.
 /// # Errors
-///
 /// When the desktop, the job or the process cannot be made, or the output cannot be read.
 pub fn run(
     program: &Path,
@@ -176,23 +168,17 @@ pub const fn told() -> Option<&'static str> {
     None
 }
 
-/// Nothing tells steamship to stop on Windows (see [`told`]).
 pub const fn end_as_told() {}
 
 /// Keeps Windows from showing a dialogue when a program crashes or cannot find a disk or file.
-///
-/// The setting is per process and inherited, so set here it reaches steamcmd and everything
-/// steamcmd starts: those failures are then only returned as errors.
+/// The setting is inherited, so it reaches steamcmd and everything steamcmd starts.
 pub fn silence_error_dialogues() {
     // SAFETY: changes one process-wide flag and returns the previous one. No memory is involved.
     let _: u32 = unsafe { SetErrorMode(NO_DIALOGUES) };
 }
 
-/// Holds steamship, and every program it starts from here on, which inherit it, to the first
-/// `cores` of the processors it may run on. Gives how many it is held to, of how many.
-///
+/// Holds steamship and its programs to the first `cores` processors, giving how many, of how many.
 /// # Errors
-///
 /// When Windows will not say which processors steamship may run on, or not hold it to some.
 pub fn hold_to(cores: usize) -> io::Result<(usize, usize)> {
     let mut allowed: usize = 0;
@@ -220,14 +206,8 @@ pub fn hold_to(cores: usize) -> io::Result<(usize, usize)> {
 /// The seconds from 1601, where Windows counts a file's times from, to 1970.
 const FROM_1601: u64 = 11_644_473_600;
 
-/// When the file or folder at `path` was last written, made or renamed: the later of its change
-/// time and its creation time.
-///
-/// A copy, as Python's `shutil.copy2` makes one, keeps its source's change time as well as its
-/// last-written time, so a file a build copied shows only in when it was made.
-///
+/// The later of change and creation time: a copy keeps its source's other times (`shutil.copy2`).
 /// # Errors
-///
 /// When it cannot be opened to read its times.
 pub fn changed(path: &Path) -> io::Result<SystemTime> {
     let file = OpenOptions::new()
@@ -268,7 +248,6 @@ pub fn changed(path: &Path) -> io::Result<SystemTime> {
         })
 }
 
-/// No dialogue for a crash, for a disk that is not there, or for a file that cannot be opened.
 const NO_DIALOGUES: THREAD_ERROR_MODE =
     SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX;
 
@@ -288,33 +267,18 @@ const CREATION: PROCESS_CREATION_FLAGS =
 /// in place of the pseudo console, and nothing it wrote would arrive.
 const PIPED: PROCESS_CREATION_FLAGS = CREATION | CREATE_NO_WINDOW;
 
-/// The desktop a program runs on. It is made on a station without input or display, so nothing
-/// on it is ever seen, and Windows keeps the keyboard focus from crossing from one station to
-/// another.
-///
-/// A desktop made on `WinSta0` would cost an entry in the Desktop Window Manager's table that
-/// outlives the desktop, and every run would add one until the whole screen stalls. The Desktop
-/// Window Manager keeps nothing for a desktop on a station without display.
-///
-/// Its name carries the station it is on. In the session of whoever is signed in, Windows looks a
-/// desktop named alone up on `WinSta0`.
+/// Made on a station without display, since each desktop made on `WinSta0` leaves an entry in the
+/// Desktop Window Manager's table that outlives it, and the screen stalls once there are thousands.
+/// Its name carries the station: a bare name is looked up on `WinSta0` in a signed-in session.
 #[derive(Debug)]
 struct Desktop {
     handle: HDESK,
     name: Vec<u16>,
 }
 
-/// The station without input that every desktop is made on, with its name.
-///
-/// Windows lets a user make only an unnamed station, which is the one the logon session keeps
-/// for programs without input. So every steamship running under one logon shares it. It is
-/// opened once and held for as long as the process runs, which keeps it from going away between
-/// runs.
-///
-/// Windows lets everyone open this station and gives a desktop made on it with default security
-/// to everyone too. So each desktop gets `access` instead. The station on its own gives no way to
-/// reach a desktop's windows, hook its input or start a program on it, which all take rights on
-/// the desktop.
+/// The station without input every desktop is made on. Windows lets a user make only an unnamed one,
+/// the logon session's, so every steamship in the logon shares it, opened once and held. Its default
+/// security lets everyone in, so each desktop gets `access` instead.
 #[derive(Debug)]
 struct Station {
     handle: HWINSTA,
@@ -325,8 +289,7 @@ struct Station {
     access: Vec<u32>,
 }
 
-// SAFETY: the handle is the process's, valid on any thread, and never closed. Every use of it goes
-// through `STATION`'s lock.
+// SAFETY: the process's handle, valid on any thread and never closed, used only under `STATION`'s lock.
 unsafe impl Send for Station {}
 
 /// Moves the process back onto the station it was on when dropped, so that nothing, a panic
@@ -335,8 +298,7 @@ struct Back(HWINSTA);
 
 impl Drop for Back {
     fn drop(&mut self) {
-        // SAFETY: the handle is the station the process was on before, which the process holds
-        // open and never closes.
+        // SAFETY: the handle is the station the process was on, held open and never closed.
         let _: BOOL = unsafe { SetProcessWindowStation(self.0) };
     }
 }
@@ -347,8 +309,7 @@ static STATION: Mutex<Option<Station>> = Mutex::new(None);
 
 impl Station {
     fn open() -> io::Result<Self> {
-        // SAFETY: a null name and null security make or open the logon session's station
-        // without input, with default security.
+        // SAFETY: null name and security open the logon session's input-less station, default security.
         let handle = unsafe {
             CreateWindowStationW(
                 ptr::null(),
@@ -369,8 +330,7 @@ impl Station {
         })
     }
 
-    /// Makes the desktop `bare` with `access` as its whole access list. The process must be on
-    /// the station.
+    /// The process must be on the station.
     fn make(&self, bare: &[u16]) -> io::Result<HDESK> {
         let mut descriptor = SECURITY_DESCRIPTOR::default();
         let pointer: PSECURITY_DESCRIPTOR = (&raw mut descriptor).cast();
@@ -378,7 +338,6 @@ impl Station {
         let ready = unsafe { InitializeSecurityDescriptor(pointer, SECURITY_DESCRIPTOR_REVISION) }
             != 0_i32
             // SAFETY: `access` is a complete access list that outlives the desktop's making.
-            // The station's inheritable entries stay out of a list given at the making.
             && unsafe { SetSecurityDescriptorDacl(pointer, 1_i32, self.access.as_ptr().cast(), 0_i32) }
                 != 0_i32;
         if !ready {
@@ -389,8 +348,7 @@ impl Station {
             lpSecurityDescriptor: pointer,
             bInheritHandle: 0_i32,
         };
-        // SAFETY: `bare` is NUL-terminated and, like `attributes` and what it points to,
-        // outlives the call. Null for the device and mode means the default display settings.
+        // SAFETY: `bare` is NUL-terminated, and it, `attributes` and their targets outlive the call.
         let handle = unsafe {
             CreateDesktopW(
                 bare.as_ptr(),
@@ -425,7 +383,6 @@ impl Station {
     }
 }
 
-/// Does `work` on the station, opened first if it is not yet.
 fn on_station<T>(work: impl FnOnce(&Station) -> io::Result<T>) -> io::Result<T> {
     let mut held = STATION.lock().unwrap_or_else(PoisonError::into_inner);
     let station = match &mut *held {
@@ -438,11 +395,9 @@ fn on_station<T>(work: impl FnOnce(&Station) -> io::Result<T>) -> io::Result<T> 
     done
 }
 
-/// The name of a window station, which goes in front of a desktop's name.
 fn station_name(station: HWINSTA) -> io::Result<Vec<u16>> {
     let mut needed = 0_u32;
-    // SAFETY: no buffer with a length of 0 is how the needed size is asked for. The call then
-    // fails with ERROR_INSUFFICIENT_BUFFER, which is expected.
+    // SAFETY: a zero-length buffer asks for the size needed and fails as expected.
     let _: BOOL = unsafe {
         GetUserObjectInformationW(station, UOI_NAME, ptr::null_mut(), 0, &raw mut needed)
     };
@@ -539,7 +494,6 @@ impl Process {
         let _: u32 = unsafe { WaitForSingleObject(self.0.as_raw_handle(), INFINITE) };
     }
 
-    /// The process's exit code, if it ends within `pause`.
     fn ended_within(&self, pause: Duration) -> io::Result<Option<i32>> {
         let handle = self.0.as_raw_handle();
         // A pause too long to count in milliseconds becomes no wait, which is still at most the pause.
@@ -559,13 +513,10 @@ impl Process {
     }
 }
 
-/// A program running on a pseudo console.
+/// A program on a pseudo console, which it takes for a terminal.
 ///
-/// The program reads and writes it as the terminal it takes it for: one that shows its prompts
-/// at once and hides what is typed at a password. It runs, like any other, on a desktop nobody
-/// sees and in a job that ends everything it starts.
-///
-/// Dropped before it is waited for, it ends the program and everything the program started.
+/// It shows prompts at once and hides what is typed at a password. Dropped before it is waited
+/// for, it ends the program and everything it started.
 #[derive(Debug)]
 pub struct Terminal {
     process: Process,
@@ -577,11 +528,8 @@ pub struct Terminal {
 }
 
 impl Terminal {
-    /// Starts `program`, and answers it with what it writes, escapes and all, and what it reads
-    /// as typed. The output ends once the program has.
-    ///
+    /// Starts `program` and answers it with its output, escapes and all, and what it reads as typed.
     /// # Errors
-    ///
     /// When the console, the desktop, the job or the process cannot be made.
     pub fn start(
         program: &Path,
@@ -633,8 +581,6 @@ impl Terminal {
         Ok((terminal, output, input))
     }
 
-    /// Waits for the program to end and says its exit code.
-    ///
     /// # Errors
     ///
     /// When the exit code cannot be read.
@@ -704,12 +650,10 @@ fn shipped(folder: &Path) -> Result<Conpty, String> {
     let (Some(create), Some(close)) = (create, close) else {
         return Err("conpty.dll beside steamship.exe is not Microsoft's ConPTY".to_owned());
     };
-    // SAFETY: Microsoft's library exports this entry point with exactly this signature, and
-    // never unloads, so the pointer stays valid.
+    // SAFETY: Microsoft's library exports this entry point with this signature and never unloads.
     let create =
         unsafe { mem::transmute::<unsafe extern "system" fn() -> isize, CreateConsole>(create) };
-    // SAFETY: Microsoft's library exports this entry point with exactly this signature, and
-    // never unloads, so the pointer stays valid.
+    // SAFETY: Microsoft's library exports this entry point with this signature and never unloads.
     let close =
         unsafe { mem::transmute::<unsafe extern "system" fn() -> isize, CloseConsole>(close) };
     let conpty = Conpty { create, close };
@@ -741,8 +685,6 @@ fn maker() -> &'static Result<Conpty, String> {
     })
 }
 
-/// Whether steamcmd's console is the one shipped beside steamship, or else why it is Windows' own.
-///
 /// # Errors
 ///
 /// The reason the shipped console is not used.
@@ -771,8 +713,7 @@ impl PseudoConsole {
         let mut console: HPCON = 0;
         let windows: CreateConsole = CreatePseudoConsole;
         let create = maker.map_or(windows, |maker| maker.create);
-        // SAFETY: both pipe ends are open for the length of the call, and the console takes its
-        // own copies of them.
+        // SAFETY: both pipe ends are open for the call, and the console takes its own copies.
         let result = unsafe {
             create(
                 size,
@@ -797,8 +738,7 @@ impl Drop for PseudoConsole {
     fn drop(&mut self) {
         let windows: CloseConsole = ClosePseudoConsole;
         let close = self.close.unwrap_or(windows);
-        // SAFETY: the console came from this maker's create call and is closed once, here, by the
-        // same maker.
+        // SAFETY: the console came from this maker's create call and is closed once, here.
         unsafe {
             close(self.console);
         }
@@ -806,9 +746,7 @@ impl Drop for PseudoConsole {
 }
 
 /// The keyboard, one character at a time as it is typed and without the console showing it.
-///
-/// The console's own echo, line editing and handling of Ctrl+C are off until this is dropped,
-/// which puts them back.
+/// The console's echo, line editing and Ctrl+C handling are off until this is dropped.
 #[derive(Debug)]
 pub struct Keys {
     input: HANDLE,
@@ -816,10 +754,8 @@ pub struct Keys {
 }
 
 impl Keys {
-    /// The keyboard, or none when input does not come from a console.
-    ///
+    /// None when input does not come from a console.
     /// # Errors
-    ///
     /// When the console will not change modes.
     pub fn open() -> io::Result<Option<Self>> {
         // SAFETY: asks for this process's own standard input. Nothing is freed.
@@ -837,10 +773,8 @@ impl Keys {
         Ok(Some(Self { input, mode }))
     }
 
-    /// The next character typed, or none when input has ended.
-    ///
+    /// None when input has ended.
     /// # Errors
-    ///
     /// When the console cannot be read.
     pub fn read_key(&mut self) -> io::Result<Option<char>> {
         let mut units = Vec::with_capacity(2);
@@ -885,13 +819,11 @@ impl Drop for Keys {
     }
 }
 
-/// Where a program's input and output go.
 #[derive(Clone, Copy)]
 enum Streams {
     /// These handles, handed down: its input first, then the one its output and errors both go
     /// to.
     Handles([RawHandle; 2]),
-    /// A pseudo console, which it reads and writes as a terminal.
     Console(HPCON),
 }
 
@@ -924,8 +856,7 @@ fn faked(program: &Path, args: &[OsString]) -> Option<(PathBuf, Vec<OsString>)> 
     shell
 }
 
-/// Starts `program` suspended, on `desktop`, in `job`, with `streams` and nothing else handed
-/// down, and only then lets it run, so that it never does anything outside the job.
+/// Starts `program` suspended and lets it run only once it is in `job`, with nothing else handed down.
 fn spawn(
     program: &Path,
     args: &[OsString],
@@ -1079,8 +1010,7 @@ impl AttributeList {
         handles: Option<Box<[RawHandle; 2]>>,
     ) -> io::Result<Self> {
         let mut size = 0_usize;
-        // SAFETY: a null list with a size to fill is how the needed size is asked for. The call
-        // then fails with ERROR_INSUFFICIENT_BUFFER, which is expected.
+        // SAFETY: a zero-length buffer asks for the size needed and fails as expected.
         let _: i32 =
             unsafe { InitializeProcThreadAttributeList(ptr::null_mut(), 1, 0, &raw mut size) };
         let mut list = Self {
@@ -1121,16 +1051,14 @@ impl AttributeList {
 
 impl Drop for AttributeList {
     fn drop(&mut self) {
-        // SAFETY: the list was initialised before any AttributeList that could be dropped existed
-        // with it, and is deleted once, here.
+        // SAFETY: the list was initialised before any droppable AttributeList held it, and is deleted once.
         unsafe {
             DeleteProcThreadAttributeList(self.pointer());
         }
     }
 }
 
-/// `program` and `args` as one command line, each quoted the way Windows' own argument parser
-/// reads them back.
+/// Each argument is quoted the way Windows' own argument parser reads it back.
 fn command_line(program: &OsStr, args: &[OsString]) -> Vec<u16> {
     let mut line = Vec::new();
     quote(program, &mut line);
@@ -1210,19 +1138,15 @@ fn not_found(error: &io::Error) -> bool {
     error.raw_os_error() == i32::try_from(ERROR_NOT_FOUND).ok()
 }
 
-/// Whether Windows refused to open a file because another program holds it open.
 #[must_use]
 pub fn held_elsewhere(error: &io::Error) -> bool {
     error.raw_os_error() == i32::try_from(ERROR_SHARING_VIOLATION).ok()
 }
 
-/// The name of the generic credential `item` is kept as, such as
-/// `steamship:web-api-key:<home>`.
 fn target_name(item: &keychain::Item) -> String {
     format!("steamship:{}:{}", item.kind, item.account())
 }
 
-/// [`target_name`], as Windows takes it.
 fn target(item: &keychain::Item) -> Vec<u16> {
     wide(OsStr::new(&target_name(item)))
 }
@@ -1231,8 +1155,6 @@ fn store_failed(error: &io::Error) -> keychain::Error {
     keychain::Error::Failed(error.to_string())
 }
 
-/// Whether the Credential Manager keeps `item`.
-///
 /// # Errors
 ///
 /// When the Credential Manager cannot be read.
@@ -1240,8 +1162,6 @@ pub fn has_secret(item: &keychain::Item) -> Result<bool, keychain::Error> {
     Ok(kept_secret(item)?.is_some())
 }
 
-/// The secret the Credential Manager keeps as `item`, if it keeps one.
-///
 /// # Errors
 ///
 /// When the Credential Manager cannot be read.
@@ -1277,7 +1197,6 @@ pub fn kept_secret(item: &keychain::Item) -> Result<Option<Zeroizing<Vec<u8>>>, 
     Ok(Some(secret))
 }
 
-/// A credential `CredReadW` allocated, freed once it is dropped.
 #[derive(Debug)]
 struct Credential(NonNull<CREDENTIALW>);
 
@@ -1290,10 +1209,8 @@ impl Drop for Credential {
     }
 }
 
-/// Keeps `secret` as `item`, in place of any kept before, for this user on this machine only.
-///
+/// Replaces any secret kept as `item`, for this user on this machine only.
 /// # Errors
-///
 /// When the Credential Manager refuses it, or took it but had not shown it after [`SETTLE`].
 pub fn keep_secret(item: &keychain::Item, secret: &[u8]) -> Result<(), keychain::Error> {
     let _turn = Turn::take(TURN, TURN_WAIT)?;
@@ -1311,8 +1228,7 @@ pub fn keep_secret(item: &keychain::Item, secret: &[u8]) -> Result<(), keychain:
         UserName: label.as_mut_ptr(),
         ..CREDENTIALW::default()
     };
-    // SAFETY: every pointer in `credential` is valid for the call, which copies what it keeps
-    // and writes through none of them.
+    // SAFETY: every pointer in `credential` is valid for the call, which writes through none.
     if unsafe { CredWriteW(&raw const credential, 0) } == 0_i32 {
         return Err(store_failed(&io::Error::last_os_error()));
     }
@@ -1328,15 +1244,8 @@ pub fn keep_secret(item: &keychain::Item, secret: &[u8]) -> Result<(), keychain:
     }
 }
 
-/// Removes `item`, and says whether it was kept.
-///
-/// A delete that finds nothing answers false at once. That holds against other steamship runs,
-/// which take turns with this one and wait for each key they keep to read back. Another program
-/// changing credentials at the same moment can still make a kept key show late, or bring a
-/// removed one back.
-///
+/// Another program changing credentials at once can still make a key show late or return.
 /// # Errors
-///
 /// When the Credential Manager refuses, or still showed `item` [`SETTLE`] after removing it.
 pub fn forget_secret(item: &keychain::Item) -> Result<bool, keychain::Error> {
     let _turn = Turn::take(TURN, TURN_WAIT)?;
@@ -1354,8 +1263,6 @@ pub fn forget_secret(item: &keychain::Item) -> Result<bool, keychain::Error> {
     }
 }
 
-/// The branch passwords the Credential Manager keeps for `home`.
-///
 /// # Errors
 ///
 /// When the Credential Manager cannot be read.
@@ -1369,8 +1276,6 @@ pub fn branch_items(home: &Path) -> Result<Vec<keychain::Item>, keychain::Error>
         .collect())
 }
 
-/// Every secret the Credential Manager keeps for steamship, whatever home it is kept for.
-///
 /// # Errors
 ///
 /// When the Credential Manager cannot be read.
@@ -1384,11 +1289,8 @@ pub fn all_items() -> Result<Vec<keychain::Item>, keychain::Error> {
         .collect())
 }
 
-/// Whether `listed`, a home as the Credential Manager lists it, is `home`.
-///
-/// It matches names a letter at a time whatever their letter case, so a home spelt in another
-/// case is the same home, and forgetting only the one spelling would leave the other's secrets
-/// found.
+/// Matches letter by letter whatever the case, so a home spelt in another case is the same home,
+/// and forgetting only one spelling would leave the other's secrets found.
 #[must_use]
 pub fn same_home(listed: &str, home: &Path) -> bool {
     let home = home.display().to_string();
@@ -1399,7 +1301,6 @@ pub fn same_home(listed: &str, home: &Path) -> bool {
             .all(|(one, other)| upper(one) == upper(other))
 }
 
-/// `letter` in upper case, where that is one letter.
 fn upper(letter: char) -> char {
     let mut upper = letter.to_uppercase();
     match (upper.next(), upper.next()) {
@@ -1427,8 +1328,7 @@ fn target_names(filter: &str) -> Result<Vec<String>, keychain::Error> {
     let found = Enumerated(NonNull::new(found).ok_or_else(|| {
         keychain::Error::Failed("Windows found credentials but gave none back".to_owned())
     })?);
-    // SAFETY: CredEnumerateW succeeded, so `found` holds `count` pointers, left alone until the
-    // list is freed.
+    // SAFETY: CredEnumerateW succeeded, so `found` holds `count` pointers, untouched until freed.
     let credentials = unsafe {
         slice::from_raw_parts(found.0.as_ptr(), usize::try_from(count).unwrap_or_default())
     };
@@ -1436,10 +1336,8 @@ fn target_names(filter: &str) -> Result<Vec<String>, keychain::Error> {
     Ok(unsafe { names_of(credentials) })
 }
 
-/// The names of the generic credentials among `credentials`, each one's secret wiped first.
-///
+/// Each credential's secret is wiped first.
 /// # Safety
-///
 /// Each pointer is to a credential as Windows writes one, which nothing else uses meanwhile.
 unsafe fn names_of(credentials: &[*mut CREDENTIALW]) -> Vec<String> {
     let mut names = Vec::new();
@@ -1449,7 +1347,6 @@ unsafe fn names_of(credentials: &[*mut CREDENTIALW]) -> Vec<String> {
         if !credential.CredentialBlob.is_null() {
             let size = usize::try_from(credential.CredentialBlobSize).unwrap_or_default();
             // SAFETY: the blob is `CredentialBlobSize` bytes, which nothing else is using.
-            // Windows frees it without wiping it, and listing has no use for it.
             unsafe { slice::from_raw_parts_mut(credential.CredentialBlob, size) }.zeroize();
         }
         if credential.Type != CRED_TYPE_GENERIC || credential.TargetName.is_null() {
@@ -1461,8 +1358,6 @@ unsafe fn names_of(credentials: &[*mut CREDENTIALW]) -> Vec<String> {
     names
 }
 
-/// The text at `name`, which Windows ends with a NUL.
-///
 /// # Safety
 ///
 /// `name` points at UTF-16 units that end in a NUL, all readable.
@@ -1481,7 +1376,6 @@ unsafe fn text_at(name: *const u16) -> String {
     String::from_utf16_lossy(unsafe { slice::from_raw_parts(name, length) })
 }
 
-/// The list `CredEnumerateW` allocated, freed once it is dropped.
 #[derive(Debug)]
 struct Enumerated(NonNull<*mut CREDENTIALW>);
 
@@ -1494,25 +1388,20 @@ impl Drop for Enumerated {
     }
 }
 
-/// The mutex steamship's runs in this logon session take turns on to change a credential.
 const TURN: &str = "Local\\steamship-credentials";
 
-/// How long a run waits for another to finish changing a credential.
 const TURN_WAIT: Duration = Duration::from_secs(30);
 
-/// A turn at changing credentials, which no other steamship run of the logon session holds at the
-/// same time. Credential Manager can undo a change that another process makes at the same moment.
-/// steamship cannot hold off other programs, but its own runs, such as parallel CI jobs, take
-/// turns.
+/// A turn at changing credentials, since the Credential Manager can undo a change another process
+/// makes at the same moment. steamship cannot hold off other programs, but its own runs, such as
+/// parallel CI jobs, take turns.
 #[derive(Debug)]
 struct Turn(OwnedHandle);
 
 impl Turn {
-    /// The turn at the mutex `name`, waited for for at most `wait`.
     fn take(name: &str, wait: Duration) -> Result<Self, keychain::Error> {
         let name = wide(OsStr::new(name));
-        // SAFETY: `name` is NUL-terminated and outlives the call, and the mutex takes the
-        // default security.
+        // SAFETY: `name` is NUL-terminated and outlives the call.
         let mutex = unsafe { CreateMutexW(ptr::null(), 0, name.as_ptr()) };
         if mutex.is_null() {
             return Err(store_failed(&io::Error::last_os_error()));
@@ -1542,7 +1431,6 @@ impl Drop for Turn {
     }
 }
 
-/// Deletes the credential `item`, and says whether there was one.
 fn delete(item: &keychain::Item) -> Result<bool, keychain::Error> {
     let target = target(item);
     // SAFETY: `target` is NUL-terminated and outlives the call.
@@ -1557,15 +1445,12 @@ fn delete(item: &keychain::Item) -> Result<bool, keychain::Error> {
     Ok(true)
 }
 
-/// How long the Credential Manager is given to show a change it has taken. A key it kept has
-/// been seen to read back only 220 ms after `CredWriteW` returned.
+/// How long the Credential Manager is given to show a change it has taken: a key has read back
+/// only 220 ms after `CredWriteW` returned.
 pub const SETTLE: Duration = Duration::from_secs(2);
 
-/// The pause between two reads of a change that has not shown yet.
 const POLL: Duration = Duration::from_millis(10);
 
-/// Waits until what `item` reads back satisfies `check`, for at most [`SETTLE`], and says
-/// whether it did.
 fn settled(
     item: &keychain::Item,
     check: impl Fn(Option<&[u8]>) -> bool,
@@ -1579,8 +1464,6 @@ fn settled(
     )
 }
 
-/// Reads with `read` until what it gives satisfies `check`, pausing [`POLL`] with `pause`
-/// between reads, for at most `limit` as `now` tells the time. Says whether it did.
 fn settles(
     mut read: impl FnMut() -> Result<Option<Zeroizing<Vec<u8>>>, keychain::Error>,
     check: impl Fn(Option<&[u8]>) -> bool,
@@ -1600,15 +1483,8 @@ fn settles(
     }
 }
 
-/// Leaves `folder` to the current user alone, and says whether it had to change anything.
-///
-/// One entry grants them everything, inherited by all the folder holds, and nothing is inherited
-/// from above, where a shared parent could let others in. Windows carries the entry down to what
-/// the folder already holds, which walks all of it, so that is only done when the folder is not
-/// already so.
-///
+/// Windows walks all the folder holds to carry an entry down, so it is only done when needed.
 /// # Errors
-///
 /// When the folder's permissions cannot be read or set.
 pub fn restrict(folder: &Path) -> io::Result<bool> {
     let user = User::current()?;
@@ -1619,11 +1495,8 @@ pub fn restrict(folder: &Path) -> io::Result<bool> {
     allow_alone(&name, &[user.sid()]).map(|()| true)
 }
 
-/// Opens `path` to write, made or emptied, as the current user's alone: its permissions are its
-/// own, not its folder's, before anything is in it.
-///
+/// The file's permissions are its own, not its folder's, before anything is in it.
 /// # Errors
-///
 /// When the file cannot be opened, or its permissions cannot be set.
 pub fn create_private(path: &Path) -> io::Result<File> {
     // Nobody else can open the file while it is held, so nobody can in the moment between its
@@ -1637,8 +1510,7 @@ pub fn create_private(path: &Path) -> io::Result<File> {
         .open(path)?;
     let user = User::current()?;
     let list = list_allowing(&[user.sid()], 0, FILE_ALL_ACCESS)?;
-    // SAFETY: the handle is open with WRITE_DAC, and `list` is a complete list. The owner, the
-    // group and the audit list are left as they are.
+    // SAFETY: the handle is open with WRITE_DAC, and `list` is a complete list.
     let status = unsafe {
         SetSecurityInfo(
             file.as_raw_handle(),
@@ -1654,16 +1526,14 @@ pub fn create_private(path: &Path) -> io::Result<File> {
     Ok(file)
 }
 
-/// Gives the file or folder `name` permissions of its own, not inherited from above: one entry
-/// for each of `sids`, which allows everything and is passed down to all a folder holds.
+/// One entry for each of `sids` allows everything and is passed down, nothing inherited.
 fn allow_alone(name: &[u16], sids: &[PSID]) -> io::Result<()> {
     let list = list_allowing(
         sids,
         OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE,
         FILE_ALL_ACCESS,
     )?;
-    // SAFETY: `name` is NUL-terminated and `list` is a complete list. The owner, the group and
-    // the audit list are left as they are.
+    // SAFETY: `name` is NUL-terminated and `list` is a complete list.
     let status = unsafe {
         SetNamedSecurityInfoW(
             name.as_ptr(),
@@ -1731,7 +1601,6 @@ fn win32(status: WIN32_ERROR) -> io::Result<()> {
     }
 }
 
-/// The user this process runs as.
 struct User {
     /// A `TOKEN_USER` and the SID it points into, as Windows wrote them, pointer-aligned.
     storage: Vec<usize>,
@@ -1749,8 +1618,7 @@ impl User {
         // SAFETY: the handle is new and owned by nobody else.
         let token = unsafe { OwnedHandle::from_raw_handle(token) };
         let mut size = 0_u32;
-        // SAFETY: no buffer with a size of 0 is how the needed size is asked for. The call then
-        // fails with ERROR_INSUFFICIENT_BUFFER, which is expected.
+        // SAFETY: a zero-length buffer asks for the size needed and fails as expected.
         let _: BOOL = unsafe {
             GetTokenInformation(
                 token.as_raw_handle(),
@@ -1785,7 +1653,6 @@ impl User {
     }
 }
 
-/// An object's permissions as Windows reports them.
 struct Security {
     /// Freed with `LocalFree`; `acl` points into it.
     descriptor: PSECURITY_DESCRIPTOR,
@@ -1831,7 +1698,6 @@ impl Security {
         read != 0_i32 && control & SE_DACL_PROTECTED != 0
     }
 
-    /// Each entry's type, flags and access, and whether it is for `user`.
     fn entries(&self, user: &User) -> Vec<(u32, u32, u32, bool)> {
         self.entries_for(user.sid())
     }
@@ -1899,19 +1765,14 @@ impl Drop for Security {
 }
 
 /// Windows has no executable bit, so there is nothing to mark.
-///
 /// # Errors
-///
-/// Never. The signature is the one every system shares.
+/// Never. The signature is shared by every system.
 pub const fn mark_if_program(_: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Only macOS packages hold links, and they are only ever unpacked on macOS, so a link in a
-/// package for Windows is refused rather than guessed at.
-///
+/// Only macOS packages hold links, so one in a package for Windows is refused.
 /// # Errors
-///
 /// Always.
 pub fn make_link(_: &str, _: &Path) -> io::Result<()> {
     Err(io::Error::new(
@@ -1920,13 +1781,11 @@ pub fn make_link(_: &str, _: &Path) -> io::Result<()> {
     ))
 }
 
-/// Who signed steamcmd's own programs and libraries.
 pub const VALVE: &str = "Valve Corp.";
 
-/// Valve ships a web UI for its content server alongside steamcmd, bundling Microsoft's runtime
-/// (signed by Microsoft) and a few third-party libraries (not signed at all). steamship never
-/// runs it. Its files are held to their pinned SHA-256 like every other, but not to Valve's
-/// signature, which they do not carry.
+/// Valve's web UI beside steamcmd bundles Microsoft's runtime (signed by Microsoft) and third-party
+/// libraries (unsigned). steamship never runs it: its files are held to their pinned SHA-256 but not
+/// to Valve's signature.
 const NOT_VALVES: &str = "siteserverui/";
 
 /// Every one of `files` under `root` that is steamcmd's own program or library and does not carry
@@ -1964,24 +1823,19 @@ where
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Signature {
-    /// Windows verified the signature, and this is the signer's name.
     Signed(String),
     /// Windows did not accept the file's signature, or found none. This is its answer.
     Refused(u32),
 }
 
-/// Sets how a signature is checked: with no window, ever, and with the revocation of every
-/// certificate in the chain checked but its root's. Neither shows in what Windows answers for a
-/// file that is signed or not, only with a certificate that has been revoked, or with someone
-/// there to answer a dialogue.
+/// No window, ever, and revocation checked for every certificate in the chain but the root's.
+/// Neither shows unless a certificate is revoked or someone is there to answer a dialogue.
 const fn quietly_to_the_root(data: &mut WINTRUST_DATA) {
     data.dwUIChoice = WTD_UI_NONE;
     data.fdwRevocationChecks = WTD_REVOKE_WHOLECHAIN;
     data.dwProvFlags = WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT;
 }
 
-/// What Windows makes of `path`'s Authenticode signature, checked as `quietly_to_the_root`
-/// sets out.
 #[must_use]
 pub fn signature(path: &Path) -> Signature {
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
@@ -2017,8 +1871,7 @@ pub fn signature(path: &Path) -> Signature {
         Signature::Refused(status.cast_unsigned())
     };
     data.dwStateAction = WTD_STATEACTION_CLOSE;
-    // SAFETY: the same structures, now asking WinTrust to free the state the call above left in
-    // `data.hWVTStateData`, which is what that call's documentation requires.
+    // SAFETY: the same structures, freeing the state in `data.hWVTStateData` as the call above requires.
     let _: i32 = unsafe {
         WinVerifyTrust(
             INVALID_HANDLE_VALUE,
@@ -2029,10 +1882,8 @@ pub fn signature(path: &Path) -> Signature {
     answer
 }
 
-/// The simple display name, in practice the common name, of the certificate that signed.
 fn signer_name(state: HANDLE) -> Option<String> {
-    // SAFETY: `state` is the state a successful verification left open. It stays valid until
-    // the closing call, which comes after this function returns.
+    // SAFETY: `state` is the state a successful verification left open, valid until the closing call.
     let provider = unsafe { WTHelperProvDataFromStateData(state) };
     if provider.is_null() {
         return None;
@@ -2067,7 +1918,6 @@ fn signer_name(state: HANDLE) -> Option<String> {
         .filter(|name| !name.is_empty())
 }
 
-/// The size of a Win32 structure, as the `cbStruct` fields want it.
 const fn size_of_u32<Structure>() -> u32 {
     #[expect(
         clippy::as_conversions,
@@ -2109,7 +1959,6 @@ mod tests {
         Path::new(&env::var_os("SystemRoot").unwrap()).join("System32/vcruntime140.dll")
     }
 
-    /// What Windows answers for a file that carries no signature.
     const TRUST_E_NOSIGNATURE: u32 = 0x800b_0100;
 
     #[test]
@@ -2198,7 +2047,6 @@ mod tests {
         assert_eq!(unsigned(root.path(), &files, &signer), [refused]);
     }
 
-    /// The arguments Windows' own parser reads out of `line`, a NUL-terminated command line.
     fn parsed(line: &[u16]) -> Vec<OsString> {
         let mut count = 0_i32;
         // SAFETY: `line` is NUL-terminated and outlives the call.
@@ -2225,8 +2073,7 @@ mod tests {
     /// `station_name`, whose answer the test below holds it against.
     fn name_of(object: HANDLE) -> String {
         let mut needed = 0_u32;
-        // SAFETY: no buffer with a length of 0 asks for the size needed. The call then fails,
-        // which is expected.
+        // SAFETY: a zero-length buffer asks for the size needed and fails as expected.
         let _: BOOL = unsafe {
             GetUserObjectInformationW(object, UOI_NAME, ptr::null_mut(), 0, &raw mut needed)
         };
@@ -2257,10 +2104,8 @@ mod tests {
         println!("runs on {}\\{}", name_of(station), name_of(desktop));
     }
 
-    /// The program is this test binary, which says where it runs and makes no window. Windows
-    /// keeps a thread's windows on the desktop the thread runs on, so a program's windows are
-    /// where it says it is. A program with a window of its own would put it in front of whoever
-    /// is at the machine whenever a fault here left it off its desktop.
+    /// This test binary says where it runs and makes no window: a window of its own would appear in front
+    /// of whoever is at the machine whenever a fault left it off its desktop.
     #[test]
     fn a_program_runs_on_the_desktop_made_for_it() {
         let desktop = Desktop::create().unwrap();
@@ -2312,7 +2157,6 @@ mod tests {
         assert!(said.contains(&place), "no {place:?} in:\n{said}");
     }
 
-    /// A process that runs for a minute on a desktop of its own, inside a job.
     fn minute_long() -> (Desktop, Job, Process) {
         let desktop = Desktop::create().unwrap();
         let job = Job::create().unwrap();
@@ -2375,7 +2219,6 @@ mod tests {
         );
     }
 
-    /// Whether a desktop called `name` exists on the station desktops are made on.
     fn desktop_exists(name: &[u16]) -> bool {
         on_station(|_| {
             // SAFETY: `name` is NUL-terminated and outlives the call.
@@ -2436,8 +2279,7 @@ mod tests {
         // SAFETY: the handle is new and owned by nobody else.
         let token = unsafe { OwnedHandle::from_raw_handle(token) };
         let mut size = 0_u32;
-        // SAFETY: no buffer with a size of 0 asks for the size needed. The call then fails,
-        // which is expected.
+        // SAFETY: a zero-length buffer asks for the size needed and fails as expected.
         let _: BOOL = unsafe {
             GetTokenInformation(
                 token.as_raw_handle(),
@@ -2464,8 +2306,7 @@ mod tests {
         // SAFETY: GetTokenInformation wrote a TOKEN_GROUPS at the start of `storage`.
         let written = unsafe { &*start };
         let count = usize::try_from(written.GroupCount).unwrap();
-        // SAFETY: the array GetTokenInformation wrote holds `GroupCount` entries, inside
-        // `storage`.
+        // SAFETY: the array holds `GroupCount` entries, inside `storage`.
         let groups = unsafe { slice::from_raw_parts(written.Groups.as_ptr(), count) };
         let logon = SE_GROUP_LOGON_ID.cast_unsigned();
         let logon = groups
@@ -2592,8 +2433,8 @@ mod tests {
 
     #[test]
     fn making_a_desktop_leaves_the_process_on_its_own_station() {
-        // Handles, not names: a process already on the logon session's station, as under a
-        // service or the gates' queue, makes its desktops on a station of the same name.
+        // Handles, not names: a process already on the logon session's station, as under a service,
+        // makes its desktops on a station of the same name.
         let before = {
             // Held so that no other test has moved the process meanwhile.
             let _held = STATION.lock().unwrap_or_else(PoisonError::into_inner);
@@ -2715,8 +2556,6 @@ mod tests {
         assert!(!restrict(folder.path()).unwrap(), "already so");
     }
 
-    /// A temporary folder shared by the current user and the system, wherever the temporary folder
-    /// lives.
     fn shared_folder() -> tempfile::TempDir {
         let parent = tempfile::tempdir().unwrap();
         let user = User::current().unwrap();
@@ -2800,7 +2639,6 @@ mod tests {
         let _: u64 = fs::copy(from, to).unwrap();
     }
 
-    /// A new folder holding the package's two files, as installed beside steamship.
     fn package() -> tempfile::TempDir {
         let source = env::var_os("STEAMSHIP_TEST_CONPTY").expect(
             "STEAMSHIP_TEST_CONPTY names no folder: run `bash .github/conpty.sh x64 <folder>` and set it to that folder",
@@ -2831,7 +2669,6 @@ mod tests {
         }
     }
 
-    /// The reason `shipped` gives for `folder`.
     fn refused(folder: &Path) -> String {
         match shipped(folder) {
             Ok(_) => panic!("{} was taken as Microsoft's ConPTY", folder.display()),
@@ -3029,7 +2866,6 @@ mod tests {
         assert_eq!(error.kind(), io::ErrorKind::NotFound);
     }
 
-    /// Mostly the units that quoting is about, with anything else mixed in.
     fn unit() -> impl Strategy<Value = u16> {
         prop_oneof![
             3 => prop::sample::select(b"\\\" \ta".map(u16::from).to_vec()),
@@ -3104,7 +2940,6 @@ mod tests {
 
     #[test]
     fn a_change_that_never_shows_is_read_until_the_limit_and_no_longer() {
-        // Every 10 ms from 0 to 2 s.
         assert_eq!(settling(None), (Ok(false), 201, 200));
     }
 
@@ -3253,7 +3088,6 @@ mod tests {
         assert!(!same_home("C:\\Temp\\Hose", Path::new("C:\\Temp\\Home")));
     }
 
-    /// Forgets the items it is given when dropped, so a failed test leaves nothing in the store.
     struct Forgetting(Vec<keychain::Item>);
 
     impl Drop for Forgetting {
@@ -3311,8 +3145,6 @@ mod tests {
         assert!(has_secret(first).unwrap() && has_secret(key).unwrap());
     }
 
-    /// What one thread of a run does: marks a pipe's handle to be handed down for a while, or
-    /// starts a program.
     #[derive(Debug, Clone, Copy)]
     enum Step {
         Mark,

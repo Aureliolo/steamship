@@ -28,7 +28,6 @@ const PREVIEW: u64 = 1024 * 1024;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
     pub app_id: u32,
-    /// The item it updates, or none when it makes a new one.
     pub published: Option<u64>,
     pub content: Option<PathBuf>,
     pub files: usize,
@@ -40,8 +39,6 @@ pub fn is_item_script(path: &Path) -> bool {
     scripts::read(path).is_ok_and(|document| document.block("workshopitem").is_some())
 }
 
-/// Checks the item script at `path` and what it names, and says every problem at once.
-///
 /// # Errors
 ///
 /// Every problem found, the script unreadable being the only one then.
@@ -167,7 +164,6 @@ fn folder(path: &Path) -> PathBuf {
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
 }
 
-/// How many files `folder` holds, in it and every folder under it.
 fn count(folder: &Path) -> io::Result<usize> {
     let mut files = 0_usize;
     for entry in fs::read_dir(folder)? {
@@ -181,9 +177,6 @@ fn count(folder: &Path) -> io::Result<usize> {
     Ok(files)
 }
 
-/// Writes the copy of the item script at `original` that steamcmd is given into the app's folder
-/// in `home`, with its paths made absolute, and says where it is.
-///
 /// # Errors
 ///
 /// When the script cannot be read or written, or a path in it is not valid Unicode.
@@ -233,9 +226,8 @@ pub fn prepare(home: &Path, original: &Path, app_id: u32) -> Result<PathBuf, upl
 /// gives no ID: one item a run makes, which is then given one.
 const NEW: &str = "new";
 
-/// Writes `item`, the inside of a `workshopitem` block, as the script steamcmd is given for
-/// `app_id` in `home`, in the item's own folder `slot`, and says where it is. Each item has one,
-/// so that uploading several in a row leaves each one's console to read.
+/// Each item gets its own folder `slot`, so that uploading several in a row leaves each one's
+/// console to read.
 fn write_copy(home: &Path, app_id: u32, slot: &str, item: Block) -> Result<PathBuf, upload::Error> {
     let at = |path: &Path| {
         let path = path.to_path_buf();
@@ -258,7 +250,6 @@ fn write_copy(home: &Path, app_id: u32, slot: &str, item: Block) -> Result<PathB
     Ok(copy)
 }
 
-/// Who may see an item on Steam, as `workshopitem` numbers it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Visibility {
     Public,
@@ -267,7 +258,6 @@ pub enum Visibility {
     Unlisted,
 }
 
-/// The visibilities by the word each is given as, in Valve's order.
 const VISIBILITIES: [(&str, Visibility); 4] = [
     ("public", Visibility::Public),
     ("friends-only", Visibility::FriendsOnly),
@@ -275,8 +265,6 @@ const VISIBILITIES: [(&str, Visibility); 4] = [
     ("unlisted", Visibility::Unlisted),
 ];
 
-/// Reads a visibility given as its word, such as `private`.
-///
 /// # Errors
 ///
 /// When `text` is none of the words.
@@ -289,7 +277,6 @@ pub fn visibility(text: &str) -> Result<Visibility, String> {
 }
 
 impl Visibility {
-    /// The number `workshopitem` gives it as.
     const fn number(self) -> &'static str {
         match self {
             Self::Public => "0",
@@ -300,11 +287,9 @@ impl Visibility {
     }
 }
 
-/// An item given by its fields rather than by a script.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fields {
     pub app_id: u32,
-    /// The item it updates, or none when it makes a new one.
     pub published: Option<u64>,
     pub content: PathBuf,
     pub preview: Option<PathBuf>,
@@ -315,8 +300,6 @@ pub struct Fields {
     pub visibility: Option<Visibility>,
 }
 
-/// Checks the item `fields` give, and says every problem at once.
-///
 /// # Errors
 ///
 /// Every problem found.
@@ -361,13 +344,8 @@ pub fn check_fields(fields: &Fields) -> Result<Item, Vec<String>> {
     }
 }
 
-/// Whether `name`, an item's name in a game's record, may name the item's folder.
-///
-/// It may hold letters, digits, `-`, `_` and `.`, not first, so that it stays one folder inside
-/// the app's in steamship's home, whatever the system.
-///
+/// Letters, digits, `-`, `_` and `.`, not first, keep it one folder inside the app's whatever the system.
 /// # Errors
-///
 /// When it may not. The error says why.
 pub fn named(name: &str) -> Result<(), String> {
     if name.is_empty() {
@@ -384,9 +362,6 @@ pub fn named(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Writes the script steamcmd is given for the item `fields` give, named `name`, into its folder
-/// in `home`, with its paths made absolute, and says where it is.
-///
 /// # Errors
 ///
 /// When a path is not valid Unicode, or the script cannot be written.
@@ -438,9 +413,6 @@ pub struct Record {
 }
 
 impl Record {
-    /// Reads a record from its `text`: an object with the `app` and the `items`, each name's
-    /// item ID.
-    ///
     /// # Errors
     ///
     /// When the text is not such an object.
@@ -468,7 +440,6 @@ impl Record {
         Ok(Self { app_id, items })
     }
 
-    /// The record as its file holds it.
     #[must_use]
     pub fn text(&self) -> String {
         let file = serde_json::json!({"app": self.app_id, "items": self.items});
@@ -490,7 +461,6 @@ pub fn published(copy: &Path) -> Option<u64> {
         .filter(|published| *published > 0)
 }
 
-/// What a run of `workshop_build_item` came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     /// Uploaded, as the item with this ID.
@@ -501,8 +471,6 @@ pub enum Outcome {
     Failed(Vec<String>),
 }
 
-/// Reads the result of a run from steamcmd's exit `code`, its `console`, and the item's ID in
-/// the copy it was given afterwards.
 #[must_use]
 pub fn judge(code: Option<i32>, console: &str, published: Option<u64>) -> Outcome {
     if let Some(reason) = conversation::refused_login(console) {
