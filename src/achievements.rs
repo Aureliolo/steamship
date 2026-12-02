@@ -152,8 +152,10 @@ impl Listed {
 }
 
 /// An object with `achievements`, optional `stats` and `sets` lists, or a list of games-kit's
-/// records. A record list always checks its stats, but a stat's name and default only when set.
-/// Other keys are left alone.
+/// records.
+///
+/// A record list always checks its stats, but a stat's name and default only when set. Other keys
+/// are left alone.
 ///
 /// # Errors
 ///

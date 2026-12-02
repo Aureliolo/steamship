@@ -1,8 +1,6 @@
-// Runs axe-core over every page of the built site, once in the light scheme and once in the
-// dark, and fails on any violation, naming the page, the rule and each element that breaks it.
-//
-// The browser is the one the runner image installs, so nothing is downloaded at run time that
-// the lock file does not pin.
+// Runs axe-core over every page of the built site, in the light and the dark scheme, and fails on
+// any violation, naming the page, the rule and each element. The browser is the one the runner
+// image installs, so nothing the lock file does not pin is downloaded at run time.
 //
 //   node check.mjs <site folder>    with CHROME set to the browser to drive
 

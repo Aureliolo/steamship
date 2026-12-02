@@ -1,10 +1,7 @@
 /*
- * Midnight and signal.
- *
- * One accent, cyan, and it means the same thing everywhere: this is the thing you came for.
- * Midnight blue carries everything else, so the cyan is never decoration. Archivo sets the
- * prose, IBM Plex Mono every name you can type, and nothing that is not a name is set in mono,
- * so a monospaced word on this site is always something you can type.
+ * One accent, cyan, means the thing you came for, and midnight blue carries everything else.
+ * Archivo sets the prose and IBM Plex Mono every name you can type. Nothing else is set in mono,
+ * so a monospaced word is always one you can type.
  */
 
 :root {
@@ -31,13 +28,8 @@
 
   --gutter: clamp(20px, 4vw, 40px);
   /*
-   * One width, for everything, on every page: the header bar, the content under it, the front
-   * page's cards, the footer. There were five of these, and `ch` was one of them, which resolves
-   * against each element's own font size: a heading's rule, the table beside it and the paragraph
-   * under it all stopped in three different places on the same page, and the front page and the
-   * rest read as two different sites. Wide enough that the front page's headline stands on one
-   * line and a command reference sits beside its explanation, rather than every page reading as
-   * a narrow column down the middle of the screen.
+   * One width for every page and block. Never in `ch`, which resolves against each element's own
+   * font size, so a heading, the table beside it and the paragraph under it would stop apart.
    */
   --frame: 1160px;
 }
@@ -338,12 +330,7 @@ figure {
   margin: 0 0 18px;
 }
 
-/*
- * One label, wherever something small and quiet names the thing under it: a code block's caption,
- * a table's column, a card's kicker, a step on the front page. They were four near-identical
- * rules at three sizes and two families, which is the sort of difference a reader cannot name
- * but can see.
- */
+/* Every small label that names what is under it shares this one rule. */
 figcaption,
 th,
 .card .kicker,
@@ -428,13 +415,8 @@ th:last-child {
 /* ------------------------------------------------------------------ the flow */
 
 /*
- * One command in, three ways out, one thing at the end.
- *
- * Drawn in elements rather than in characters. As ASCII art in a code block it came apart twice:
- * the box-drawing glyphs are not in the mono face, so the browser found them in some other font
- * at some other width, and even once it was plain ASCII the verticals could not join across the
- * line height code is set at. Here the rules are elements, placed exactly, in the theme, and the
- * whole thing stacks into a column on a narrow screen instead of overflowing.
+ * Drawn in elements, not ASCII art: box-drawing glyphs are missing from the mono face, and
+ * verticals cannot join across the line height code is set at.
  */
 .flow {
   display: flex;
