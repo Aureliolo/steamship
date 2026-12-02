@@ -1,9 +1,8 @@
 //! An app's info as steamcmd's `app_info_print` prints it, and whether it shows the app released.
 //!
-//! Valve sets a build live on an unreleased app's default branch for the publisher key alone,
-//! but once players can buy the app it asks for a Steam Mobile confirmation, and the default
-//! branch is the one they play. So steamship sets default live only for an app whose
-//! `ReleaseState` Steam gives as unreleased, and takes anything else, or nothing, for released.
+//! Setting a build live on a released app's default branch needs a Steam Mobile confirmation, so
+//! steamship does it only for an app whose `ReleaseState` is unreleased, and takes anything else,
+//! or nothing, for released.
 
 use std::fmt;
 use std::ops::Range;
@@ -106,7 +105,6 @@ pub fn info_at(console: &str, app: u32) -> Option<Range<usize>> {
     open.map(|(start, stop)| start..stop.unwrap_or(at))
 }
 
-/// The `ReleaseState` in `info`, an app's info as steamcmd printed it, if it holds one.
 #[must_use]
 pub fn state(info: &Block) -> Option<&str> {
     info.block("common")?.text("ReleaseState")
@@ -124,8 +122,7 @@ pub fn unreleased(state: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// Tidal Mill Inn's and Stardew Valley's app info, from steamcmd 1791918946 on 2026-10-18,
-    /// each common block cut short.
+    /// Two apps' info as steamcmd printed it, each common block cut short.
     const CONSOLE: &str = "Waiting for user info...OK\n\
         AppID : 1000050, change number : 39949502/39949502, last change : Sun Oct 18 00:07:38 2026 \n\
         \"1000050\"\n\

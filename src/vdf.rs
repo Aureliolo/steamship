@@ -1,9 +1,8 @@
 //! Valve's `KeyValues` text format, as steamcmd reads build scripts and serves its manifests.
 //!
-//! Build scripts hold Windows paths such as `"..\content\"`, and steamcmd reads them literally,
-//! so a backslash is an ordinary character here and a quoted string ends at the next quote.
-//! Anything this reader does not know how steamcmd treats (`#include`, `#base`, `[$WIN32]`
-//! conditions) is refused rather than guessed at.
+//! Build scripts hold Windows paths such as `"..\content\"` that steamcmd reads literally, so a
+//! backslash is an ordinary character and a quoted string ends at the next quote. Anything whose
+//! treatment by steamcmd is unknown (`#include`, `#base`, `[$WIN32]` conditions) is refused.
 
 use std::error::Error;
 use std::fmt;
@@ -224,7 +223,6 @@ impl<'text> Reader<'text> {
         }
     }
 
-    /// Moves past whitespace and `//` comments.
     fn skip(&mut self) {
         loop {
             let trimmed = self.rest.trim_start_matches([' ', '\t', '\r', '\n']);

@@ -534,7 +534,6 @@ impl Job {
 struct Process(OwnedHandle);
 
 impl Process {
-    /// Returns once the process has ended.
     fn ended(&self) {
         // SAFETY: the process handle is open for as long as `self`.
         let _: u32 = unsafe { WaitForSingleObject(self.0.as_raw_handle(), INFINITE) };
@@ -985,10 +984,9 @@ fn spawn(
     let mut line = command_line(program.as_os_str(), args);
     let directory = wide(directory.as_os_str());
     let mut started = PROCESS_INFORMATION::default();
-    // SAFETY: every buffer is NUL-terminated and outlives the call, the environment block ends
-    // in the two NULs Windows looks for, `line` is writable as the call requires, `info`
-    // describes a live attribute list, and `started` receives the handles. Handed-down handles
-    // are limited by the attribute list to exactly those. With a console none are inherited.
+    // SAFETY: every buffer is NUL-terminated and outlives the call, the environment block ends in
+    // two NULs, `line` is writable, `info` describes a live attribute list that limits the handed-down
+    // handles to exactly those (with a console none), and `started` receives the handles.
     let created = unsafe {
         CreateProcessW(
             application.as_ptr(),
@@ -1208,7 +1206,6 @@ fn wide(text: &OsStr) -> Vec<u16> {
     text.encode_wide().chain([0]).collect()
 }
 
-/// Whether Windows answered that there is no such credential.
 fn not_found(error: &io::Error) -> bool {
     error.raw_os_error() == i32::try_from(ERROR_NOT_FOUND).ok()
 }

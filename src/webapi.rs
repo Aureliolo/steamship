@@ -1,10 +1,7 @@
-//! Steam's partner Web API: an app's branches and the builds live on them, its recent builds, and
-//! setting a build live on a branch after it was uploaded, which steamcmd cannot do.
+//! Steam's partner Web API: an app's branches and builds, and setting a build live after upload.
 //!
-//! The publisher key travels in the `x-webapi-key` header, never in an address, so that nothing
-//! which names an address can name the key. Valve
-//! documents what each method takes but not what it answers, so answers are read leniently:
-//! a list or a map of entries, and numbers written as numbers or as text.
+//! The key travels in the `x-webapi-key` header, never in an address. Valve does not document what
+//! methods answer, so a list or map of entries and numbers as numbers or text are both accepted.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,12 +17,10 @@ use ureq::Body;
 use ureq::http::Response;
 use zeroize::Zeroizing;
 
-/// The environment variable the publisher key is read from.
 pub const KEY: &str = "STEAMSHIP_WEB_API_KEY";
 
 const HOST: &str = "https://partner.steam-api.com";
 
-/// A publisher Web API key.
 pub struct Key(Zeroizing<String>);
 
 impl fmt::Debug for Key {
@@ -282,12 +277,9 @@ pub struct Build {
 /// An achievement as Steam holds it for an app.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Achievement {
-    /// The name the game unlocks it by.
     pub api_name: String,
-    /// The name players see.
     pub name: String,
     pub description: String,
-    /// Whether players see it only once unlocked.
     pub hidden: bool,
     /// The address of its icon, and of the one shown while it is locked. Empty when none.
     pub icon: String,
@@ -297,11 +289,9 @@ pub struct Achievement {
 /// A stat as Steam holds it for an app.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stat {
-    /// The name the game sets it by.
     pub api_name: String,
     /// The name players see. Empty when none was given.
     pub name: String,
-    /// The value it starts at.
     pub default: f64,
 }
 
@@ -482,7 +472,6 @@ pub fn totals_from(answer: &Value) -> Result<Totals, Error> {
 /// A leaderboard as Steam holds it, or as a file wants it made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Leaderboard {
-    /// The name the game finds it by.
     pub name: String,
     /// `Ascending` or `Descending`, Steam's words for whether the lowest score is first or the
     /// highest.
@@ -493,7 +482,6 @@ pub struct Leaderboard {
     pub trusted_writes: bool,
     /// Whether players are shown only their friends' scores.
     pub friends_only: bool,
-    /// How many scores it holds.
     pub entries: u64,
 }
 
@@ -681,7 +669,6 @@ pub fn changed_from(answer: &Value) -> Result<(), Error> {
     succeeded(response)
 }
 
-/// An app a key reaches.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct App {
     pub app_id: u64,
@@ -790,7 +777,6 @@ const IMAGES: &str = "https://shared.akamai.steamstatic.com/community_assets/ima
 /// in a few kilobytes.
 const IMAGE_LIMIT: u64 = 4 * 1024 * 1024;
 
-/// The partner Web API, called with one key.
 #[derive(Debug)]
 pub struct Api {
     agent: ureq::Agent,
@@ -868,7 +854,6 @@ impl Api {
             .map_err(|error| image_unread(&error))
     }
 
-    /// The key the calls are made with.
     #[must_use]
     pub const fn key(&self) -> &Key {
         &self.key

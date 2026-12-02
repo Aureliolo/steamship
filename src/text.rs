@@ -1,11 +1,8 @@
 //! What Steam shows of a game in each language it speaks, from its English and its translations.
 //!
-//! That is the upload the store page's Localization tab takes, the content survey's statement of
-//! how AI was used, the Workshop page's title and description, and rich presence. The English is
-//! written by hand beside the build scripts, and each catalogue translates it under a context of
-//! Steam's text: `store page`, `steam workshop` or `rich presence`, with the English as the
-//! `msgid`. The template gives the achievements too, under `steam achievements`, for
-//! `achievements` to read.
+//! The English is written by hand beside the build scripts, and each catalogue translates it under
+//! a context of Steam's text (`store page`, `steam workshop` or `rich presence`) with the English as
+//! the `msgid`. The template gives the achievements too, under `steam achievements`.
 
 use serde_json::{Map, Value as Json};
 
@@ -16,7 +13,6 @@ use crate::vdf::{self, Block, Pair, Value};
 
 /// The store page in English: its item ID, its text and the statement of how AI was used.
 pub const STORE: &str = "store_english.json";
-/// The Workshop page's title and description in English.
 pub const WORKSHOP: &str = "workshop_english.json";
 /// Rich presence in English, from which `rich_presence_english.vdf` is written too.
 pub const PRESENCE: &str = "presence_english.json";
@@ -126,14 +122,12 @@ pub struct Requirement {
     pub language: String,
     /// As the form names it: `windows`, `mac`, `linux` or `android`.
     pub platform: String,
-    /// `min` or `rec`.
     pub tier: String,
     /// The rest of the field's name, such as `osversion`, or `memory][amount` for a part of one.
     pub field: String,
     pub text: String,
 }
 
-/// Rich presence in English.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Presence {
     pub tokens: Vec<Token>,

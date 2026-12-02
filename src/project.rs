@@ -1,11 +1,8 @@
 //! A game's folder as steamship finds it, so that a command run in the game needs nothing named.
 //!
-//! Its build scripts, records, catalogues and example mods are where steamship expects them, or
-//! where its `steamship.toml` says they are. The layout steamship expects is games-kit's: the
-//! build scripts in `steam/`, the base mod's records in `mods/base/data`, every language's
-//! catalogue in `game/locale`, the example mods in `modding/`, and the version as `CHANGES.md`'s
-//! newest release heading or `project.godot`'s. `steamship.toml` names whatever a game keeps
-//! elsewhere, the command that builds it, and the one steamship it ships with.
+//! The layout is games-kit's: scripts in `steam/`, base records in `mods/base/data`, catalogues in
+//! `game/locale`, example mods in `modding/`, the version from `CHANGES.md` or `project.godot`.
+//! `steamship.toml` names whatever a game keeps elsewhere, its build command and its steamship.
 
 use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions};
@@ -113,13 +110,10 @@ impl Given {
 /// A game, found from a folder inside it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Project {
-    /// The game's folder.
     pub root: PathBuf,
-    /// Whether the game has a `steamship.toml`, rather than the layout alone.
     pub configured: bool,
     /// The one steamship version the game ships with, when it pins one.
     pub pin: Option<String>,
-    /// The app build script.
     pub script: PathBuf,
     /// The one branch the script may set live.
     pub branch: String,
@@ -138,11 +132,9 @@ pub struct Project {
     pub cores: usize,
     /// The folders and files of records: games-kit's, or steamship's own.
     pub records: Vec<Given>,
-    /// The folder of every language's gettext catalogue.
     pub locale: Given,
     /// Where the achievement editor's import is written, and Steam's icon receipt beside it.
     pub import: PathBuf,
-    /// The folder of example mods, each a Workshop item.
     pub mods: Given,
     /// The file keeping each Workshop item's ID by its mod's name.
     pub items: PathBuf,
@@ -162,11 +154,9 @@ pub struct Project {
 /// A game's demo: its own app, shipped from the same commit as the full game.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Demo {
-    /// The demo app's build script, with its own settings snapshot beside it.
     pub script: PathBuf,
     /// The program and arguments that build the demo into the folders its depots ship.
     pub build: Vec<String>,
-    /// The one branch the demo's script may set live.
     pub branch: String,
     /// Whether the demo's app is released, as the game's `released` says for the game's.
     pub released: bool,
@@ -180,7 +170,6 @@ pub struct Mod {
     /// Its folder's name, which is its name in the items file.
     pub name: String,
     pub folder: PathBuf,
-    /// `preview.png` in its folder.
     pub preview: PathBuf,
     pub title: String,
     pub description: String,
@@ -191,7 +180,6 @@ pub struct Mod {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pushed {
     pub commit: String,
-    /// origin's default branch.
     pub default: String,
     /// Whether the commit is the tip of the game's green branch, in the default branch's history
     /// but behind its tip.
@@ -435,7 +423,6 @@ impl Project {
         }
     }
 
-    /// The folder the build scripts are in.
     #[must_use]
     pub fn scripts(&self) -> &Path {
         self.script.parent().unwrap_or(&self.root)

@@ -1,14 +1,8 @@
 //! An upload: the app script rewritten with what steamship decides, and the result read back.
 //!
-//! steamcmd is given a copy of the app script in the home, never the original, with every path
-//! in it absolute. steamship sets three keys in it:
-//!
-//! - `BuildOutput`, in the home, so that logs and the chunk cache never land in the content
-//! - `Desc`, the version and commit
-//! - `Preview`, for a preview.
-//!
-//! steamcmd reads `Preview` from its command line only when another option follows
-//! it, as tried, so the file is the one place it is reliably set.
+//! steamcmd gets a copy in the home with absolute paths and `BuildOutput`, `Desc` and `Preview` set.
+//! It reads `Preview` from its command line only when another option follows it, as tried, so the
+//! file is the one reliable place.
 
 use std::error;
 use std::fmt;
@@ -168,11 +162,9 @@ pub fn commit(path: &Path) -> Result<String, Error> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prepared {
     pub app_id: u32,
-    /// The copy of the app script steamcmd is given.
     pub script: PathBuf,
     /// Where steamcmd writes its build logs and keeps its chunk cache.
     pub output: PathBuf,
-    /// The branch the script sets the build live on, if any.
     pub set_live: Option<String>,
     /// The branch the script sets the build live on, kept from steamcmd while the app cannot
     /// have it yet.
@@ -506,11 +498,8 @@ pub fn create_first(branches: &[webapi::Branch]) -> &'static str {
 /// What Steam shows live on a branch an upload set live.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Live {
-    /// The build just uploaded.
     Confirmed,
-    /// Another build.
     Other(u64),
-    /// The app has no branch by that name.
     Missing,
 }
 
@@ -684,11 +673,9 @@ pub fn still_unserved(outcome: &mut Outcome, depot: u32) {
 /// What an upload does after a run that failed in a way that may pass.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Next {
-    /// Run steamcmd again at once.
     Again,
     /// Wait at most this long for the CDN to serve the manifest, then run steamcmd again.
     Wait(Duration),
-    /// Run steamcmd no more.
     GiveUp,
 }
 
