@@ -16,23 +16,18 @@ use std::time::{Duration, SystemTime};
 
 use crate::show::Hint;
 
-/// Set to anything, and steamship never asks GitHub for a newer release.
 pub const OPT_OUT: &str = "STEAMSHIP_NO_UPDATE_CHECK";
 
-/// The newest release's page, which GitHub answers with a redirect to that release's tag.
+/// GitHub answers with a redirect to that release's tag.
 pub const LATEST: &str = "https://github.com/Aureliolo/steamship/releases/latest";
 const TAG: &str = "https://github.com/Aureliolo/steamship/releases/tag/v";
 
-/// The file in the home that keeps the last answer.
 pub const KEPT: &str = "latest-release";
 
-/// How long an answer is kept before GitHub is asked again.
 pub const KEEP: Duration = Duration::from_hours(24);
 
-/// The longest asking may take, and so the longest a finished command waits for the answer.
 const LIMIT: Duration = Duration::from_secs(2);
 
-/// A release's version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Version {
     major: u64,
@@ -41,8 +36,6 @@ pub struct Version {
 }
 
 impl Version {
-    /// A release version such as `1.4.0`. Anything else is `None`, a pre-release included, so
-    /// that nothing but digits and dots from a server or a file is ever printed.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         let mut parts = text.split('.').map(number);
@@ -56,7 +49,6 @@ impl Version {
         }
     }
 
-    /// This steamship's version.
     #[must_use]
     pub fn this() -> Option<Self> {
         Self::parse(env!("CARGO_PKG_VERSION"))
@@ -77,7 +69,6 @@ impl fmt::Display for Version {
     }
 }
 
-/// Whether to ask at all: only for a person, which a terminal suggests and CI rules out.
 pub fn wanted<Lookup>(lookup: Lookup, terminal: bool) -> bool
 where
     Lookup: Fn(&str) -> Option<OsString>,
@@ -86,14 +77,12 @@ where
     terminal && !set("CI") && !set(OPT_OUT)
 }
 
-/// The version a redirect to `location` names, when it is to one of steamship's release tags.
 #[must_use]
 pub fn tagged(location: &str) -> Option<Version> {
     location.strip_prefix(TAG).and_then(Version::parse)
 }
 
-/// The newest version, as the redirect from `url` names it, or `None` when it cannot be had
-/// within [`LIMIT`]. The redirect is read, never followed.
+/// The redirect is read, never followed.
 fn ask_at(url: &str) -> Option<Version> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(LIMIT))
@@ -104,7 +93,6 @@ fn ask_at(url: &str) -> Option<Version> {
     tagged(response.headers().get("location")?.to_str().ok()?)
 }
 
-/// The answer kept in `home`, and when it was had.
 fn kept(home: &Path) -> Option<(SystemTime, Version)> {
     let text = fs::read_to_string(home.join(KEPT)).ok()?;
     let (asked, latest) = text.trim_end().split_once(' ')?;
@@ -121,14 +109,11 @@ fn keep(home: &Path, asked: SystemTime, latest: Version) -> io::Result<()> {
     fs::write(home.join(KEPT), format!("{seconds} {latest}\n"))
 }
 
-/// Whether an answer had at `asked` still holds at `now`. One from the future, after the clock
-/// was set back, does not.
+/// One from the future, after the clock was set back, does not hold.
 fn fresh(asked: SystemTime, now: SystemTime) -> bool {
     now.duration_since(asked).is_ok_and(|age| age < KEEP)
 }
 
-/// The newest version: the kept answer while it is fresh, or else GitHub's, asked on a thread of
-/// its own while the command runs.
 #[derive(Debug)]
 pub struct Check {
     known: Option<Version>,
@@ -136,14 +121,11 @@ pub struct Check {
 }
 
 impl Check {
-    /// The check for the steamship whose home is `home`. It asks GitHub if the kept answer is
-    /// stale.
     #[must_use]
     pub fn start(home: PathBuf) -> Self {
         Self::asking_with(home, SystemTime::now(), || ask_at(LATEST))
     }
 
-    /// [`Check::start`] at `now`, with GitHub asked by `ask`.
     pub fn asking_with<Ask>(home: PathBuf, now: SystemTime, ask: Ask) -> Self
     where
         Ask: FnOnce() -> Option<Version> + Send + 'static,
@@ -174,13 +156,11 @@ impl Check {
         }
     }
 
-    /// A version newer than this one, if there is one. GitHub gets at most `LIMIT` to answer.
     #[must_use]
     pub fn newer(self) -> Option<Version> {
         self.newer_than(Version::this()?, LIMIT)
     }
 
-    /// A version newer than `this`. GitHub gets at most `wait` to answer.
     #[must_use]
     pub fn newer_than(self, this: Version, wait: Duration) -> Option<Version> {
         let latest = match self.asking {
@@ -191,7 +171,6 @@ impl Check {
     }
 }
 
-/// How this steamship was installed, which is how it is upgraded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Installed {
     /// By Homebrew, which keeps each version in its Cellar.
@@ -202,16 +181,11 @@ pub enum Installed {
     Winget,
     /// By cargo-binstall, or by Cargo with cargo-binstall at hand.
     Binstall,
-    /// By Cargo, from source.
     Cargo,
-    /// From a release's archive, anywhere.
     Archive,
 }
 
 impl Installed {
-    /// How the steamship at `program`, with any link to it followed, was installed: by where a
-    /// package manager puts it, into a folder Cargo keeps its record of installs beside, or
-    /// anywhere else.
     pub fn of<Exists>(program: &Path, exists: Exists) -> Self
     where
         Exists: Fn(&Path) -> bool,
@@ -259,7 +233,6 @@ impl Installed {
         }
     }
 
-    /// What to do to upgrade.
     #[must_use]
     pub const fn hint(self) -> Hint<'static> {
         let (before, command) = match self {
@@ -360,7 +333,6 @@ mod tests {
         }
     }
 
-    /// The address of a server on this machine that answers one request with `response`.
     fn answering(response: &'static str) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();

@@ -19,14 +19,12 @@ use crate::scripts;
 use crate::vdf::{self, Block, Pair, Value};
 use crate::webapi;
 
-/// The folder in the home that holds each app's copy of the script and build output.
 pub const APPS: &str = "apps";
 
 #[derive(Debug)]
 pub enum Error {
-    /// The description steamship would give the build cannot be used as it is.
     Description(String),
-    /// The script cannot be read or rewritten.
+    /// The app script.
     Script {
         path: PathBuf,
         reason: String,
@@ -61,19 +59,16 @@ fn at(path: &Path) -> impl FnOnce(io::Error) -> Error {
     move |error| Error::Io { path, error }
 }
 
-/// The build's description: the version and the commit its scripts are in.
-///
 /// # Errors
 ///
-/// When the version is empty, too long, or holds a quote or a control character, none of which
-/// a script value can carry.
+/// When the version is empty, too long, or unusable in a script.
 pub fn description(version: &str, commit: &str) -> Result<String, Error> {
     shippable(version)?;
     Ok(format!("{version} {commit}"))
 }
 
-/// The version and commit in a description [`description`] wrote, which is the version, a space
-/// and the commit Git abbreviated: 7 to 40 lowercase hexadecimal digits.
+/// The description is the version, a space and the commit Git abbreviated: 7 to 40 lowercase
+/// hexadecimal digits.
 #[must_use]
 pub fn version_and_commit(description: &str) -> Option<(&str, &str)> {
     let (version, commit) = description.rsplit_once(' ')?;
@@ -84,11 +79,9 @@ pub fn version_and_commit(description: &str) -> Option<(&str, &str)> {
     (hexadecimal && !version.trim().is_empty()).then_some((version, commit))
 }
 
-/// Refuses a `version` a build cannot go up as.
-///
 /// # Errors
 ///
-/// When it is not 1 to 64 characters without quotes or control characters, or is noughts alone.
+/// When the version is not 1 to 64 plain characters, or is noughts.
 pub fn shippable(version: &str) -> Result<(), Error> {
     let usable = !version.is_empty()
         && version.len() <= 64
@@ -110,7 +103,7 @@ pub fn shippable(version: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// Whether `version` is noughts alone, such as the 0.0.0 a project states between releases.
+/// Such as the 0.0.0 a project states between releases.
 #[must_use]
 pub fn unreleased(version: &str) -> bool {
     version
@@ -120,12 +113,9 @@ pub fn unreleased(version: &str) -> bool {
         .all(|part| !part.is_empty() && part.bytes().all(|byte| byte == b'0'))
 }
 
-/// The commit the file or folder at `path` is in, abbreviated as Git does for display.
-///
 /// # Errors
 ///
-/// When `path`'s folder is not there, Git cannot be run, or `path` is not in a Git repository
-/// with a commit.
+/// When Git cannot give the commit.
 pub fn commit(path: &Path) -> Result<String, Error> {
     let folder = if path.is_dir() {
         path.to_path_buf()
@@ -163,18 +153,12 @@ pub fn commit(path: &Path) -> Result<String, Error> {
 pub struct Prepared {
     pub app_id: u32,
     pub script: PathBuf,
-    /// Where steamcmd writes its build logs and keeps its chunk cache.
     pub output: PathBuf,
     pub set_live: Option<String>,
-    /// The branch the script sets the build live on, kept from steamcmd while the app cannot
-    /// have it yet.
     pub held_back: Option<String>,
 }
 
 impl Prepared {
-    /// Leaves out the copy's `SetLive`, so that steamcmd sets the build live nowhere, and keeps
-    /// the branch it named in [`Prepared::held_back`].
-    ///
     /// # Errors
     ///
     /// When the copy cannot be read or written again.
@@ -200,20 +184,15 @@ impl Prepared {
         Ok(())
     }
 
-    /// The log steamcmd writes for the app, in [`Prepared::output`].
     #[must_use]
     pub fn log(&self) -> PathBuf {
         self.output.join(format!("app_build_{}.log", self.app_id))
     }
 }
 
-/// Writes the copy of the app script at `original` that steamcmd is given, into the app's folder
-/// in `home`, and clears the last run's app log so that only this run's is read.
-///
 /// # Errors
 ///
-/// When the script cannot be read, has no app ID, or cannot be written back, or the folders in
-/// the home cannot be made.
+/// When the script or home cannot be read or written.
 pub fn prepare(
     home: &Path,
     original: &Path,
@@ -223,14 +202,11 @@ pub fn prepare(
     prepare_in(home, original, description, preview, None)
 }
 
-/// Writes the copy as [`prepare`] does, naming `content_root`, when given, as its `ContentRoot` in
-/// place of the original's. It must be absolute, as steamcmd reads a relative one against the
-/// copy's folder.
+/// `content_root` must be absolute, as steamcmd reads a relative one against the copy's folder.
 ///
 /// # Errors
 ///
-/// When the script cannot be read, has no app ID, or cannot be written back, or the folders in
-/// the home cannot be made.
+/// When the script or home cannot be read or written.
 pub fn prepare_in(
     home: &Path,
     original: &Path,
@@ -322,8 +298,6 @@ pub fn prepare_in(
     Ok(prepared)
 }
 
-/// Clears the last run's app log, so that only the next run's is read.
-///
 /// # Errors
 ///
 /// When the log is there and cannot be removed.
@@ -337,8 +311,8 @@ pub fn clear_log(prepared: &Prepared) -> Result<(), Error> {
     }
 }
 
-/// The `Depots` block with each depot script named by its absolute path. A depot written inline
-/// is kept as it is: its own paths resolve against the app's content root, which stays the same.
+/// A depot written inline is kept as it is: its own paths resolve against the app's content root,
+/// which stays the same.
 fn depots(listed: &Value, folder: &Path) -> Result<Value, String> {
     let Value::Block(block) = listed else {
         return Err("\"Depots\" is not a block".to_owned());
@@ -357,8 +331,8 @@ fn depots(listed: &Value, folder: &Path) -> Result<Value, String> {
     Ok(Value::Block(rewritten))
 }
 
-/// `path` as a script value. Forward slashes work for steamcmd on every system, and avoid a
-/// backslash before the closing quote, which some `KeyValues` readers take as an escape.
+/// Forward slashes work for steamcmd on every system, and avoid a backslash before the closing
+/// quote, which some `KeyValues` readers take as an escape.
 ///
 /// # Errors
 ///
@@ -371,22 +345,16 @@ pub fn written(path: &Path) -> Result<String, String> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    /// Uploaded, as the build with this ID.
     Built { build_id: u64 },
-    /// A preview that finished. Nothing was uploaded.
     Previewed,
-    /// steamcmd could not log in with what it has saved. Holds the line it said so on.
     NotLoggedIn(String),
-    /// Valve built the upload as this build, and steamcmd failed after, as when setting it live.
-    /// Holds every reason it gave. The build is there to be set live by hand.
     BuiltThenFailed { build_id: u64, reasons: Vec<String> },
-    /// Anything else, with every reason steamcmd gave.
     Failed(Vec<String>),
 }
 
 impl Outcome {
-    /// Whether Steam holds a build that a second upload would duplicate. That is a build that was
-    /// made, or one Steam kept after refusing to commit it to the branch `set_live` names.
+    /// A build that was made, or one Steam kept after refusing to commit it to the branch
+    /// `set_live` names.
     #[must_use]
     pub fn kept_on_steam(&self, set_live: Option<&str>) -> bool {
         match self {
@@ -397,8 +365,6 @@ impl Outcome {
     }
 }
 
-/// Reads the result of a run for `app_id` from steamcmd's exit code, console and build log.
-///
 /// Success is taken only from the log, since console output captured from steamcmd is known to
 /// lose lines, and only with an exit code of 0.
 #[must_use]
@@ -428,17 +394,14 @@ pub fn judge(
     }
 }
 
-/// How the build log says Valve finished a build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Finished {
-    /// `Successfully finished AppID 1000010 build preview.`, as steamcmd 1788292693 ends a
-    /// preview.
+    /// `Successfully finished AppID 1000010 build preview.`, ending a preview.
     Preview,
     /// `Successfully finished AppID 1000010 build (BuildID 18273645).`, with the build's ID.
     Build(u64),
 }
 
-/// What `line` says of a finished build for `app_id`, if it is that line.
 fn finished(app_id: u32, line: &str) -> Option<Finished> {
     let (_, after) = line.split_once(&format!("Successfully finished AppID {app_id} build "))?;
     if after.starts_with("preview.") {
@@ -452,10 +415,8 @@ fn finished(app_id: u32, line: &str) -> Option<Finished> {
     digits.parse().ok().map(Finished::Build)
 }
 
-/// Why Steam may have refused to set a build live on the branch the script names, if it did.
-///
-/// Valve names no reason, and keeps the build: steamcmd 1788292693 said only "Failed to commit
-/// build" for a branch the app did not have, and each such build was listed on Steam.
+/// Valve names no reason, and keeps the build: steamcmd said only "Failed to commit build" for a
+/// branch the app did not have, and each such build was listed on Steam.
 #[must_use]
 pub fn commit_refused(reasons: &[String], set_live: Option<&str>) -> Option<String> {
     let branch = set_live?;
@@ -471,7 +432,6 @@ pub fn commit_refused(reasons: &[String], set_live: Option<&str>) -> Option<Stri
         })
 }
 
-/// Why a `SetLive` `branch` is refused when `app`'s `branches` do not include it, and what to do:
 /// Steamworks offers no other branch until the default one has a build live.
 #[must_use]
 pub fn no_branch(app: u32, branch: &str, branches: &[webapi::Branch]) -> String {
@@ -481,7 +441,6 @@ pub fn no_branch(app: u32, branch: &str, branches: &[webapi::Branch]) -> String 
     )
 }
 
-/// How to create a branch that an app with these `branches` lacks.
 #[must_use]
 pub fn create_first(branches: &[webapi::Branch]) -> &'static str {
     let fresh = branches
@@ -495,7 +454,6 @@ pub fn create_first(branches: &[webapi::Branch]) -> &'static str {
     }
 }
 
-/// What Steam shows live on a branch an upload set live.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Live {
     Confirmed,
@@ -503,7 +461,6 @@ pub enum Live {
     Missing,
 }
 
-/// What `branches` show live on `branch`, against the `build_id` just uploaded.
 #[must_use]
 pub fn live_now(branches: &[webapi::Branch], branch: &str, build_id: u64) -> Live {
     match branch::find(branches, branch) {
@@ -513,11 +470,9 @@ pub fn live_now(branches: &[webapi::Branch], branch: &str, build_id: u64) -> Liv
     }
 }
 
-/// Where a build Steam kept but set live nowhere is, when its ID is not to be had.
 pub const NOT_LIVE: &str =
     "the build is on Steam but not live: it is listed in Steamworks under SteamPipe, Builds";
 
-/// The ID of the newest of `builds`, given newest first, with this upload's `description`.
 #[must_use]
 pub fn uploaded_as(builds: &[webapi::Build], description: &str) -> Option<u64> {
     builds
@@ -526,8 +481,6 @@ pub fn uploaded_as(builds: &[webapi::Build], description: &str) -> Option<u64> {
         .map(|build| build.build_id)
 }
 
-/// The ID of the build live on `target`, when one is, and its description when it is among
-/// `builds`.
 #[must_use]
 pub fn live_build<'found>(
     branches: &[webapi::Branch],
@@ -542,47 +495,34 @@ pub fn live_build<'found>(
     (live > 0).then_some((live, description))
 }
 
-/// How long an upload waits in all for Steam's CDN to serve a manifest steamcmd builds against.
-///
-/// The CDN was seen to answer 404 for a branch's last manifest 16 minutes after its build, and to
-/// serve it a minute later.
+/// The CDN can answer 404 for a branch's last manifest for over 15 minutes after its build.
 const CDN_PATIENCE: Duration = Duration::from_mins(30);
 
-/// The most times steamcmd runs for one upload. Each run logs in again, so a request code that
-/// keeps expiring does not have steamcmd log in without end.
+/// Each run logs in again, so a request code that keeps expiring does not have steamcmd log in
+/// without end.
 const RUNS: u32 = 4;
 
 /// What steamcmd says when Steam's build server is not reached as a build begins, after a login
-/// that was. Seen once in CI, on a run between two that built minutes before and after.
+/// that was.
 const NO_CONNECTION_AT_BUILD: &str = "ERROR! Failed to initialize build on server (No Connection)";
 
-/// What steamcmd says when Steam drops it after it connected. Seen once in CI, as steamcmd
-/// 1791918946 waited for the user info of its anonymous login, on a run between others that
-/// logged in.
+/// What steamcmd says when Steam drops it after it connected.
 const DISCONNECTED: &str =
     "steamcmd has been disconnected from steam with result 3 (No Connection)";
 
 /// What steamcmd says when Steam does not send it the client config it asks for on connecting,
-/// before any login. Seen in CI on all five systems within one minute, on runs between others
-/// that connected.
+/// before any login.
 const NO_CLIENT_CONFIG: &str = "ERROR! Failed to load platform info";
 
-/// Why a build failed that may pass when steamcmd runs again.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Retry {
-    /// For a manifest the CDN does not serve yet. It passes once the CDN does.
     Unserved(Unserved),
-    /// For no connection to Steam's build server. It shares one more run in all with the other
-    /// lost connections, which counts toward `RUNS`.
+    /// It shares one more run in all with the other lost connections, which counts toward `RUNS`.
     NoConnection,
-    /// For Steam dropping steamcmd's connection. It shares that one more run with no connection.
     Disconnected,
-    /// For Steam not sending steamcmd its client config. It shares that one more run with no
-    /// connection.
     NoClientConfig,
 }
 
-/// Why steamcmd's build failed, from `console` and `log`, if running it again may pass.
 #[must_use]
 pub fn retry(console: &str, log: Option<&str>) -> Option<Retry> {
     let says = |line: &str| {
@@ -603,16 +543,12 @@ pub fn retry(console: &str, log: Option<&str>) -> Option<Retry> {
     })
 }
 
-/// A depot's manifest that steamcmd could not download, because Steam's CDN does not serve it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unserved {
     pub depot: u32,
-    /// Where to ask for it, request code included.
     pub url: String,
 }
 
-/// The manifest steamcmd's build failed for want of, if that is why, from `console` and `log`.
-///
 /// steamcmd builds each depot against the manifest of the build last on the branch, and Steam's
 /// CDN serves that only some minutes after the build: until then it answers 404.
 fn unserved(console: &str, log: Option<&str>) -> Option<Unserved> {
@@ -630,8 +566,7 @@ fn unserved(console: &str, log: Option<&str>) -> Option<Unserved> {
         })
 }
 
-/// The manifest at `printed`, which steamcmd gives as a host and a path with no scheme. Asked
-/// over HTTPS. A debug build, as the tests run, asks a stand-in on this machine over HTTP.
+/// A debug build, as the tests run, asks a stand-in on this machine over HTTP.
 fn manifest_at(printed: &str) -> Option<Unserved> {
     let mut parts = printed.split('/');
     let host = parts.next()?;
@@ -660,7 +595,6 @@ fn manifest_at(printed: &str) -> Option<Unserved> {
     })
 }
 
-/// Adds to a failed `outcome` that the CDN never served the manifest of `depot`, and what to do.
 pub fn still_unserved(outcome: &mut Outcome, depot: u32) {
     if let Outcome::Failed(reasons) = outcome {
         reasons.push(format!(
@@ -670,18 +604,14 @@ pub fn still_unserved(outcome: &mut Outcome, depot: u32) {
     }
 }
 
-/// What an upload does after a run that failed in a way that may pass.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Next {
     Again,
-    /// Wait at most this long for the CDN to serve the manifest, then run steamcmd again.
     Wait(Duration),
     GiveUp,
 }
 
-/// The runs of one upload so far, the CDN patience it has left, and whether it has reconnected.
-///
-/// It holds the upload's retry rule: at most `RUNS` runs, `CDN_PATIENCE` in all across its waits
+/// The upload's retry rule: at most `RUNS` runs, `CDN_PATIENCE` in all across its waits
 /// for the CDN, and one more run for a lost connection, whichever way it was lost.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tries {
@@ -691,7 +621,6 @@ pub struct Tries {
 }
 
 impl Default for Tries {
-    /// The tries of an upload that has run steamcmd once.
     fn default() -> Self {
         Self {
             runs: 1,
@@ -702,8 +631,6 @@ impl Default for Tries {
 }
 
 impl Tries {
-    /// What to do after a run that failed for `retry`. An answer other than `GiveUp` counts the
-    /// run it leads to.
     pub const fn next(&mut self, retry: &Retry) -> Next {
         if self.runs == RUNS {
             return Next::GiveUp;
@@ -722,21 +649,18 @@ impl Tries {
         next
     }
 
-    /// Takes `waited` from the CDN patience left.
     pub const fn spent(&mut self, waited: Duration) {
         self.patience = self.patience.saturating_sub(waited);
     }
 }
 
-/// The most times Steam is asked what is live on a branch an upload has just set live.
 const ASKS: u32 = 4;
 
-/// What `ask` gives, asked again `apart` later while Steam shows another build or no such branch,
-/// at most `ASKS` times: a build just set live may not show at once.
+/// A build just set live may not show at once.
 ///
 /// # Errors
 ///
-/// The error of the last ask, when Steam could not be asked.
+/// The error of the last ask.
 pub fn live_asked<Ask>(apart: Duration, mut ask: Ask) -> Result<Live, webapi::Error>
 where
     Ask: FnMut() -> Result<Live, webapi::Error>,
@@ -801,11 +725,9 @@ mod tests {
     const LOG: &str = "[2026-09-26 17:27:28]: Starting AppID 1000030 build (flags 0x0).\n\
                        [2026-09-26 17:29:02]: Successfully finished AppID 1000030 build (BuildID 18273645).\n";
 
-    /// What steamcmd prints on logging in with the token it keeps.
     const LOGGED_IN: &str = "Logging in user 'build_bot' [U:1:0] to Steam Public...OK\r\n\
                              Waiting for client config...OK\r\n";
 
-    /// A preview's build log as steamcmd 1788292693 wrote it for Falcon Ridge Overseer.
     const PREVIEW_LOG: &str = "[2026-09-28 20:24:13]: Starting AppID 1000010 build (flags 0x2).\n\
          [2026-09-28 20:24:13]: Building depot 1000011...\n\
          \n\
@@ -845,8 +767,6 @@ mod tests {
         }
     }
 
-    /// The console of a run steamcmd 1791918946 made for Tidal Mill Inn 16 minutes after the
-    /// testing branch's last build, before the CDN served that build's manifest.
     const UNSERVED: &str = "[2026-10-15 18:05:09]: Building depot 1000052...\r\n\
          \r\n\
          Building file mapping...\r\n\
@@ -871,8 +791,6 @@ mod tests {
         assert_eq!(unserved(LOGGED_IN, Some(LOG)), None);
     }
 
-    /// The console of CI's preview of app 480 that steamcmd 1788292693 could not begin on Steam's
-    /// build server, between runs minutes before and after that could.
     const NO_CONNECTION_AT_BUILD_CONSOLE: &str = "Connecting anonymously to Steam Public...OK\n\
          Waiting for client config...OK\n\
          Waiting for user info...OK\n\
@@ -885,8 +803,6 @@ mod tests {
          \n\
          [2026-10-12 15:35:56]: ERROR! Build for depot 481 failed : Failure\n";
 
-    /// The console of CI's anonymous upload of app 480 that Steam dropped steamcmd 1791918946
-    /// from before it logged in, its colours left out.
     const DISCONNECTED_CONSOLE: &str = "Connecting anonymously to Steam Public...OK\n\
          Waiting for client config...OK\n\
          Waiting for user info...\n\
@@ -894,8 +810,6 @@ mod tests {
          ERROR! (Timed out)\n\
          Unloading Steam API...OK\n";
 
-    /// The console of CI's anonymous preview of app 480 for which Steam sent steamcmd no client
-    /// config, as on every system within the same minute.
     const NO_CLIENT_CONFIG_CONSOLE: &str = "Connecting anonymously to Steam Public...OK\n\
          Waiting for client config...ERROR! Info request for AppId 7 returned error Timeout.\n\
          OK\n\
@@ -1256,7 +1170,6 @@ mod tests {
         );
     }
 
-    /// steamcmd's console in a Docker container with the default seccomp filter, as it was.
     const NO_SOCKET: &str = "Loading Steam API...CreateBoundSocket: failed to create socket, \
         error [no name available] (38)\r\nOK\r\n\
         Connecting anonymously to Steam Public...Retrying... \r\n\
@@ -1419,8 +1332,6 @@ mod tests {
         }
     }
 
-    /// The `Retry` a failure of `kind` reads as: 0 for a manifest the CDN does not serve, then
-    /// each way a connection is lost.
     fn retry_of(kind: u8) -> Retry {
         let read = match kind {
             0 => retry(UNSERVED, None),
