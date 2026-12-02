@@ -1,9 +1,8 @@
 //! Just enough of the PE format to list the DLLs a Windows program or library imports.
 //!
-//! Windows has to find every DLL of the import table before the file runs, in Windows itself or
-//! beside the file. One of the delay-load table is looked for when the file first calls into it,
-//! so the file starts without it and fails only then, unless it is written to do without. A DLL
-//! loaded by name is in neither table, and is one the file has to find for itself.
+//! Windows must find every DLL of the import table before the file runs. A DLL of the delay-load
+//! table is looked for only on its first call, so the file starts without it and fails then. A DLL
+//! loaded by name is in neither table.
 
 use std::io::{self, Read, Seek, SeekFrom};
 
@@ -23,17 +22,12 @@ const NAME_LIMIT: u64 = 260;
 /// The DLLs a Windows program or library names, each spelt as it names it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Imports {
-    /// Those Windows loads before the file runs.
     pub loaded: Vec<String>,
-    /// Those Windows loads when the file first calls into one.
     pub delayed: Vec<String>,
 }
 
-/// One of the two tables of the DLLs a file imports.
 struct Table {
-    /// Its entry's place among the data directories.
     directory: u8,
-    /// How long each of its entries is, and where in one the DLL's name is.
     descriptor: u8,
     name_at: usize,
     called: &'static str,
@@ -53,8 +47,6 @@ const DELAYED: Table = Table {
     called: "delay-load table",
 };
 
-/// The DLLs `file` imports, or `None` when it is not a Windows program or library.
-///
 /// # Errors
 ///
 /// When reading fails, or, as `InvalidData`, when the file says it is a Windows program or library
@@ -97,8 +89,6 @@ where
     let (Some(count), Some(base)) = (u32_at(&headers, count_at), base) else {
         return Err(invalid("its optional header is cut short"));
     };
-    // A table's address, or `None` when the optional header holds no entry for it or the entry is
-    // empty.
     let entry = |table: &Table| {
         let entry_at = usize::from(table.directory)
             .saturating_mul(8)
@@ -198,7 +188,6 @@ where
     Ok(dlls)
 }
 
-/// Where a section's bytes are, in memory and in the file.
 struct Section {
     address: u32,
     size: u32,
@@ -214,7 +203,6 @@ impl Section {
         })
     }
 
-    /// Where in the file `address` is, if this section's bytes in the file hold it.
     fn offset(&self, address: u32) -> Option<u64> {
         let into = address.checked_sub(self.address)?;
         u64::from(self.at)
@@ -256,20 +244,16 @@ mod tests {
     use super::*;
     use std::io::Cursor;
 
-    /// Writes `value` at `at`, zero-filling up to it. Fields are written in ascending order.
+    /// Fields are written in ascending order.
     fn put(bytes: &mut Vec<u8>, at: usize, value: &[u8]) {
         bytes.resize(at, 0);
         bytes.extend_from_slice(value);
     }
 
-    /// Where the import table starts in the file, and in memory, and how long its section is.
     const TABLE: usize = 0x200;
     const ADDRESS: u32 = 0x1000;
     const LENGTH: u32 = 0x0010_0000;
 
-    /// A Windows file of the optional header `kind` and length `optional`, with one section
-    /// holding an import table at its start that names `dlls`, and as many data directories as
-    /// `count` says.
     fn pe(kind: u16, optional: u16, count: u32, dlls: &[&str]) -> Vec<u8> {
         let (count_at, entry_at) = if kind == PE32 { (180, 192) } else { (196, 208) };
         let mut bytes = Vec::new();
@@ -291,7 +275,6 @@ mod tests {
         bytes
     }
 
-    /// An import table at `ADDRESS` naming `dlls`, followed by their names.
     fn import_table(dlls: &[&str]) -> Vec<u8> {
         let descriptors = dlls.len().checked_add(1).unwrap().checked_mul(20).unwrap();
         let mut table = Vec::new();
@@ -320,12 +303,9 @@ mod tests {
             .map(|found| found.loaded)
     }
 
-    /// Where the delay-load table starts in the file, and in memory, past the import table.
     const DELAY_TABLE: usize = 0x0A00;
     const DELAY_ADDRESS: u32 = 0x1800;
 
-    /// `bytes`, a file `pe` made with the optional header `kind`, with a delay-load table naming
-    /// `dlls` and each entry's first bit as `attributes` says, its addresses given from `base`.
     fn delaying(bytes: Vec<u8>, kind: u16, dlls: &[&str], attributes: u32, base: u32) -> Vec<u8> {
         let entry_at = if kind == PE32 { 64 + 224 } else { 64 + 240 };
         let mut bytes = altered(bytes, entry_at, &DELAY_ADDRESS.to_le_bytes());
@@ -360,7 +340,6 @@ mod tests {
         error.to_string()
     }
 
-    /// `bytes` with the bytes at `at` replaced by `value`.
     fn altered(mut bytes: Vec<u8>, at: usize, value: &[u8]) -> Vec<u8> {
         let tail = bytes.split_off(at);
         bytes.extend_from_slice(value);

@@ -44,13 +44,11 @@ fn a_login_handed_over_that_is_not_text_is_refused() {
     );
 }
 
-/// The commands that start steamcmd, each with what it needs around it to get that far.
 #[derive(Clone, Copy, Debug)]
 enum Starter {
     Status,
     Upload,
     Fetch,
-    /// A fetch that types the password of its branch at steamcmd's console.
     FetchTyped,
     Wrap,
     Settings,
@@ -63,7 +61,6 @@ impl Starter {
         !matches!(self, Self::Status | Self::Settings)
     }
 
-    /// The command, run from `home` with `variables` set.
     fn run(self, home: &Path, variables: &[(&str, &str)]) -> (Option<i32>, String, String) {
         let mut all = vec![("STEAMSHIP_NO_UPDATE_CHECK", "1")];
         all.extend_from_slice(variables);
@@ -97,15 +94,12 @@ impl Starter {
     }
 }
 
-/// A home with a saved login whose recorded steamcmd is `script`.
 fn stubbed(script: &str) -> tempfile::TempDir {
     let home = faked_with(script);
     saved_login(home.path());
     home
 }
 
-/// `starter` in a home whose steamcmd matches the pinned hash but cannot be started: on Unix its
-/// interpreter is missing, and on Windows the shell that runs the fake is.
 fn assert_cannot_start(starter: Starter) {
     let home = stubbed("#!/no/such/interpreter\n");
     let shell = home.path().join("no-such-shell");
@@ -140,9 +134,6 @@ fn assert_cannot_start(starter: Starter) {
     }
 }
 
-/// A steamcmd that logs in anew during the run: it saves a login holding the first of
-/// [`SECRETS`], then fails with that file printed as an error.
-///
 /// steamcmd is not known to print a saved login. The `ERROR! ` prefix is what makes steamship
 /// show a line at these commands, so the test stands for the worst case.
 fn renewing() -> String {
@@ -158,7 +149,6 @@ fn renewing() -> String {
     )
 }
 
-/// `starter` against [`renewing`], whose new login was in no file before the run.
 fn assert_renewed_login_kept_out(starter: Starter) {
     let home = stubbed(&renewing());
     let (code, stdout, stderr) = starter.run(home.path(), &[]);

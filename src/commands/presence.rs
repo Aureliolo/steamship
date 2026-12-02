@@ -14,8 +14,7 @@ use super::game::{app_named, game_for, shipped_from};
 use super::key::{offer_to_keep, web_api, web_api_failed};
 use super::ready::home;
 
-/// `rich-presence` with whatever is not given taken from the game: every language's file, sent
-/// only from a pushed tree. The files follow the app, so a file given first is read as the app.
+/// The files follow the app, so a file given first is read as the app.
 pub(crate) fn rich_presence_in(
     app: Option<&str>,
     demo: bool,
@@ -45,8 +44,6 @@ pub(crate) fn rich_presence_in(
     try_rich_presence(&app, &files, dry_run)
 }
 
-/// The rich presence files, each read and checked, refused before Steam is asked anything when
-/// one is wrong or two are for the same language.
 fn presence_files(files: &[PathBuf]) -> Result<Vec<presence::Language>, ExitCode> {
     let languages = presence_read(files).map_err(|why| fail(&why, REFUSED))?;
     for (path, language) in files.iter().zip(&languages) {
@@ -62,7 +59,6 @@ fn presence_files(files: &[PathBuf]) -> Result<Vec<presence::Language>, ExitCode
     Ok(languages)
 }
 
-/// Each rich presence file in `files`, read as `rich-presence` sends it, in their order.
 pub(crate) fn presence_read(files: &[PathBuf]) -> Result<Vec<presence::Language>, String> {
     let mut languages: Vec<presence::Language> = Vec::with_capacity(files.len());
     for path in files {

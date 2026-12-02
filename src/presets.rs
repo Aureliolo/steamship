@@ -7,22 +7,16 @@ use std::path::{Path, PathBuf};
 
 use crate::scripts;
 
-/// The file Godot keeps a project's export presets in, beside `project.godot`.
 pub const FILE: &str = "export_presets.cfg";
 
-/// One export preset.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Preset {
-    /// Its name in Godot's export dialog.
     pub name: String,
     /// Its custom features, which the exported game tells with `OS.has_feature`.
     pub features: Vec<String>,
-    /// The file it exports, from the project's folder.
     pub export: PathBuf,
 }
 
-/// Every preset in the project at `root` that exports somewhere, or none when it has no presets.
-///
 /// # Errors
 ///
 /// When the presets file is there and cannot be read.
@@ -35,7 +29,6 @@ pub fn read(root: &Path) -> Result<Vec<Preset>, String> {
     }
 }
 
-/// The presets in `text`, an export presets file of the project at `root`.
 #[must_use]
 pub fn parse(root: &Path, text: &str) -> Vec<Preset> {
     let mut presets = Vec::new();
@@ -94,7 +87,6 @@ pub fn parse(root: &Path, text: &str) -> Vec<Preset> {
     presets
 }
 
-/// The text of a value Godot wrote as a quoted string, or nothing for any other value.
 fn quoted(value: &str) -> Option<String> {
     let inner = value.strip_prefix('"')?.strip_suffix('"')?;
     let mut text = String::with_capacity(inner.len());
@@ -117,7 +109,6 @@ fn quoted(value: &str) -> Option<String> {
 mod tests {
     use super::*;
 
-    /// Two presets as Godot writes them, the second for the demo, each followed by its options.
     const PRESETS: &str = "[preset.0]\n\nname=\"Windows Desktop\"\nplatform=\"Windows Desktop\"\n\
         runnable=true\ncustom_features=\"\"\nexport_filter=\"all_resources\"\n\
         export_path=\"export/windows/sample.exe\"\nseed=0\n\n[preset.0.options]\n\n\

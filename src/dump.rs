@@ -1,9 +1,7 @@
-//! Steam's logs, shown in a GitHub Actions log when a run fails there, since the action leaves
-//! nothing behind to look at afterwards.
+//! Steam's logs, shown in a GitHub Actions log when a run fails there.
 //!
-//! Each file is one collapsed group. What it holds is shown with workflow commands stopped, so no
-//! line in a log can act as one. Only its last lines are shown, so a long log does not drown the
-//! job's.
+//! The action leaves nothing behind. Each file is one collapsed group with workflow commands
+//! stopped, so no line acts as one, and only its last lines show.
 
 use std::collections::BTreeMap;
 use std::collections::hash_map::RandomState;
@@ -13,10 +11,8 @@ use std::hash::BuildHasher as _;
 use std::path::{Path, PathBuf};
 use std::process;
 
-/// The most lines of any one file shown.
 pub const LINES: usize = 400;
 
-/// Whether this is a GitHub Actions job, as its runner says in the environment.
 #[must_use]
 pub fn in_actions<Lookup>(lookup: Lookup) -> bool
 where
@@ -35,13 +31,11 @@ where
     in_actions(&lookup) || lookup("CI").is_some_and(|value| !value.is_empty() && value != "false")
 }
 
-/// How long each file in a folder of logs was, taken before a run, so that only what the run
-/// added is shown: steamcmd adds to its logs rather than starting them afresh.
+/// Taken before a run so that only what the run added is shown: steamcmd adds to its logs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Marks(BTreeMap<PathBuf, u64>);
 
 impl Marks {
-    /// The length of every file in `folder` now, or none when the folder is not there yet.
     #[must_use]
     pub fn take(folder: &Path) -> Self {
         let lengths = fs::read_dir(folder)
@@ -56,8 +50,6 @@ impl Marks {
         Self(lengths)
     }
 
-    /// What each file in `folder` gained since the marks were taken, by name, the files that did
-    /// not change left out.
     #[must_use]
     pub fn added(&self, folder: &Path) -> Vec<(String, Vec<u8>)> {
         let mut added = Vec::new();
@@ -83,8 +75,7 @@ impl Marks {
     }
 }
 
-/// `text` as one collapsed group titled `title`, cut to its last [`LINES`] lines, its contents
-/// shown with workflow commands stopped until `token`.
+/// Cut to its last [`LINES`] lines, with workflow commands stopped until `token`.
 #[must_use]
 pub fn group(title: &str, text: &str, token: &str) -> String {
     let lines: Vec<&str> = text.lines().collect();
@@ -164,7 +155,6 @@ mod tests {
         );
     }
 
-    /// The numbers from 1 to `last`, one to a line.
     fn numbered(last: usize) -> String {
         (1..=last).fold(String::new(), |mut all, line| {
             let _said: fmt::Result = writeln!(all, "{line}");

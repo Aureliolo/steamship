@@ -1,41 +1,31 @@
-//! Rich presence localisation: Valve's per-language token files, read and checked before they
-//! replace what Steam holds.
-//!
-//! Steam replaces a language's tokens with each upload, so the files are the whole truth: a
-//! token taken out of a file is gone from Steam after the next upload.
+//! Rich presence localisation: Valve's per-language token files, checked before they replace what
+//! Steam holds. Each upload replaces a language's tokens, so a token removed from a file is gone
+//! from Steam.
 
 use serde_json::{Value as Json, json};
 
 use crate::vdf::{self, Value};
 
-/// One language's tokens, as a file gives them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Language {
     /// Steam's name for the language, such as `english` or `schinese`.
     pub language: String,
-    /// Each token, such as `#menu`, and its text, in the file's order.
     pub tokens: Vec<(String, String)>,
 }
 
-/// Whether `name` could be a language as Steam names them: a single lowercase word.
 #[must_use]
 pub fn is_language(name: &str) -> bool {
     !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_lowercase())
 }
 
-/// What is wrong with `name`, which [`is_language`] refused.
 #[must_use]
 pub fn not_language(name: &str) -> String {
     format!("\"{name}\" is not a language as Steam names them, such as english or schinese")
 }
 
-/// Reads a rich presence file: a `"lang"` block naming its `"Language"`, with its `"Tokens"`.
-///
 /// # Errors
 ///
-/// When the text is not such a file, names no language or one that is not a single lowercase
-/// word, holds no tokens, a token does not start with `#` or is there twice, a text holds a slot
-/// Steam cannot fill, or refers to tokens (`{#season_%season%}`) that no token starts as.
+/// When the text is not such a file, or a language, token or text in it is one Steam cannot take.
 pub fn read(text: &str) -> Result<Language, String> {
     let document = vdf::parse(text).map_err(|error| error.to_string())?;
     let lang = document.block("lang").ok_or("there is no \"lang\" block")?;
@@ -84,12 +74,8 @@ pub fn read(text: &str) -> Result<Language, String> {
     Ok(Language { language, tokens })
 }
 
-/// Refuses a slot Steam cannot fill.
-///
-/// Steam fills `%field%` with the value set for `field`, and `{#Token_%field%}` with the line of
-/// the token that names, and shows the rest as written, so a
-/// `{...}` of any other shape, a lone `}`, or a `%` that starts no `%field%` would show its
-/// player's friends broken text.
+/// Steam fills `%field%` and `{#Token_%field%}` and shows the rest as written, so any other
+/// `{...}`, a lone `}` or a stray `%` would show broken text to players.
 ///
 /// # Errors
 ///
@@ -165,8 +151,6 @@ fn references(value: &str) -> Vec<&str> {
         .collect()
 }
 
-/// What `IProductInfoService/SetRichPresenceLocalization` is given for `app`, as its
-/// `input_json`: every language, each with all of its tokens.
 #[must_use]
 pub fn request(app: u32, languages: &[Language]) -> Json {
     json!({
@@ -189,7 +173,6 @@ pub fn request(app: u32, languages: &[Language]) -> Json {
 mod tests {
     use super::*;
 
-    /// Falcon Ridge Overseer's `steam/rich_presence_english.vdf`, trimmed.
     const FALCON_RIDGE: &str = "\"lang\"\n{\n\t\"Language\"\t\"english\"\n\t\"Tokens\"\n\t{\n\
         \t\t\"#menu\"\t\"At the menu\"\n\
         \t\t\"#running\"\t\"Grinding at %mill%: {#season_%season%}, year %year%\"\n\

@@ -8,7 +8,7 @@ use crate::achievements::{Listed, Wanted};
 use crate::digest;
 use crate::webapi::Achievement;
 
-/// The definitions' column heads, worded as the editor exports them.
+/// Worded as the editor exports them.
 const DEFINED: [&str; 8] = [
     "api_name (required, unique; the name your game passes to the API)",
     "setid (optional; the id of a set that already exists)",
@@ -21,29 +21,23 @@ const DEFINED: [&str; 8] = [
     "progress_stat_max (number, above min and no higher than the stat's own max)",
 ];
 
-/// The localisation's first two column heads, worded as the editor exports them.
 const LOCALISED: [&str; 2] = [
     "api_name (required; must match an api_name from the definitions CSV)",
     "field (name or description)",
 ];
 
-/// The set localisation's first column head, worded as the editor exports it.
 const SET: &str = "setid (required; the id of a set that already exists)";
 
-/// One file the editor imports: its name, and what it holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Table {
     pub name: String,
     pub text: String,
 }
 
-/// The end of the definitions' file name, after the app's ID and a hyphen.
 const DEFINITIONS: &str = "achievements-definitions.csv";
 
-/// The end of the achievements' names and descriptions file name.
 const LOCALISATION: &str = "achievements-localization.csv";
 
-/// The end of the sets' names file name.
 const SET_NAMES: &str = "achievement-sets-localization.csv";
 
 /// The ending of the icon shown once an achievement is unlocked.
@@ -52,12 +46,10 @@ const ACHIEVED: &str = "_ACHIEVED.png";
 /// The ending of the icon shown while an achievement is locked.
 const UNACHIEVED: &str = "_UNACHIEVED.png";
 
-/// The editor's tables for one app, a field for each.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tables {
     pub definitions: Table,
     pub localisation: Table,
-    /// None for an app with no sets.
     pub sets: Option<Table>,
 }
 
@@ -71,9 +63,6 @@ impl Tables {
     }
 }
 
-/// The editor's three tables for `app`, from `listed`: the definitions, the achievements' names
-/// and descriptions in each language, and the sets' names when there are sets.
-///
 /// Without translations the texts are the English ones alone. A set's name is English alone
 /// unless its translations were read.
 #[must_use]
@@ -159,7 +148,6 @@ pub fn tables(app: u32, listed: &Listed) -> Tables {
     }
 }
 
-/// `wanted`'s row of the definitions.
 fn definition(wanted: &Wanted) -> String {
     let defined = &wanted.defined;
     let (stat, most) = defined.progress.as_ref().map_or_else(
@@ -192,11 +180,8 @@ pub fn rebarred(before: &str, after: &str) -> Vec<(String, String, String)> {
         .collect()
 }
 
-/// Each achievement in the tables both before and after whose meaning changed.
-///
-/// Each comes with its API name, and which of its English name, its English description and the
-/// stat its progress bar counts changed. The definitions and the localisation are each as
-/// [`tables`] writes them.
+/// Each achievement in both whose English name, English description or progress bar stat changed, with
+/// its API name. The tables are as [`tables`] writes them.
 #[must_use]
 pub fn reworded(
     (defined_before, localised_before): (&str, &str),
@@ -221,9 +206,7 @@ pub fn reworded(
         .collect()
 }
 
-/// Each achievement in `definitions` with its English name, its English description and the stat
-/// its progress bar counts, from `localisation`. An achievement the definitions do not name is
-/// left out.
+/// An achievement the definitions do not name is left out.
 fn meanings(definitions: &str, localisation: &str) -> Vec<(String, [String; 3])> {
     let records = records(localisation);
     let english = records
@@ -256,7 +239,6 @@ fn meanings(definitions: &str, localisation: &str) -> Vec<(String, [String; 3])>
         .collect()
 }
 
-/// Each achievement in `definitions` and the stat its progress bar counts, empty for none.
 fn records_of(definitions: &str) -> Vec<(String, String)> {
     records(definitions)
         .into_iter()
@@ -326,25 +308,22 @@ pub fn icon_name(api_name: &str, locked: bool) -> String {
     format!("{api_name}{ending}")
 }
 
-/// An achievement's icon as the files give it, named as the editor imports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Icon {
     pub api_name: String,
-    /// Whether it is the icon shown before the achievement is unlocked.
     pub locked: bool,
     pub name: String,
     pub bytes: Vec<u8>,
 }
 
 impl Icon {
-    /// The SHA-256 of the file, in hexadecimal.
     #[must_use]
     pub fn sha256(&self) -> String {
         let mut bytes = self.bytes.as_slice();
         digest::sha256(&mut bytes).map_or_else(|_| String::new(), |sum| digest::hex(&sum))
     }
 
-    /// The address Steam gives this icon in `held`, its achievements. Empty when it has none.
+    /// Empty when the achievement has none.
     #[must_use]
     pub fn on_steam<'held>(&self, held: &'held [Achievement]) -> &'held str {
         held.iter()
@@ -407,7 +386,6 @@ mod tests {
          "set": "base:cellar", "archived": true, "hidden": true, "permission": "game_server"}
     ]"#;
 
-    /// What the table of `written` named `kind` after the app holds.
     fn table<'written>(written: &'written Tables, kind: &str) -> &'written str {
         &written
             .files()

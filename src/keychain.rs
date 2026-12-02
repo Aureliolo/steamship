@@ -1,10 +1,7 @@
-//! The system's own credential store, where steamship keeps the Web API key, and the passwords of
-//! the beta branches it fetches, between runs.
+//! The system's credential store, which keeps the Web API key and beta branch passwords.
 //!
-//! That is the Credential Manager on Windows, the Keychain on macOS, and on Linux the Secret
-//! Service that GNOME Keyring and `KWallet` provide. One key is kept for each steamship home, as
-//! the Steam login is, so that `logout` forgets both and a test with a home of its own never meets
-//! a person's real key. A branch's password is kept for the home, the app and the branch.
+//! That is Credential Manager, Keychain or the Linux Secret Service. A key is kept per steamship
+//! home, as the Steam login is, so `logout` forgets both and a test home never meets a real key.
 
 #[cfg(feature = "fake-steamcmd")]
 use std::env;
@@ -24,7 +21,6 @@ use crate::webapi::Key;
 #[cfg(windows)]
 use crate::windows as platform;
 
-/// The store, by the name its system gives it.
 #[cfg(windows)]
 pub const STORE: &str = "Windows Credential Manager";
 #[cfg(target_os = "macos")]
@@ -43,20 +39,14 @@ pub const KEPT_NOTE: &[&str] = &[
 #[cfg(not(target_os = "macos"))]
 pub const KEPT_NOTE: &[&str] = &[];
 
-/// What the key is called where the store shows it.
 pub const LABEL: &str = "steamship Web API key";
 
-/// What a branch's password is called where the store shows it.
 pub const BRANCH_LABEL: &str = "steamship branch password";
 
-/// What kind an item is when it holds the Web API key.
 pub const KEY_KIND: &str = "web-api-key";
 
-/// What kind an item is when it holds a branch's password.
 pub const BRANCH_KIND: &str = "branch-password";
 
-/// A secret as the store keeps it: what kind it is and what the store calls it, the steamship
-/// home it is kept for, and what else tells it apart within that home, by name and value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
     pub kind: &'static str,
@@ -66,7 +56,6 @@ pub struct Item {
 }
 
 impl Item {
-    /// The Web API key kept for `home`.
     #[must_use]
     pub fn key(home: &Path) -> Self {
         Self {
@@ -77,7 +66,6 @@ impl Item {
         }
     }
 
-    /// The password of `app`'s `branch` kept for `home`.
     #[must_use]
     pub fn branch(home: &Path, app: u32, branch: &str) -> Self {
         Self {
@@ -88,9 +76,8 @@ impl Item {
         }
     }
 
-    /// The branch password the store lists for `home` with these `app` and `branch` texts, when
-    /// they are exactly what [`Item::branch`] writes. Anything else is not steamship's for this
-    /// home, so forgetting it would take another home's item.
+    /// Only a branch password whose `app` and `branch` texts are exactly what [`Item::branch`]
+    /// writes, since forgetting anything else would take another home's item.
     #[must_use]
     pub fn listed_branch(home: &Path, app: &str, branch: &str) -> Option<Self> {
         let number: u32 = app.parse().ok()?;
@@ -98,17 +85,14 @@ impl Item {
             .then(|| Self::branch(home, number, branch))
     }
 
-    /// The branch password whose account, as [`Item::account`] writes it, is `account`, when it is
-    /// one kept for `home`. A home that only starts the same, such as `/a` beside `/a b`, has
-    /// none.
+    /// A home that only starts the same, such as `/a` beside `/a b`, has none.
     #[must_use]
     pub fn branch_in_account(home: &Path, account: &str) -> Option<Self> {
         Self::listed(BRANCH_KIND, account).filter(|item| same_home(&item.home, home))
     }
 
-    /// The item of this `kind` whose account, as [`Item::account`] writes it, is `account`, when
-    /// steamship writes such an account. The home is whatever the account names: a branch ends in
-    /// an app and a branch that hold no colon, and a home may hold some.
+    /// The home is whatever the account names: a branch ends in an app and a branch that hold no
+    /// colon, and a home may hold some.
     #[must_use]
     pub fn listed(kind: &str, account: &str) -> Option<Self> {
         match kind {
@@ -124,8 +108,6 @@ impl Item {
         }
     }
 
-    /// The one name the item is found by among those of its kind: the home, then what tells it
-    /// apart within the home, each after a colon.
     #[must_use]
     pub fn account(&self) -> String {
         let parts: Vec<&str> = iter::once(self.home.as_str())
@@ -139,12 +121,10 @@ impl Item {
 pub enum Error {
     /// There is no store to reach, as on a machine with no desktop session.
     Unavailable(String),
-    /// The store refused, for this reason.
     Failed(String),
     /// The store took a change but had not shown it after a while, so whether it holds is not
     /// known.
     Unsettled(String),
-    /// What the store keeps is not a Web API key.
     NotAKey,
 }
 
@@ -163,7 +143,7 @@ impl fmt::Display for Error {
 
 impl error::Error for Error {}
 
-/// Whether a key is kept for `home`, found out without asking to unlock anything.
+/// Never asks to unlock anything.
 ///
 /// # Errors
 ///
@@ -172,7 +152,7 @@ pub fn has(home: &Path) -> Result<bool, Error> {
     platform::has_secret(&Item::key(home))
 }
 
-/// The key kept for `home`, if there is one. The store may ask to be unlocked first.
+/// The store may ask to be unlocked first.
 ///
 /// # Errors
 ///
@@ -185,7 +165,7 @@ pub fn kept(home: &Path) -> Result<Option<Key>, Error> {
     Key::parse(text).ok().ok_or(Error::NotAKey).map(Some)
 }
 
-/// Keeps `key` for `home`, in place of any kept before.
+/// Replaces any key kept before.
 ///
 /// # Errors
 ///
@@ -194,7 +174,7 @@ pub fn keep(home: &Path, key: &Key) -> Result<(), Error> {
     platform::keep_secret(&Item::key(home), key.text().as_bytes())
 }
 
-/// Forgets the key kept for `home`, and says whether there was one.
+/// Says whether there was one.
 ///
 /// # Errors
 ///
@@ -203,8 +183,6 @@ pub fn forget(home: &Path) -> Result<bool, Error> {
     platform::forget_secret(&Item::key(home))
 }
 
-/// The password of `app`'s `branch` kept for `home`, if there is one.
-///
 /// # Errors
 ///
 /// When the store cannot be reached or read, or keeps something that is not text there.
@@ -222,7 +200,7 @@ pub fn branch_password(
     Ok(Some(Zeroizing::new(text.to_owned())))
 }
 
-/// Keeps `password` as that of `app`'s `branch` for `home`, in place of any kept before.
+/// Replaces any password kept before.
 ///
 /// # Errors
 ///
@@ -236,7 +214,7 @@ pub fn keep_branch_password(
     platform::keep_secret(&Item::branch(home, app, branch), password.as_bytes())
 }
 
-/// Forgets the password of `app`'s `branch` kept for `home`, and says whether there was one.
+/// Says whether there was one.
 ///
 /// # Errors
 ///
@@ -248,15 +226,14 @@ pub fn forget_branch_password(home: &Path, app: u32, branch: &str) -> Result<boo
 #[cfg(windows)]
 use crate::windows::same_home;
 
-/// Whether `listed`, a home as the store lists it, is `home`, letter for letter, as the
-/// Keychain and the Secret Service match it.
+/// Letter for letter, as the Keychain and the Secret Service match it.
 #[cfg(not(windows))]
 #[must_use]
 pub fn same_home(listed: &str, home: &Path) -> bool {
     listed == home.display().to_string()
 }
 
-/// The branch passwords kept for `home`, as items, found out without asking to unlock anything.
+/// Never asks to unlock anything.
 ///
 /// # Errors
 ///
@@ -265,19 +242,17 @@ pub fn branch_passwords(home: &Path) -> Result<Vec<Item>, Error> {
     platform::branch_items(home)
 }
 
-/// Forgets every branch password kept for `home`, and says how many there were. One the store
-/// refuses does not stop the others.
+/// One the store refuses does not stop the others.
 ///
 /// # Errors
 ///
-/// When the store cannot be reached or read, or refuses one: the first refusal.
+/// When the store fails, naming the first refusal.
 pub fn forget_branch_passwords(home: &Path) -> Result<usize, Error> {
     forget_each(branch_passwords(home)?, forget_listed)
 }
 
-/// Forgets a branch password listed for a home. A test build refuses each while
-/// `STEAMSHIP_TEST_REFUSE_PASSWORDS` is set: the real store refuses only along with the key, so
-/// a refusal of the passwords alone cannot otherwise be tested.
+/// A test build refuses each while `STEAMSHIP_TEST_REFUSE_PASSWORDS` is set, since the real
+/// store refuses only along with the key.
 fn forget_listed(item: &Item) -> Result<bool, Error> {
     #[cfg(feature = "fake-steamcmd")]
     if env::var_os("STEAMSHIP_TEST_REFUSE_PASSWORDS").is_some() {
@@ -289,8 +264,7 @@ fn forget_listed(item: &Item) -> Result<bool, Error> {
     platform::forget_secret(item)
 }
 
-/// Forgets each of `items` with `forget`, and counts those that were kept. A refusal does not stop
-/// the rest.
+/// A refusal does not stop the rest.
 fn forget_each(
     items: Vec<Item>,
     mut forget: impl FnMut(&Item) -> Result<bool, Error>,

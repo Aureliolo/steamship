@@ -6,7 +6,6 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::PathBuf;
 
-/// Where steamship keeps steamcmd, its token and build output, when not in the per-user default.
 pub const HOME: &str = "STEAMSHIP_HOME";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,9 +34,6 @@ impl Platform {
         }
     }
 
-    /// Where steamship keeps steamcmd, its login and build output: `STEAMSHIP_HOME` when set,
-    /// otherwise the per-user data folder each system has for this.
-    ///
     /// # Errors
     ///
     /// When neither `STEAMSHIP_HOME` nor the variable the default is built from is set.

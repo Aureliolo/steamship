@@ -53,8 +53,6 @@ where
 }
 
 impl Manifest {
-    /// The pinned manifest for `platform`.
-    ///
     /// # Errors
     ///
     /// Only if the pinned copy does not parse, which the tests rule out for every platform.
@@ -67,12 +65,9 @@ impl Manifest {
         Self::parse(text)
     }
 
-    /// Reads a manifest in Valve's format.
-    ///
     /// # Errors
     ///
-    /// Anything that is not a manifest, or a package whose file name, size or hash cannot be
-    /// used as it stands.
+    /// When the text is not a manifest or a package in it is unusable.
     pub fn parse(text: &str) -> Result<Self, Error> {
         let document =
             vdf::parse(text).map_err(|error| Error(format!("is not KeyValues: {error}")))?;

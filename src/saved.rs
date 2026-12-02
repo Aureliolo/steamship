@@ -12,12 +12,9 @@ pub struct List {
     pub fields: &'static [&'static str],
 }
 
-/// Whether `text`, a file `--save` is to write over, holds only an `app` and the `lists`, each
-/// entry with only its list's fields.
-///
 /// # Errors
 ///
-/// When it holds anything else, the first such thing as a clause, such as
+/// When it holds anything else, as a clause such as
 /// `holds "icon" in achievement 3, which --save would lose`.
 pub fn replaceable(text: &str, lists: &[List]) -> Result<(), String> {
     let lost = |what: String| Err(format!("holds {what}, which --save would lose"));

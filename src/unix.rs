@@ -26,22 +26,18 @@ use std::{ptr, slice, str};
 use crate::run::{self, Finished, Startup};
 use crate::{elf, macho, magic};
 
-/// The process group of the program steamship is running, or 0 while none is. A program in a
-/// group of its own is out of reach of the terminal's Ctrl+C, so a signal that ends steamship
-/// ends this group first.
+/// A program in a group of its own is out of reach of the terminal's Ctrl+C, so a signal that ends
+/// steamship ends this group first.
 static RUNNING: AtomicI32 = AtomicI32::new(0);
 
-/// Whether what the running program says is shown once it ends, as it is for one run to its end
-/// and not for one on a terminal, whose conversation may be waiting on what is typed.
+/// Shown for one run to its end and not for one on a terminal, whose conversation may be waiting
+/// on what is typed.
 static SHOWN: AtomicBool = AtomicBool::new(false);
 
-/// The signal that stopped the running program, or 0 while none has.
 static TOLD: AtomicI32 = AtomicI32::new(0);
 
-/// The signals that end steamship from outside: Ctrl+C, the terminal closing, and `kill`.
 const ENDING: [libc::c_int; 3] = [libc::SIGINT, libc::SIGHUP, libc::SIGTERM];
 
-/// Marks a process group as the one running, until dropped. steamship runs one program at a time.
 #[derive(Debug)]
 struct Running;
 
@@ -92,21 +88,14 @@ extern "C" fn on_ending(signal: libc::c_int) {
     }
 }
 
-/// What a signal ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Ends {
-    /// Only the running program, whose group has been stopped.
     Program,
-    /// Steamship too, which ends by the same signal.
     Steamship,
 }
 
-/// What `signal` ends, with the program of `group` running (0 for none), its output `shown` or
-/// not, and `told` holding the signal that stopped a program before (0 for none).
-///
-/// The first signal during a shown run stops only the program, and `told` keeps it, so that what
-/// the program said is shown: a job cancelled in CI would otherwise end with nothing to tell why
-/// it hung. Any later one ends steamship, as does one while no program runs.
+/// The first signal during a shown run stops only the program, so that what it said is shown: a
+/// job cancelled in CI would otherwise end with nothing to tell why it hung.
 fn ends(group: i32, shown: bool, told: &AtomicI32, signal: libc::c_int) -> Ends {
     if group != 0_i32
         && shown
@@ -120,7 +109,6 @@ fn ends(group: i32, shown: bool, told: &AtomicI32, signal: libc::c_int) -> Ends 
     }
 }
 
-/// Ends steamship by `signal`, as it would have with no handler.
 fn end_by(signal: libc::c_int) {
     // SAFETY: puts back the default disposition, which a signal handler may do.
     let _: libc::sighandler_t = unsafe { libc::signal(signal, libc::SIG_DFL) };
@@ -128,7 +116,6 @@ fn end_by(signal: libc::c_int) {
     let _: libc::c_int = unsafe { libc::raise(signal) };
 }
 
-/// The signal that stopped a program steamship ran, by its name.
 #[must_use]
 pub fn told() -> Option<&'static str> {
     match TOLD.load(Ordering::SeqCst) {
@@ -139,7 +126,6 @@ pub fn told() -> Option<&'static str> {
     }
 }
 
-/// Ends steamship by the signal that stopped a program it ran, if one did.
 pub fn end_as_told() {
     let signal = TOLD.load(Ordering::SeqCst);
     if signal != 0_i32 {
@@ -147,22 +133,18 @@ pub fn end_as_told() {
     }
 }
 
-/// Puts SIGCHLD back to its default, so that each program steamship starts can be waited for.
-///
-/// With SIGCHLD ignored, as Linux keeps it from the program that started steamship, the system
-/// reaps each program as it ends. Every wait for it then fails with ECHILD, and whatever it left
-/// running in its group is never stopped.
+/// With SIGCHLD ignored, as Linux keeps it from the program that started steamship, every wait for
+/// a program fails with ECHILD, and whatever it left running in its group is never stopped.
 pub fn default_sigchld() {
     // SAFETY: sets the disposition of a signal steamship catches nowhere, and starts no handler.
     let _: libc::sighandler_t = unsafe { libc::signal(libc::SIGCHLD, libc::SIG_DFL) };
 }
 
-/// [`crate::run::run`], for Unix: the program leads a process group of its own, so that stopping
-/// it stops whatever it started too.
+/// The program leads a process group of its own, so that stopping it stops whatever it started too.
 ///
 /// # Errors
 ///
-/// When the program cannot be started or its output cannot be read.
+/// When the program cannot be started or read.
 pub fn run(
     program: &Path,
     args: &[OsString],
@@ -204,8 +186,7 @@ pub fn run(
     Ok(Finished { code, output })
 }
 
-/// How `child` ended, asked once after `pause`. The standard library has no wait on a child that
-/// takes a limit.
+/// The standard library has no wait on a child that takes a limit.
 fn ended_within(child: &mut Child, pause: Duration) -> io::Result<Option<ExitStatus>> {
     thread::sleep(pause);
     child.try_wait()
@@ -218,23 +199,15 @@ fn exit_code(status: ExitStatus) -> Option<i32> {
         .or_else(|| status.signal().map(|signal| signal.saturating_add(128)))
 }
 
-/// A program running on a pseudo terminal.
-///
-/// The program reads and writes it as the terminal it takes it for: one that shows its prompts
-/// at once and hides what is typed at a password. It leads a process group of its own, ended as
-/// one when it ends.
-///
 /// Dropped before it is waited for, it ends the program and everything the program started.
 #[derive(Debug)]
 pub struct Terminal {
     group: i32,
-    /// Waits for the program, then ends its process group: whatever the program left running
-    /// would otherwise hold the terminal, and so its output, open.
+    /// Whatever the program left running would otherwise hold the terminal, and so its output, open.
     watching: Option<JoinHandle<io::Result<ExitStatus>>>,
 }
 
-/// What a program writes to its pseudo terminal. Once the program and everything it started have
-/// closed the terminal, reading fails with `EIO`: that is the end of the output, and read as such.
+/// Once everything has closed the terminal, reading fails with `EIO`: that is the end of the output.
 #[derive(Debug)]
 pub struct Output(File);
 
@@ -248,9 +221,6 @@ impl io::Read for Output {
 }
 
 impl Terminal {
-    /// Starts `program`, and answers it with what it writes, escapes and all, and what it reads
-    /// as typed. The output ends once the program has.
-    ///
     /// # Errors
     ///
     /// When the terminal or the process cannot be made.
@@ -309,9 +279,6 @@ impl Terminal {
         Ok((terminal, output, File::from(main)))
     }
 
-    /// Waits for the program to end and says its exit code, or the shell's stand-in for one
-    /// when a signal ended it.
-    ///
     /// # Errors
     ///
     /// When waiting fails.
@@ -339,18 +306,13 @@ impl Drop for Terminal {
     }
 }
 
-/// The keyboard, one character at a time as it is typed and without the terminal showing it.
-///
-/// The terminal's echo, line editing and signal keys are off until this is dropped, which puts
-/// them back.
+/// The terminal's echo, line editing and signal keys are off until this is dropped.
 #[derive(Debug)]
 pub struct Keys {
     saved: libc::termios,
 }
 
 impl Keys {
-    /// The keyboard, or none when input does not come from a terminal.
-    ///
     /// # Errors
     ///
     /// When the terminal will not change modes.
@@ -374,8 +336,6 @@ impl Keys {
         Ok(Some(Self { saved }))
     }
 
-    /// The next character typed, or none when input has ended.
-    ///
     /// # Errors
     ///
     /// When the terminal cannot be read.
@@ -414,8 +374,6 @@ impl Drop for Keys {
     }
 }
 
-/// `settings` for reading one key at a time: no echo, no line editing and no signal keys, and a
-/// read that waits for a single byte. Everything else is left as it was.
 fn raw(settings: libc::termios) -> libc::termios {
     let mut raw = settings;
     raw.c_lflag &= !(libc::ECHO | libc::ICANON | libc::ISIG);
@@ -428,7 +386,6 @@ fn raw(settings: libc::termios) -> libc::termios {
     raw
 }
 
-/// Turns off the echo of the terminal at `descriptor`.
 fn quiet(descriptor: RawFd) -> io::Result<()> {
     let mut settings = MaybeUninit::<libc::termios>::uninit();
     // SAFETY: `settings` is a valid place for the settings.
@@ -451,8 +408,7 @@ fn stop_group(group: i32) {
     let _: i32 = unsafe { libc::killpg(group, libc::SIGKILL) };
 }
 
-/// Says what is wrong when `file` is a program nobody may execute: a Linux or macOS program, or
-/// a script, which the system starts only with its executable bit set.
+/// A Linux or macOS program or a script is started by the system only with its executable bit set.
 #[must_use]
 pub fn missing_executable_bit(file: &Path) -> Option<String> {
     match unstartable(file) {
@@ -464,7 +420,6 @@ pub fn missing_executable_bit(file: &Path) -> Option<String> {
     }
 }
 
-/// What kind of program `file` is, when it is one and cannot be started as it stands.
 fn unstartable(file: &Path) -> io::Result<Option<&'static str>> {
     let mut opened = File::open(file)?;
     if opened.metadata()?.permissions().mode() & 0o111 != 0 {
@@ -484,11 +439,11 @@ fn unstartable(file: &Path) -> io::Result<Option<&'static str>> {
 }
 
 /// Valve's zips carry no permissions, so a program is made executable here, as steamcmd's own
-/// installer does, and everything else readable only.
+/// installer does.
 ///
 /// # Errors
 ///
-/// When `path` cannot be read, or the file system refuses the change.
+/// When the file cannot be read or changed.
 pub fn mark_if_program(path: &Path) -> io::Result<()> {
     let mode = if magic::looks_like_program(path)? {
         0o755
@@ -498,8 +453,6 @@ pub fn mark_if_program(path: &Path) -> io::Result<()> {
     fs::set_permissions(path, fs::Permissions::from_mode(mode))
 }
 
-/// Leaves `folder` to the current user alone, and says whether it had to change anything.
-///
 /// # Errors
 ///
 /// When the folder's permissions cannot be read or set.
@@ -512,9 +465,6 @@ pub fn restrict(folder: &Path) -> io::Result<bool> {
     Ok(true)
 }
 
-/// Opens `path` to write, made or emptied, readable and writable by its owner alone before
-/// anything is in it.
-///
 /// # Errors
 ///
 /// When the file cannot be opened, or its permissions cannot be set.
@@ -530,8 +480,6 @@ pub fn create_private(path: &Path) -> io::Result<File> {
     Ok(file)
 }
 
-/// Makes `link` a symbolic link to `target`, which is written as given.
-///
 /// # Errors
 ///
 /// When the file system refuses, or `link` exists.
@@ -539,19 +487,16 @@ pub fn make_link(target: &str, link: &Path) -> io::Result<()> {
     make_symlink(target, link)
 }
 
-/// The user steamship runs as, by number, which is how the session bus knows its users.
+/// The number is how the session bus knows its users.
 #[must_use]
 pub fn user_id() -> u32 {
     // SAFETY: geteuid reads the process's own credentials. It takes nothing and cannot fail.
     unsafe { libc::geteuid() }
 }
 
-/// Holds steamship's thread, and every program it starts from here on, which inherit it, to the
-/// first `cores` of the processors it may run on. Gives how many it is held to, of how many.
-///
 /// # Errors
 ///
-/// When the system will not say which processors steamship may run on, or not hold it to some.
+/// When the processors cannot be read or set.
 #[cfg(target_os = "linux")]
 pub fn hold_to(cores: usize) -> io::Result<(usize, usize)> {
     let size = size_of::<libc::cpu_set_t>();
@@ -584,15 +529,12 @@ pub fn hold_to(cores: usize) -> io::Result<(usize, usize)> {
     Ok((held.len(), processors.len()))
 }
 
-/// Whether the system refused to open a file because another program holds it open, which no
-/// Unix system does.
 #[must_use]
 pub const fn held_elsewhere(_error: &io::Error) -> bool {
     false
 }
 
-/// When the file or folder at `path`, or its inode, last changed: set again by every write, copy
-/// and rename, which a build can leave its modification time set back past.
+/// Set again by every write, copy and rename, which a build can leave its modification time set back past.
 ///
 /// # Errors
 ///

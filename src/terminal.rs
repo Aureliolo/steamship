@@ -10,13 +10,10 @@ use std::{mem, str};
 /// line is never broken across two.
 pub const COLUMNS: u16 = 240;
 
-/// How many rows that screen has.
 pub const ROWS: u16 = 50;
 
-/// What the program has written so far and not yet been taken as a line.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Reader {
-    /// Text of the line being written.
     pending: Vec<char>,
     /// Where in the line the next character goes: a backspace moves it back, and what is
     /// written there then takes the place of what was.
@@ -27,21 +24,16 @@ pub struct Reader {
     /// A carriage return was read and nothing written since. What is written next is the line
     /// again, and a line feed ends the line as it was.
     returned: bool,
-    /// Bytes of a character or an escape sequence cut off at the end of the last chunk.
     carried: Vec<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
-    /// A line the program ended.
     Line(String),
-    /// The line the program has started and not ended, when it stops writing: a prompt.
     Waiting(String),
 }
 
 impl Reader {
-    /// Takes `chunk`, the next bytes the program wrote, and answers every line it ended in them,
-    /// then what it left unended, if anything.
     pub fn read(&mut self, chunk: &[u8]) -> Vec<Event> {
         let mut bytes = mem::take(&mut self.carried);
         bytes.extend_from_slice(chunk);
@@ -105,7 +97,6 @@ impl Reader {
         events
     }
 
-    /// Writes `character` where the cursor is, over what was there, and moves past it.
     fn put(&mut self, character: char) {
         match self.pending.get_mut(self.cursor) {
             Some(there) => *there = character,
@@ -114,10 +105,9 @@ impl Reader {
         self.cursor = self.cursor.saturating_add(1);
     }
 
-    /// Moves the cursor to `row` and `column` of the screen. A pseudo console writes an empty
-    /// line as such a move down past it, so a move below the line ends it and leaves a blank one
-    /// for each row it passes. A move onto a row of the line goes on writing it. A move above it,
-    /// to write over what is shown, only ends the line.
+    /// A pseudo console writes an empty line as a move down past it: a move below the line ends it and
+    /// leaves a blank one per row passed. A move onto a row of the line goes on writing it, and one
+    /// above it only ends it.
     fn move_to(&mut self, row: usize, column: usize, events: &mut Vec<Event>) {
         self.returned = false;
         let span = self.span();
@@ -148,7 +138,6 @@ impl Reader {
         self.fill();
     }
 
-    /// How many rows below its first the line reaches, where it is wider than the screen.
     fn span(&self) -> usize {
         self.pending
             .len()
@@ -157,20 +146,17 @@ impl Reader {
             .unwrap_or(0)
     }
 
-    /// Drops the line a carriage return moved back over, before it is written again.
     fn restart(&mut self) {
         if self.returned {
             drop(self.take());
         }
     }
 
-    /// Spaces up to the cursor, where it has moved past the end of the line.
     fn fill(&mut self) {
         self.pending
             .resize(self.pending.len().max(self.cursor), ' ');
     }
 
-    /// The line so far, which starts a new one.
     fn take(&mut self) -> String {
         self.cursor = 0;
         self.returned = false;
@@ -208,13 +194,11 @@ fn character_length(bytes: &[u8]) -> Option<usize> {
     }
 }
 
-/// Where an escape sequence moves the cursor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Move {
     /// Along the line by this many columns. A pseudo console writes the spaces at the end of
     /// what it shows, such as the one after a prompt, as such a move.
     Forward(usize),
-    /// To this row and column of the screen, counted from 0.
     To {
         row: usize,
         column: usize,
@@ -263,7 +247,6 @@ fn count_of(digits: &[u8]) -> Option<usize> {
     Some(count.max(1))
 }
 
-/// The most columns, or rows, a move is taken to cross.
 const LARGEST: usize = 512;
 
 /// The length of the escape sequence at the start of `bytes`, or none when it is cut off.
@@ -306,7 +289,6 @@ mod tests {
             .collect()
     }
 
-    /// What steamcmd wrote to a pseudo console while logging in, as it arrived, from a trial.
     const TRIAL: [&[u8]; 8] = [
         b"\x1b[?9001h\x1b[?1004h",
         b"\x1b[?25l\x1b[2J\x1b[m\x1b[HRedirecting stderr to 'x'\r\n\x1b]0;C:\\steamcmd.exe\x07\x1b[?25h",
@@ -387,7 +369,6 @@ mod tests {
         );
     }
 
-    /// What steamship wrote to a pseudo console, a blank line and all, from a trial.
     const BLANK: &[u8] =
         b"\x1b[?25l\x1b[2J\x1b[m\x1b[1m\x1b[Hsteamship\x1b[22m\x1b[2m\x1b[1Clogout\r\n\
         \x1b]0;cmd.exe\x07\x1b[?25h  \x1b[2mlogin     \x1b[22mnone saved\r\n    \x1b[2mthe next \
@@ -490,7 +471,6 @@ mod tests {
         assert_eq!(lines(&seen), ["exited 0 ", "next: typed after"]);
     }
 
-    /// The 60 lines a trial wrote down a screen of 50 rows, each in a chunk of its own.
     fn sixty_lines(reader: &mut Reader) -> Vec<Event> {
         let mut seen = read_all(reader, &OPENING);
         for number in 1_u8..=60 {
@@ -517,7 +497,6 @@ mod tests {
         assert_eq!(seen.last(), Some(&"next: typed after"));
     }
 
-    /// A prompt of 256 characters as a trial wrote it, in two chunks, on a screen 240 wide.
     fn wide_prompt(reader: &mut Reader) -> Vec<Event> {
         let mut seen = reader.read(&[b'x'; 160]);
         let mut rest = vec![b'x'; 90];

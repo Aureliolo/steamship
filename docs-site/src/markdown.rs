@@ -6,7 +6,6 @@ use pulldown_cmark::{
     CodeBlockKind, CowStr, Event, HeadingLevel, Options, Parser, Tag, TagEnd, html,
 };
 
-/// The site's HTML for `markdown`.
 #[must_use]
 pub fn to_html(markdown: &str) -> String {
     let mut events = Parser::new_ext(markdown, Options::ENABLE_TABLES);
@@ -51,7 +50,6 @@ pub fn to_html(markdown: &str) -> String {
     lede(&rendered)
 }
 
-/// A heading with an anchor made from its text.
 fn heading(level: HeadingLevel, inner: Vec<Event<'_>>) -> Event<'static> {
     let mut text = String::new();
     for event in inner.clone() {
@@ -165,7 +163,6 @@ pub fn escaped(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// The first paragraph after the page's title, marked as its lede.
 fn lede(page: &str) -> String {
     page.split_once("</h1>\n<p>").map_or_else(
         || page.to_owned(),

@@ -3,7 +3,6 @@
 
 use std::mem;
 
-/// One translation: what `id` says under `context`, in the catalogue's language.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     pub context: Option<String>,
@@ -14,16 +13,13 @@ pub struct Entry {
     pub fuzzy: bool,
 }
 
-/// A catalogue: the language its header names, and its entries in the file's order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Catalogue {
-    /// The header's `Language`, such as `de` or `pt_BR`.
     pub language: Option<String>,
     pub entries: Vec<Entry>,
 }
 
 impl Catalogue {
-    /// The entry for `id` under `context`.
     #[must_use]
     pub fn find(&self, context: &str, id: &str) -> Option<&Entry> {
         self.entries
@@ -54,7 +50,6 @@ impl Catalogue {
 }
 
 impl Entry {
-    /// The register its context names after its last `@`, a name of letters, digits, `_` or `-`.
     #[must_use]
     pub fn register(&self) -> Option<&str> {
         let (_, register) = self.context.as_deref()?.rsplit_once('@')?;
@@ -105,14 +100,11 @@ const LANGUAGES: [(&str, &str); 34] = [
     ("zh-Hant", "tchinese"),
 ];
 
-/// Each locale a catalogue may be named by, with Steam's name for its language.
 #[must_use]
 pub const fn languages() -> &'static [(&'static str, &'static str)] {
     &LANGUAGES
 }
 
-/// Steam's name for the language of `locale`, such as `german` for `de` and `brazilian` for
-/// `pt_BR`, or none when Steam has no such language.
 #[must_use]
 pub fn steam_language(locale: &str) -> Option<&'static str> {
     let locale = locale.replace('_', "-");
@@ -139,28 +131,23 @@ enum Part {
     Text,
 }
 
-/// The entry being read, until the next one starts.
 #[derive(Default)]
 struct Pending {
     context: Option<String>,
     id: Option<String>,
     texts: Vec<String>,
     fuzzy: bool,
-    /// The line it starts on, to name it by.
     line: usize,
     last: Option<Part>,
 }
 
-/// Reads the catalogue `text`.
-///
 /// Comments are left alone but for the fuzzy flag, and so are obsolete entries. Of a plural
 /// entry, the first form is kept.
 ///
 /// # Errors
 ///
-/// When a line is not gettext's, a string is not quoted or escaped as gettext's are, an entry
-/// lacks its `msgid` or its `msgstr`, or two entries have the same context and `msgid`. Each fault
-/// is named by its line.
+/// When the text is not valid gettext, an entry lacks its `msgid` or `msgstr`, or two entries
+/// share a context and `msgid`. Each fault is named by its line.
 pub fn read(text: &str) -> Result<Catalogue, String> {
     let mut catalogue = Catalogue::default();
     let mut pending = Pending::default();
@@ -242,8 +229,6 @@ pub fn read(text: &str) -> Result<Catalogue, String> {
     Ok(catalogue)
 }
 
-/// Adds the entry read as `pending` to `catalogue`, or takes the language from it when it is the
-/// header.
 fn finish(pending: Pending, catalogue: &mut Catalogue) -> Result<(), String> {
     let line = pending.line;
     let Some(id) = pending.id else {
@@ -275,7 +260,6 @@ fn finish(pending: Pending, catalogue: &mut Catalogue) -> Result<(), String> {
     Ok(())
 }
 
-/// The string `text` holds, between its quotes, with gettext's escapes undone.
 fn quoted(text: &str) -> Result<String, String> {
     let inner = text
         .strip_prefix('"')

@@ -9,7 +9,6 @@ use crate::redact::{self, Redactor};
 use crate::upload;
 use crate::webapi::{self, Branch, Build, Overview};
 
-/// How many branches and builds there are, in words.
 #[must_use]
 pub fn summary(overview: &Overview) -> String {
     let branches = match overview.branches.len() {
@@ -23,7 +22,6 @@ pub fn summary(overview: &Overview) -> String {
     format!("{branches} and {builds}")
 }
 
-/// Every line shown: each branch, then each build by its ID, as a label and what follows it.
 #[must_use]
 pub fn lines(overview: &Overview) -> Vec<(String, String)> {
     let branches = overview
@@ -39,8 +37,6 @@ pub fn lines(overview: &Overview) -> Vec<(String, String)> {
     branches.chain(builds).collect()
 }
 
-/// The branches and builds of `app` as `builds --json` prints them.
-///
 /// A build's `version` and `commit` are read back from the description `upload` wrote, and are
 /// null for a build described otherwise. `created` is null when Steam gave no time.
 #[must_use]
@@ -81,8 +77,6 @@ pub fn json(app: u32, overview: &Overview) -> Value {
     json!({ "app": app, "branches": branches, "builds": builds })
 }
 
-/// `branch` as a line: its name, the build live on it and its description, and whether it takes
-/// a password.
 fn branch_line(branch: &Branch) -> String {
     let mut parts = vec![format!(
         "{}: BuildID {}",
@@ -98,7 +92,6 @@ fn branch_line(branch: &Branch) -> String {
     parts.join(", ")
 }
 
-/// `build` as a line: the day it was uploaded, its description, and the `branches` it is live on.
 fn build_line(build: &Build, branches: &[Branch]) -> String {
     let (year, month, day) = calendar::date(build.created);
     let mut parts = vec![format!("{year}-{month:02}-{day:02}")];
@@ -116,15 +109,11 @@ fn build_line(build: &Build, branches: &[Branch]) -> String {
     parts.join(", ")
 }
 
-/// The `error` of a failed run's `--json` line: a `code` word and the `message` a person would
-/// read.
 #[must_use]
 pub fn failure_json(code: &str, message: &str) -> Value {
     json!({ "code": code, "message": message })
 }
 
-/// What `--json` prints when Steam did not answer about `app`.
-///
 /// The code is [`webapi::Error::code`], or `no-build-live` when `why` says that is the reason. The
 /// message is what a person would read, with the secrets of `redactor` replaced in the words Steam
 /// gave.
@@ -191,7 +180,6 @@ mod tests {
 
     #[test]
     fn the_default_branch_is_shown_by_the_name_steamworks_gives_it() {
-        // As Steam's Web API answered for Falcon Ridge Overseer.
         let public = Branch {
             description: "Public default branch".to_owned(),
             ..branch("public", 20_000_001, false)

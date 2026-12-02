@@ -60,12 +60,11 @@ pub const EXIT_CODES: [(u8, &str); 7] = [
 /// The build account, when it is not the one `login` remembered.
 pub const ACCOUNT: &str = "STEAMSHIP_ACCOUNT";
 
-/// Every environment variable steamship's own code reads by name in a release build, and what it
-/// is for: its own first, then CI's, then the system's.
+/// Every environment variable steamship's own code reads by name in a release build.
 ///
-/// A test holds the list to that. A debug build's stand-in hosts, the tests' fake steamcmd and
-/// what only a dependency reads stay out. The Steam account's password is never among them, nor anywhere else. A beta branch's password
-/// is, since every player let in shares it.
+/// Debug-only stand-in hosts, the tests' fake steamcmd and what only a dependency reads
+/// stay out. The Steam account's password is never among them, but a beta branch's is, since every
+/// player let in shares it.
 pub const VARIABLES: [(&str, &str); 14] = [
     (
         platform::HOME,
@@ -125,7 +124,6 @@ pub const VARIABLES: [(&str, &str); 14] = [
     ),
 ];
 
-/// Reads an app's ID as `init` takes it.
 fn app_id(text: &str) -> Result<u32, String> {
     text.parse::<u32>()
         .ok()
@@ -135,14 +133,12 @@ fn app_id(text: &str) -> Result<u32, String> {
         })
 }
 
-/// Reads how many builds `builds` lists.
 fn build_count(text: &str) -> Result<u32, String> {
     text.parse::<u32>().map_err(|_not_a_number| {
         format!("'{text}' is not a number. Give how many builds to list, such as 10")
     })
 }
 
-/// Reads a build ID as `fetch` and `promote` take it.
 fn build_id(text: &str) -> Result<u64, String> {
     text.parse::<u64>().map_err(|_not_a_number| {
         format!("'{text}' is not a build ID. Give the number `builds` lists, such as 1234567")
@@ -994,7 +990,6 @@ mod tests {
         Cli::command().debug_assert();
     }
 
-    /// Every long flag and alias of `command` and of each subcommand under it.
     fn long_flags(command: &clap::Command, found: &mut Vec<String>) {
         for argument in command.get_arguments() {
             found.extend(argument.get_long().map(str::to_owned));
@@ -1378,7 +1373,6 @@ mod tests {
         character.is_ascii_uppercase() || character.is_ascii_digit() || character == '_'
     }
 
-    /// The string literals on `line` that are one name in capitals.
     fn capitals(line: &str) -> Vec<&str> {
         let mut found = Vec::new();
         for (at, _) in line.match_indices('"') {
@@ -1405,7 +1399,6 @@ mod tests {
         found
     }
 
-    /// The text of a `const NAME: &str = "text";` per file and name.
     fn constants(sources: &[(String, String)]) -> BTreeMap<(String, String), String> {
         let mut found = BTreeMap::new();
         for (file, code) in sources {
@@ -1454,7 +1447,6 @@ mod tests {
         )
     }
 
-    /// Every variable named in the code of `file`.
     fn reads(
         file: &str,
         code: &str,

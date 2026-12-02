@@ -1,8 +1,5 @@
 //! Logging in: steamcmd's side of the conversation read as it comes, and the person's answers
-//! passed to it.
-//!
-//! A password or code goes from the person straight to steamcmd's input, and is wiped once
-//! written. It is never shown, logged or kept.
+//! passed to it. A password or code goes straight to steamcmd's input and is wiped once written.
 
 use std::io::{self, Read, Write};
 
@@ -11,26 +8,19 @@ use zeroize::Zeroizing;
 use crate::conversation::{self, Step};
 use crate::terminal::{Event, Reader};
 
-/// The person logging in, as the conversation needs them.
 pub trait Person {
-    /// The password, typed.
-    ///
     /// # Errors
     ///
     /// When it cannot be read, or the person gives up.
     fn password(&mut self) -> io::Result<Zeroizing<String>>;
 
-    /// A Steam Guard code, typed.
-    ///
     /// # Errors
     ///
     /// As for [`Person::password`].
     fn code(&mut self) -> io::Result<Zeroizing<String>>;
 
-    /// steamcmd waits for the login to be approved in the Steam Mobile app.
     fn approving(&mut self);
 
-    /// The login was approved.
     fn approved(&mut self);
 
     /// steamcmd logged in with the login it saved and asked for nothing.
@@ -45,13 +35,9 @@ pub trait Person {
 pub enum Ending {
     /// steamcmd ended without refusing anything.
     Finished,
-    /// steamcmd refused the login, for this reason in its own words.
     Refused(String),
 }
 
-/// Reads `output` to its end, answering each of steamcmd's prompts with what `person` types,
-/// written to `input`.
-///
 /// # Errors
 ///
 /// When the output cannot be read, the input cannot be written, or `person` gives no answer.
@@ -106,7 +92,7 @@ where
     Ok(refused.map_or(Ending::Finished, Ending::Refused))
 }
 
-/// Types `text` into steamcmd, and Enter, which a terminal sends as a carriage return.
+/// Enter is a carriage return, as a terminal sends it.
 fn answer<Input>(input: &mut Input, text: &str) -> io::Result<()>
 where
     Input: Write,
@@ -124,7 +110,6 @@ mod tests {
 
     use super::*;
 
-    /// A person who types the answers given and notes what they were shown.
     #[derive(Default)]
     struct Scripted {
         passwords: Vec<&'static str>,
@@ -162,7 +147,6 @@ mod tests {
         }
     }
 
-    /// Output that arrives in the chunks given, as a terminal delivers it.
     struct Chunks(Vec<&'static [u8]>);
 
     impl Read for Chunks {
@@ -268,7 +252,6 @@ mod tests {
         assert_eq!(person.seen, ["password", "code"]);
     }
 
-    /// One thing steamcmd says during a login.
     #[derive(Debug, Clone)]
     enum Say {
         Password { echoed: bool },
@@ -292,7 +275,6 @@ mod tests {
         ]
     }
 
-    /// Output that arrives in the pieces given.
     struct Pieces(VecDeque<Vec<u8>>);
 
     impl Read for Pieces {

@@ -1,10 +1,8 @@
-//! Installing steamcmd from the pinned manifest, and checking that an install is still what was
-//! pinned.
+//! Installing steamcmd from the pinned manifest.
 //!
-//! steamcmd is told not to update itself, but an install is only known to be the pinned one by
-//! looking: every file it unpacked is recorded with its SHA-256 in an inventory beside it, and
-//! checked against that record after every run. Its `config` folder, where steamcmd keeps the
-//! login token, is steamcmd's to write, is never recorded, and stays where it is through a reinstall.
+//! Every unpacked file is recorded with its SHA-256 in an inventory beside it and checked after
+//! every run, since steamcmd could update itself. The `config` folder, where steamcmd keeps the
+//! login token, is never recorded and survives a reinstall.
 
 use std::collections::BTreeMap;
 use std::error;
@@ -28,7 +26,6 @@ use crate::unix as native;
 #[cfg(windows)]
 use crate::windows as native;
 
-/// steamcmd's folder in the home.
 pub const FOLDER: &str = "steamcmd";
 const CONFIG: &str = "config";
 const INVENTORY: &str = "steamcmd.inventory";
@@ -36,12 +33,10 @@ pub const STAGING: &str = "steamcmd.new";
 pub const PREVIOUS: &str = "steamcmd.old";
 pub const DOWNLOADS: &str = "downloads";
 const LOCK: &str = "steamship.lock";
-/// The settings file steamcmd's bootstrapper reads beside itself.
+/// The settings file steamcmd's bootstrapper reads beside itself. Without it steamcmd replaces
+/// itself with whatever Valve serves, and the pin would hold only until then. A raise of the pin
+/// is how it changes instead.
 const SETTINGS: &str = "steam.cfg";
-/// Without this, steamcmd replaces itself with whatever Valve serves on its first run and on any
-/// later run after Valve moves, and the pin would hold only until then. A raise of the pin is how
-/// it changes instead. It is recorded in the inventory like every file unpacked, so a change to
-/// it is caught as well.
 const NO_UPDATES: &str = "BootStrapperInhibitAll=enable\n";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,7 +97,6 @@ impl fmt::Display for Error {
 impl error::Error for Error {}
 
 impl Error {
-    /// Why upgrading steamship is the way out, for the failures it is the way out of.
     #[must_use]
     pub const fn remedy(&self) -> Option<&'static str> {
         match self {
@@ -143,13 +137,8 @@ fn stuck(path: &Path, folder: bool) -> impl FnOnce(io::Error) -> Error {
     }
 }
 
-/// A home no other steamship is installing, running or checking steamcmd in, for as long as this
-/// is kept.
-///
-/// steamcmd's install and its login are one per home, and every repository on a machine shares
-/// that home, whichever steamship it pins: two steamcmd at once would write the same login and
-/// logs, and a check during another's run would see its files mid-change. The system lets go when
-/// the process ends, however it ends, so a crash never leaves the home held.
+/// A home no other steamship is using, so two steamcmd never write one login and logs.
+/// The system lets go when the process ends, so a crash never leaves it held.
 #[derive(Debug)]
 pub struct Held {
     home: PathBuf,
@@ -197,12 +186,9 @@ where
     })
 }
 
-/// Installs the steamcmd `manifest` pins into the `held` home, or checks the one already there.
-///
 /// # Errors
 ///
-/// When a package cannot be fetched or is not the pinned one, or when the install already there
-/// has been altered.
+/// When a package cannot be fetched or is not the pinned one, or the install there was altered.
 pub fn install(held: &Held, manifest: &Manifest) -> Result<Outcome, Error> {
     using(held, manifest, |package, into| {
         let url = format!("{}{}", download::CDN, package.file);
@@ -210,8 +196,6 @@ pub fn install(held: &Held, manifest: &Manifest) -> Result<Outcome, Error> {
     })
 }
 
-/// [`install`], with the fetching of each package left to `fetch`.
-///
 /// # Errors
 ///
 /// As [`install`], and whatever `fetch` returns.
@@ -230,9 +214,6 @@ where
     Ok(Outcome::Installed)
 }
 
-/// Checks that the steamcmd in the `held` home is exactly the one `manifest` pins, as after every
-/// run.
-///
 /// # Errors
 ///
 /// When there is no install of that version, or it has been altered since it was installed.
@@ -250,18 +231,16 @@ pub fn verify(held: &Held, manifest: &Manifest) -> Result<(), Error> {
     }
 }
 
-/// What the steamcmd in a home is, against the one a manifest pins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
     /// Nothing installed yet. The first login or upload installs it.
     Missing,
     /// Another version, installed under an earlier pin. The next login or upload replaces it.
     Earlier,
-    /// Exactly the pinned one.
     Pinned,
 }
 
-/// What the steamcmd in `home` is against the one `manifest` pins. Nothing is changed.
+/// Changes nothing.
 ///
 /// # Errors
 ///
@@ -276,7 +255,7 @@ pub fn state(home: &Path, manifest: &Manifest) -> Result<State, Error> {
     }
 }
 
-/// A pinned package the CDN says it does not have, as [`Error::Withdrawn`]. Anything else stays as it is.
+/// A package the CDN does not have becomes [`Error::Withdrawn`]. Anything else stays as it is.
 fn withdrawn(error: Error, manifest: &Manifest, package: &Package) -> Error {
     if matches!(
         error,
@@ -363,7 +342,6 @@ fn shift(from: &Path, into: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-/// The record of the install in `home`, while there is an install for it to describe.
 fn recorded(home: &Path) -> Option<Inventory> {
     if home.join(FOLDER).exists() {
         Inventory::read(&home.join(INVENTORY))
@@ -372,8 +350,7 @@ fn recorded(home: &Path) -> Option<Inventory> {
     }
 }
 
-/// Removes the folders an install works in, `steamcmd.new` and `steamcmd.old`, and nothing else.
-/// Both are tried, and the first failure is the one given.
+/// Only `steamcmd.new` and `steamcmd.old`. Both are tried, and the first failure is the one given.
 ///
 /// # Errors
 ///
@@ -391,7 +368,6 @@ fn clear(path: &Path) -> Result<(), Error> {
     }
 }
 
-/// Whether `archive` is there and is exactly the file `package` pins.
 fn is_pinned(archive: &Path, package: &Package) -> Result<bool, Error> {
     match File::open(archive) {
         Ok(mut opened) => Ok(digest::sha256(&mut opened).map_err(at(archive))? == package.sha256),
@@ -459,7 +435,6 @@ fn unpack(archive: &Path, into: &Path, name: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// Whether a link at `entry` pointing to `target` resolves inside the folder `entry` is in.
 fn stays_inside(entry: &Path, target: &str) -> bool {
     let mut depth = entry
         .parent()

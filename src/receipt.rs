@@ -8,7 +8,6 @@ use crate::achievements::{Drift, icon_word};
 use crate::editor::Icon;
 use crate::webapi::Achievement;
 
-/// The file in the folder of an import that records, once Steam has taken it, each icon it took.
 /// The editor imports nothing of this name, so `--write` leaves it alone.
 pub const RECEIPT: &str = "steam-icons.json";
 
@@ -19,30 +18,24 @@ pub fn steam_image(address: &str) -> &str {
     address.rsplit_once('/').map_or(address, |(_, name)| name)
 }
 
-/// One icon as an import left it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Imported {
-    /// The SHA-256 of the file imported, in hexadecimal.
     sha256: String,
-    /// The image Steam made of it, as [`steam_image`] names it.
     steam: String,
 }
 
 impl Imported {
-    /// Whether the file of `icon` is another than the one imported.
     #[must_use]
     pub fn file_changed(&self, icon: &Icon) -> bool {
         self.sha256 != icon.sha256()
     }
 
-    /// Whether the image Steam serves at `address` is still the one this import made.
     #[must_use]
     pub fn still_on_steam(&self, address: &str) -> bool {
         self.steam == steam_image(address)
     }
 }
 
-/// What an import left on Steam of each icon, by the name of its file.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Receipt {
     pub app: u32,
@@ -50,7 +43,6 @@ pub struct Receipt {
 }
 
 impl Receipt {
-    /// The `icons` as Steam took them for `app`, with the address each has in `held`.
     #[must_use]
     pub fn of(app: u32, icons: &[Icon], held: &[Achievement]) -> Self {
         Self {
@@ -89,8 +81,6 @@ impl Receipt {
         format!("{text}\n")
     }
 
-    /// The receipt kept as `text`.
-    ///
     /// # Errors
     ///
     /// When it is not one.
@@ -127,9 +117,7 @@ impl Receipt {
         Ok(Self { app, icons })
     }
 
-    /// How each of the `icons` differs from what the receipt says Steam took of it, as Steam's
-    /// achievements, `held`, now give it. An icon Steam has none of is left to the check that
-    /// names it so.
+    /// An icon Steam has none of is left to the check that names it so.
     #[must_use]
     pub fn drift(&self, icons: &[Icon], held: &[Achievement]) -> Vec<Drift> {
         icons
@@ -169,7 +157,6 @@ mod tests {
     use super::*;
     use crate::editor::icon_name;
 
-    /// An achievement on Steam whose icons are at `icon` and `icon_locked`.
     fn held(api_name: &str, icon: &str, icon_locked: &str) -> Achievement {
         Achievement {
             api_name: api_name.to_owned(),

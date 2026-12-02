@@ -30,7 +30,6 @@ pub enum Error {
         url: String,
         last: String,
     },
-    /// The bytes arrived but are not the ones pinned.
     Mismatch {
         url: String,
         reason: String,
@@ -62,7 +61,6 @@ impl From<io::Error> for Error {
     }
 }
 
-/// What one attempt came to.
 enum Failure {
     Retry(String),
     Stop(Error),
@@ -77,8 +75,6 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-/// The body of `url` as text, for a manifest.
-///
 /// # Errors
 ///
 /// When the server refuses, or keeps failing, or the body is not UTF-8.
@@ -94,7 +90,6 @@ where
     with_retries(url, sleep, || read_text(&agent, url, None))
 }
 
-/// One attempt at `url`'s body as text. An `accept` given is sent as its Accept header.
 fn read_text(agent: &ureq::Agent, url: &str, accept: Option<&str>) -> Result<String, Failure> {
     let mut request = agent.get(url);
     if let Some(accept) = accept {
@@ -117,12 +112,8 @@ pub struct Asset<'url> {
     pub assets: &'url str,
 }
 
-/// The body of `asset` as text. Each attempt asks its download address, and when that fails, the
-/// API for the same asset: GitHub's download front has answered 504 for one asset while the API
-/// served it.
-///
+/// Asks the download address, then the API: GitHub's download front can fail where the API serves.
 /// # Errors
-///
 /// When both refuse, or keep failing, or the body is not UTF-8.
 pub fn asset_text(asset: Asset<'_>) -> Result<String, Error> {
     asset_text_waiting(asset, thread::sleep)
@@ -150,7 +141,6 @@ where
     })
 }
 
-/// What a failed attempt says of itself, as the last reason of a retried one.
 fn reason(failure: &Failure) -> String {
     match failure {
         Failure::Retry(reason) => reason.clone(),
@@ -159,7 +149,6 @@ fn reason(failure: &Failure) -> String {
     }
 }
 
-/// One attempt at `asset` through the API: its release's listing, then the asset it names.
 fn through_api(agent: &ureq::Agent, asset: Asset<'_>) -> Result<String, Failure> {
     let listing = read_text(agent, asset.release, Some("application/vnd.github+json"))?;
     let release: serde_json::Value = serde_json::from_str(&listing)
@@ -187,12 +176,8 @@ fn through_api(agent: &ureq::Agent, asset: Asset<'_>) -> Result<String, Failure>
     read_text(agent, url, Some("application/octet-stream"))
 }
 
-/// Downloads `url` to `into`. A file that is not exactly `size` bytes with SHA-256 `sha256` is
-/// refused.
-/// The bytes go to a neighbouring `.part` file first, so `into` only ever holds a checked file.
-///
+/// Bytes go to a neighbouring `.part` file first, so `into` only ever holds a checked file.
 /// # Errors
-///
 /// When the server refuses or keeps failing, the file is not the pinned one, or writing fails.
 pub fn file(url: &str, into: &Path, size: u64, sha256: &[u8; 32]) -> Result<(), Error> {
     file_waiting(url, into, (size, sha256), thread::sleep)
@@ -249,25 +234,19 @@ where
     Ok(())
 }
 
-/// How long apart a file the CDN does not serve yet is asked for.
 const APART: Duration = Duration::from_secs(30);
 
-/// What asking until the CDN serves a file came to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Served {
-    /// The CDN serves it.
     Yes,
     /// The CDN refused in some other way than "not found", as it does once the request code in
     /// the address has expired. The number is the status it answered.
     Otherwise(u16),
-    /// Still not found when patience ran out.
     No,
 }
 
-/// Asks for `url` until the CDN serves it or refuses it for some other reason than not having it.
-///
-/// It is asked at once, then every 30 seconds while `patience` lasts. What may pass next time, a
-/// 5xx or a broken connection, is waited through like a 404.
+/// Asks at once, then every 30 seconds while `patience` lasts. A 5xx or a broken connection is
+/// waited through like a 404.
 #[must_use]
 pub fn served(url: &str, patience: Duration) -> Served {
     served_waiting(url, patience, thread::sleep)
@@ -295,7 +274,6 @@ where
     }
 }
 
-/// A 5xx, a 429 or a broken connection may pass next time. Any other answer will not.
 fn classify(url: &str, error: &ureq::Error) -> Failure {
     if let &ureq::Error::StatusCode(status) = error {
         if status >= 500 || status == 429 {
@@ -517,7 +495,6 @@ mod tests {
         }
     }
 
-    /// A full HTTP response with `body`.
     fn response(status: &str, body: &[u8]) -> Vec<u8> {
         let head = format!(
             "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -533,8 +510,6 @@ mod tests {
         format!("{}/package", listen(|_| responses).0)
     }
 
-    /// Serves what `script` gives for the server's own address, as `serve` does, and passes on
-    /// each request's head as it is read.
     fn listen<Script>(script: Script) -> (String, mpsc::Receiver<String>)
     where
         Script: FnOnce(&str) -> Vec<Vec<u8>>,
@@ -564,7 +539,6 @@ mod tests {
 
     const SBOM: &str = "steamship-1.spdx.json";
 
-    /// A release listing that serves `SBOM` from `url`.
     fn release(url: &str) -> Vec<u8> {
         let listing = serde_json::json!({
             "assets": [
@@ -575,12 +549,10 @@ mod tests {
         response("200 OK", listing.to_string().as_bytes())
     }
 
-    /// The answers of both routes, for every attempt.
     fn attempts(both: [Vec<u8>; 2]) -> Vec<Vec<u8>> {
         iter::repeat_n(both, 7).flatten().collect()
     }
 
-    /// Fetches `SBOM` from a server playing both routes, with no waits between attempts.
     fn fetch_asset<Script>(script: Script) -> (Result<String, Error>, Vec<String>)
     where
         Script: FnOnce(&str) -> Vec<Vec<u8>>,

@@ -7,7 +7,6 @@ use libfuzzer_sys::fuzz_target;
 use steamship::achievements::{Definition, Listed, Progress, Wanted};
 use steamship::editor;
 
-/// The definitions and the localisation written for one achievement.
 fn written(api_name: &str, stat: &str, at: f64, texts: [&str; 2]) -> [String; 2] {
     let [name, description] = texts.map(str::to_owned);
     let listed = Listed {

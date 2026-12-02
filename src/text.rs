@@ -1,11 +1,8 @@
 //! What Steam shows of a game in each language it speaks, from its English and its translations.
 //!
-//! That is the upload the store page's Localization tab takes, the content survey's statement of
-//! how AI was used, the Workshop page's title and description, and rich presence. The English is
-//! written by hand beside the build scripts, and each catalogue translates it under a context of
-//! Steam's text: `store page`, `steam workshop` or `rich presence`, with the English as the
-//! `msgid`. The template gives the achievements too, under `steam achievements`, for
-//! `achievements` to read.
+//! The English is written by hand beside the build scripts, and each catalogue translates it under
+//! a context of Steam's text (`store page`, `steam workshop` or `rich presence`) with the English as
+//! the `msgid`. The template gives the achievements too, under `steam achievements`.
 
 use serde_json::{Map, Value as Json};
 
@@ -14,25 +11,16 @@ use crate::presence;
 use crate::show;
 use crate::vdf::{self, Block, Pair, Value};
 
-/// The store page in English: its item ID, its text and the statement of how AI was used.
 pub const STORE: &str = "store_english.json";
-/// The Workshop page's title and description in English.
 pub const WORKSHOP: &str = "workshop_english.json";
-/// Rich presence in English, from which `rich_presence_english.vdf` is written too.
 pub const PRESENCE: &str = "presence_english.json";
-/// Rich presence in English as Valve's own file, written by hand when there is no [`PRESENCE`].
 pub const PRESENCE_ENGLISH: &str = "rich_presence_english.vdf";
-/// The statement of how AI was used, in every language.
 pub const DISCLOSURE: &str = "ai_disclosure.json";
-/// Each language's recommended system requirements, by their names on the store page's Basic Info
-/// form. The Localization tab's upload takes the minimum ones and drops these without a word.
+/// The Localization tab's upload takes the minimum ones and drops these without a word.
 pub const BASIC_INFO: &str = "basic_info.json";
-/// Each language's alt text for the screenshots, by their places in the store's order.
-///
 /// The Localization tab's upload and export carry no screenshot's alt text, which only the Store
-/// Page tab's panel for it takes, one language at a time.
+/// Page tab's panel takes, one language at a time.
 pub const SCREENSHOTS: &str = "screenshots.json";
-/// The folders the store page's and the Workshop page's text are written into.
 pub const STORE_FOLDER: &str = "store";
 pub const WORKSHOP_FOLDER: &str = "workshop";
 
@@ -47,7 +35,6 @@ const SHORT_MOST: usize = 300;
 /// Steamworks takes the Workshop page's description up to this many characters.
 const WORKSHOP_DESCRIPTION_MOST: usize = 200;
 
-// What a translator is told of each kind of Steam's text, in the template.
 const STORE_NOTE: &str = "On the game's Steam store page. Plain prose, no markup.";
 const FIELD_NOTE: &str = "A line of the game's Steam store page outside its description, such \
                           as a system requirement. Plain text, every product and model name kept \
@@ -66,48 +53,37 @@ const PRESENCE_NOTE: &str = "What Steam shows the player's friends. Keep every {
                              Steam fills with a value, and every {#Token_{field}} whole, which \
                              Steam fills with that token's own line.";
 
-/// The English of everything this writes, each part present when its file is.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct English {
     pub store: Option<Store>,
     pub workshop: Option<Workshop>,
     pub presence: Option<Presence>,
-    /// The template's entries for the achievements' and sets' texts that neither a record `id` nor
-    /// a context their file names keys.
     pub achievements: Vec<Entry>,
 }
 
-/// The store page, as [`STORE`] gives it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Store {
-    /// The store page's item ID, which its Localization tab's export names and which is not the
-    /// app's. It is empty until it is known, when nothing is written for the upload.
+    /// Not the app's ID. Empty until it is known, when nothing is written for the upload.
     pub item: String,
-    /// The statement of how AI was used in making the game, empty for none.
     pub disclosure: String,
     pub blocks: Vec<Part>,
-    /// Each screenshot's alt text, in the store's order of them.
     pub screenshots: Vec<String>,
-    /// The store's images by name, in the order it keeps them, which numbers their alt text: each
-    /// the About shows, and any it does not.
+    /// The store's own list of its images, which numbers their alt text and may hold images the
+    /// About does not show.
     pub extras: Vec<String>,
 }
 
-/// One block of the store page's text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Part {
     Short(String),
     Heading(String),
     Paragraph(String),
     Item(String),
-    /// A picture or a clip, by its name among the Description tab's custom images, which is the
-    /// same in every language, and what a screen reader says of it, if anything.
+    /// By its name among the Description tab's custom images, the same in every language.
     Image {
         name: String,
         alt: Option<String>,
     },
-    /// A field Steam shows in the player's language outside the description, such as the legal
-    /// line or a system requirement, by its name on the form.
     Field {
         name: String,
         text: String,
@@ -120,28 +96,21 @@ pub struct Workshop {
     pub description: String,
 }
 
-/// A system requirement in one language, as a field of [`STORE`] names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Requirement {
     pub language: String,
-    /// As the form names it: `windows`, `mac`, `linux` or `android`.
     pub platform: String,
-    /// `min` or `rec`.
     pub tier: String,
-    /// The rest of the field's name, such as `osversion`, or `memory][amount` for a part of one.
     pub field: String,
     pub text: String,
 }
 
-/// Rich presence in English.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Presence {
     pub tokens: Vec<Token>,
-    /// Whether the English file is written from [`PRESENCE`], rather than kept by hand.
     pub writes_english: bool,
 }
 
-/// A rich presence token, its English line, and what a catalogue translates it under.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Token {
     pub name: String,
@@ -151,12 +120,9 @@ pub struct Token {
     pub id: String,
 }
 
-/// Reads [`STORE`].
-///
 /// # Errors
 ///
-/// When it is not an object, holds what a store page has not, its item ID is neither a number nor
-/// a text, or a block is of no kind Steam marks up, lacks what its kind needs or holds more.
+/// When it is not a valid store page.
 pub fn store(text: &str) -> Result<Store, String> {
     let page = object(text, "an object holding \"itemid\" and \"blocks\"")?;
     if let Some(other) = page.keys().find(|key| {
@@ -207,7 +173,6 @@ pub fn store(text: &str) -> Result<Store, String> {
     })
 }
 
-/// The block numbered `number` of [`STORE`]'s `blocks`.
 fn block(given: &Json, number: usize) -> Result<Part, String> {
     let field = |name: &str| match given.get(name).and_then(Json::as_str) {
         Some("") => Err(format!("block {number}'s \"{name}\" is empty")),
@@ -274,10 +239,8 @@ fn block(given: &Json, number: usize) -> Result<Part, String> {
     Ok(part)
 }
 
-/// Refuses alt text Steam would not number as meant. The number is the image's place in the
-/// store's own list of its images, which need not follow the About's order and may hold an image
-/// the About does not show. So with any alt text, `extras` has to give that list, and the list
-/// has to hold each image the About shows. Each image's alt text has to be given once.
+/// The number is the image's place in the store's own list of its images, which need not follow
+/// the About's order.
 fn in_steams_order(blocks: &[Part], extras: &[String]) -> Result<(), String> {
     let mut described: Vec<&str> = Vec::new();
     for (index, part) in blocks.iter().enumerate() {
@@ -308,7 +271,6 @@ fn in_steams_order(blocks: &[Part], extras: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// The texts [`STORE`]'s list `key` gives, each `what` it holds.
 fn texts(given: Option<&Json>, key: &str, what: &str) -> Result<Vec<String>, String> {
     let listed = match given {
         None | Some(Json::Null) => return Ok(Vec::new()),
@@ -327,11 +289,9 @@ fn texts(given: Option<&Json>, key: &str, what: &str) -> Result<Vec<String>, Str
     Ok(texts)
 }
 
-/// Reads [`WORKSHOP`].
-///
 /// # Errors
 ///
-/// When it is not an object holding a `title` and a `description` and nothing else.
+/// When it is not a valid Workshop page.
 pub fn workshop(text: &str) -> Result<Workshop, String> {
     let page = object(text, "an object holding \"title\" and \"description\"")?;
     if let Some(other) = page
@@ -353,17 +313,12 @@ pub fn workshop(text: &str) -> Result<Workshop, String> {
     })
 }
 
-/// Reads [`PRESENCE`], each token with its English line.
-///
 /// Under a name ending in `_`, such as `#Bishop_`, `{"records": "bishop"}` stands for a token for
-/// each of the game's `records` of that type that has a name: the name followed by the record's ID
-/// without its mod, its line the record's name, translated under `bishop.name` and the record's ID
-/// as games-kit's are.
+/// each of the game's `records` of that type that has a name.
 ///
 /// # Errors
 ///
-/// When it is not such an object, a token is not `#` and a word of letters, digits and `_`, a
-/// line is empty, or a record's token is also given as a line.
+/// When it is not a valid rich presence object.
 pub fn presence(text: &str, records: &[Json]) -> Result<Presence, String> {
     let lines = object(text, "an object of tokens and their English")?;
     let mut tokens = Vec::with_capacity(lines.len());
@@ -421,12 +376,9 @@ pub fn presence(text: &str, records: &[Json]) -> Result<Presence, String> {
     })
 }
 
-/// Reads [`PRESENCE_ENGLISH`], kept by hand.
-///
 /// # Errors
 ///
-/// When it is not a rich presence file, as `rich-presence` reads one, in English, or a token is
-/// one [`presence()`] would refuse.
+/// When it is not a valid rich presence file.
 pub fn presence_english(text: &str) -> Result<Presence, String> {
     let read = presence::read(text)?;
     if read.language != "english" {
@@ -451,8 +403,8 @@ pub fn presence_english(text: &str) -> Result<Presence, String> {
     })
 }
 
-/// Refuses a token name Steam could not refer to: Steam reads a reference, `{#Token_%field%}`, up
-/// to the first character that is not a letter, a digit or `_`.
+/// Steam reads a reference, `{#Token_%field%}`, up to the first character that is not a letter, a
+/// digit or `_`.
 fn token_named(name: &str) -> Result<(), String> {
     let Some(word) = name.strip_prefix('#') else {
         return Err(format!("{name} does not start with #"));
@@ -469,7 +421,6 @@ fn token_named(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// `english`, the line of the token `name`, refused when it is empty.
 fn line_of<'line>(name: &str, english: &'line str) -> Result<&'line str, String> {
     if english.is_empty() {
         Err(format!("{name} has no English. Give it its line"))
@@ -478,7 +429,6 @@ fn line_of<'line>(name: &str, english: &'line str) -> Result<&'line str, String>
     }
 }
 
-/// Each record of `records` typed `kind` with an ID and a name, as its ID and name.
 fn named_records<'records>(
     records: &'records [Json],
     kind: &'records str,
@@ -504,8 +454,6 @@ fn object(text: &str, what: &str) -> Result<Map<String, Json>, String> {
     }
 }
 
-/// One entry of the translation template: the English under its context, what its translator is
-/// told, and the most characters Steam shows of it, where its room is short.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     pub context: String,
@@ -514,14 +462,12 @@ pub struct Entry {
     pub most: Option<usize>,
 }
 
-/// Every text of `english` a catalogue translates, once each, ordered by context and English.
-///
 /// A record's name that rich presence shows is left out: the records give it to the template
 /// already, under their own context.
 ///
 /// # Errors
 ///
-/// Each English text already past Steam's room for it, which Steam would cut before any language.
+/// When an English text is past Steam's room.
 pub fn entries(english: &English) -> Result<Vec<Entry>, Vec<String>> {
     let mut said: Vec<Entry> = Vec::new();
     let mut add = |context: &str, id: &str, note: &str, most: Option<usize>| {
@@ -605,11 +551,8 @@ pub fn entries(english: &English) -> Result<Vec<Entry>, Vec<String>> {
     Ok(said)
 }
 
-/// The template's entries for each text of `listed`'s achievements and sets that neither a record
-/// `id` nor a context its file names keys.
-///
-/// Each is its English under [`achievements::CONTEXT`], with a note naming it. games-kit's own
-/// template gives those a record keys, and the game's own those whose context its file names.
+/// games-kit's own template gives those a record keys, and the game's own those whose context its
+/// file names.
 #[must_use]
 pub fn achievement_entries(listed: &Listed) -> Vec<Entry> {
     let entry = |english: &str, note: String| Entry {
@@ -657,8 +600,6 @@ pub fn achievement_entries(listed: &Listed) -> Vec<Entry> {
     entries
 }
 
-/// `entries` as a gettext template, each with its note and, where its room is short, the flag
-/// `max-length:N` that translation tools show and hold a translation to.
 #[must_use]
 pub fn template(entries: &[Entry]) -> String {
     let mut lines = vec![
@@ -686,7 +627,6 @@ pub fn template(entries: &[Entry]) -> String {
     lines.join("\n")
 }
 
-/// `text` as a gettext string, escaped as gettext reads it back.
 fn quoted(text: &str) -> String {
     let escaped = text
         .replace('\\', "\\\\")
@@ -696,8 +636,6 @@ fn quoted(text: &str) -> String {
     format!("\"{escaped}\"")
 }
 
-/// Each short description and Workshop description among `files` past Steam's room for it, which
-/// Steam would cut. Each names the catalogue of `translations` it comes from.
 fn past_rooms(files: &[(String, String)], translations: &[Catalogued]) -> Vec<String> {
     files
         .iter()
@@ -719,8 +657,6 @@ fn past_rooms(files: &[(String, String)], translations: &[Catalogued]) -> Vec<St
         .collect()
 }
 
-/// Why `text`, in `language` as `file` gives it, is past the `most` characters Steam shows of it,
-/// if it is.
 fn past_room(file: &str, language: &str, text: &str, most: usize) -> Option<String> {
     let count = text.chars().count();
     (count > most).then(|| {
@@ -731,9 +667,6 @@ fn past_room(file: &str, language: &str, text: &str, most: usize) -> Option<Stri
     })
 }
 
-/// Why screenshot `number`'s alt text `alt`, in `language` as `file` gives it, would reach a screen
-/// reader as other than written, if it would.
-///
 /// The Store Page tab's Edit Accessibility Text panel keeps an ampersand and a straight double
 /// quote as the HTML escapes `&amp;` and `&quot;`, which is what a screen reader then reads out.
 fn escaped(file: &str, language: &str, number: usize, alt: &str) -> Vec<String> {
@@ -755,13 +688,9 @@ fn escaped(file: &str, language: &str, number: usize, alt: &str) -> Vec<String> 
     why
 }
 
-/// Every file of the text in English and in each language of `translations`, by its path from
-/// the build scripts' folder, with what it holds, or else every translation missing from them.
-///
 /// # Errors
 ///
-/// Each text a catalogue does not translate or marks fuzzy, and each rich presence file that would
-/// not read back as one.
+/// When a text is untranslated or fuzzy, or a presence file does not read back.
 pub fn written(
     english: &English,
     translations: &[Catalogued],
@@ -769,10 +698,7 @@ pub fn written(
     written_leaving(english, translations, false).map(|(files, _)| files)
 }
 
-/// As [`written`], with `in_english` leaving in English each text a catalogue leaves untranslated.
-///
-/// Such a text is written as gettext shows it in the game, rather than refused. The catalogue of
-/// each text so left is named once for it, beside the files.
+/// With `in_english`, a text a catalogue leaves untranslated is written in English rather than refused.
 ///
 /// # Errors
 ///
@@ -882,22 +808,17 @@ pub fn written_leaving(
     }
 }
 
-/// Each file of the text by its path from the build scripts' folder, with what it holds.
 pub type Files = Vec<(String, String)>;
 
-/// What the catalogues leave untranslated or mark fuzzy: refused, or with `in_english` left in
-/// English.
 struct Gaps {
     in_english: bool,
-    /// The catalogue of each text left in English.
     left: Vec<String>,
     wrong: Vec<String>,
 }
 
 impl Gaps {
-    /// The translation `each` gives `id` under `context`, or `id` itself in English. None for a
-    /// text left in English, which a rich presence token takes in Steam's form rather than as its
-    /// id.
+    /// None for a text left in English, which a rich presence token takes in Steam's form rather than
+    /// as its id.
     fn said(&mut self, each: Option<&Catalogued>, context: &str, id: &str) -> Option<String> {
         let Some(catalogued) = each else {
             return Some(id.to_owned());
@@ -917,11 +838,9 @@ impl Gaps {
     }
 }
 
-/// Every system requirement `store` gives, in English and in each language of `translations`.
-///
 /// # Errors
 ///
-/// Each requirement a catalogue does not translate or marks fuzzy.
+/// When a requirement is untranslated or fuzzy.
 pub fn requirements(
     store: &Store,
     translations: &[Catalogued],
@@ -965,15 +884,12 @@ pub fn requirements(
     }
 }
 
-/// The platform, tier and rest of the name of a system requirement's field, such as
-/// `app[content][sysreqs][windows][rec][osversion]`; `None` for any other field.
 fn requirement(name: &str) -> Option<(&str, &str, &str)> {
     let inner = name.strip_prefix(REQUIREMENT)?.strip_suffix(']')?;
     let mut parts = inner.splitn(3, "][");
     Some((parts.next()?, parts.next()?, parts.next()?))
 }
 
-/// The translation `catalogued` gives `id` under `context`.
 fn translated(catalogued: &Catalogued, context: &str, id: &str) -> Result<String, String> {
     let file = &catalogued.file;
     match catalogued.catalogue.find(context, id) {
@@ -987,12 +903,8 @@ fn translated(catalogued: &Catalogued, context: &str, id: &str) -> Result<String
     }
 }
 
-/// The store page's fields by their names on the form, as its Localization tab takes them: the
-/// short description, About This Game marked up as Steamworks marks it, the alt text of its
-/// images, then each other field.
-///
-/// Steam keys each image's alt text by the image's place in `extras`, the store's own list of
-/// its images. Each one listed is given its alt text, or none, which clears what the store held.
+/// Steam keys each image's alt text by the image's place in `extras`. Each one listed is given its
+/// alt text, or none, which clears what the store held.
 fn store_fields(
     store: &Store,
     said: &mut impl FnMut(&str, &str) -> String,
@@ -1058,7 +970,6 @@ fn store_fields(
     out
 }
 
-/// A rich presence file for `language` holding `tokens`, checked as `rich-presence` reads one.
 fn presence_file(language: &str, tokens: Vec<(String, String)>) -> Result<String, String> {
     let text = |key: &str, value: String| Pair {
         key: key.to_owned(),
@@ -1085,7 +996,6 @@ fn presence_file(language: &str, tokens: Vec<(String, String)>) -> Result<String
     presence::read(&written).map(|_| written)
 }
 
-/// `pairs` added to `files` as the file `name`, if there are any.
 fn sheet(files: &mut Vec<(String, String)>, name: &str, pairs: &[(impl AsRef<str>, String)]) {
     if pairs.is_empty() {
         return;
@@ -1097,7 +1007,6 @@ fn sheet(files: &mut Vec<(String, String)>, name: &str, pairs: &[(impl AsRef<str
     files.push((name.to_owned(), json_object(&pairs)));
 }
 
-/// `pairs` as a JSON object, in their order, laid out as Prettier lays out JSON.
 fn json_object(pairs: &[(&str, &str)]) -> String {
     let quoted = |text: &str| Json::String(text.to_owned()).to_string();
     let lines: Vec<String> = pairs
@@ -1107,20 +1016,16 @@ fn json_object(pairs: &[(&str, &str)]) -> String {
     format!("{{\n{}\n}}\n", lines.join(",\n"))
 }
 
-/// `line` with Steam's fields, `%field%`, written as a translator sees them, `{field}`: read as
-/// printf, `%bishop%` would hold a `%c`, and a language that moves the words would lose it.
+/// Read as printf, `%bishop%` would hold a `%c`, and a language that moves the words would lose it.
 fn braced(line: &str) -> String {
     rewrapped(line, '%', '%', '{', '}')
 }
 
-/// `line` with each `{field}` a translation carries written back as Steam takes it, `%field%`. A
-/// token's whole reference, `{#Token_{field}}`, keeps its braces.
+/// The braces of a token's whole reference, `{#Token_{field}}`, stay: only its field is converted.
 fn steam_fields(line: &str) -> String {
     rewrapped(line, '{', '}', '%', '%')
 }
 
-/// `line` with each word of letters, digits and `_` between `open` and `close` put between `into`
-/// and `out` instead.
 fn rewrapped(line: &str, open: char, close: char, into: char, out: char) -> String {
     let mut result = String::with_capacity(line.len());
     let mut rest = line;

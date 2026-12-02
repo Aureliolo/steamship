@@ -1,19 +1,8 @@
-//! The credential store as the tests use it: a lock on it, and on Linux a Secret Service of the
-//! tests' own.
+//! The credential store as the tests use it: a lock on it, and on Linux a Secret Service of their own.
 //!
-//! Windows' Credential Manager loses changes that different processes make at the same moment: a
-//! credential one deletes can come back when another writes its own, which its own `cmdkey` shows
-//! with a few processes at once. So every test that keeps or forgets a key holds [`lock`],
-//! which also holds off the test runs cargo-mutants starts side by side.
-//!
-//! steamship's runs take turns on a mutex of their own while each changes a credential. A test
-//! holds [`lock`] across all the runs it starts, so the two cannot be one lock.
-//!
-//! One gnome-keyring shared by every test run falls over under many at once (it has been seen to
-//! fail its own assertions and exit), and would hold a person's real keys besides. So each test
-//! process starts a session bus and gnome-keyring of its own, in a folder of its own, unlocked,
-//! with no display for any prompt to open on, and both end when the process does: the script
-//! holding them waits on its input, which closes as the process exits.
+//! Windows' Credential Manager loses changes made by different processes at once, so every test
+//! that keeps or forgets a key holds [`lock`]. On Linux each test process starts its own session
+//! bus and unlocked gnome-keyring, ended with it.
 
 use std::env;
 #[cfg(target_os = "linux")]
@@ -45,10 +34,9 @@ use steamship::secret_service;
 #[cfg(windows)]
 use steamship::windows as platform;
 
-/// Starts the bus, prints its address once it listens, then gnome-keyring on it, and ends both
-/// when its input ends. The bus starts nothing itself: a session bus would start a gnome-keyring
-/// of its own, its keyring locked, for any call that came while the tests' own was not there,
-/// and every test after would fail as if a prompt had been dismissed.
+/// The bus starts nothing itself: a session bus would start a locked gnome-keyring of its own for
+/// any call that came before the tests' own, and every test after would fail as if a prompt had
+/// been dismissed.
 #[cfg(target_os = "linux")]
 const SCRIPT: &str = r#"
 set -eu
@@ -81,11 +69,9 @@ echo "$DBUS_SESSION_BUS_ADDRESS"
 cat >/dev/null
 "#;
 
-/// Holds every other test, in this process or another, off the credential store until dropped.
-///
 /// # Panics
 ///
-/// When the lock file cannot be opened or locked.
+/// Fails the test.
 #[must_use]
 pub fn lock() -> File {
     let file = OpenOptions::new()
@@ -98,13 +84,10 @@ pub fn lock() -> File {
     file
 }
 
-/// A home of its own for a test that keeps a key in the system's store. It holds [`lock`], taken
-/// after a [`sweep`] of what earlier runs left.
+/// Forgets its key and branch passwords on drop.
 ///
-/// Its key and branch passwords are forgotten as it is dropped, by `forget`, whether the test
-/// passed or failed: the folder goes either way, and a secret kept for a folder no longer there
-/// would stay in the person's own store for good. A test that passed then fails if the store
-/// still keeps anything for the home.
+/// Pass or fail, since a secret kept for a folder no longer there would stay in the person's own
+/// store for good. A test that passed then fails if the store still keeps anything for the home.
 #[derive(Debug)]
 pub struct Home {
     folder: tempfile::TempDir,
@@ -115,17 +98,12 @@ pub struct Home {
 impl Home {
     /// # Panics
     ///
-    /// When the lock cannot be held or the folder made.
+    /// Fails the test.
     #[must_use]
     pub fn new(forget: fn(&Path)) -> Self {
         Self::of(tempfile::tempdir().unwrap(), forget)
     }
 
-    /// The home `folder`, made ready by the test.
-    ///
-    /// # Panics
-    ///
-    /// When the lock cannot be held.
     #[must_use]
     pub fn of(folder: tempfile::TempDir, forget: fn(&Path)) -> Self {
         let store = lock();
@@ -167,16 +145,15 @@ impl Drop for Home {
     }
 }
 
-/// Forgets what steamship keeps for each home in `temp` that is gone. [`Home`] sweeps the
-/// system's temp folder, under [`lock`].
+/// Forgets what runs that were killed left behind.
 ///
-/// Runs that were killed, or built without a forget, leave such secrets behind, and no later run
-/// would ever meet them again. A home outside `temp`, or one still there, is left alone: it may
-/// be a person's own, or another test's.
+/// Runs that were killed, or built without a forget, leave secrets behind that no later run would
+/// meet. A home outside `temp`, or one still there, is left alone: it may be a person's own, or
+/// another test's.
 ///
 /// # Panics
 ///
-/// When the store cannot be read or refuses to forget.
+/// Fails the test.
 pub fn sweep(temp: &Path) {
     for item in all_kept().unwrap() {
         let home = Path::new(&item.home);
@@ -190,38 +167,31 @@ pub fn sweep(temp: &Path) {
     }
 }
 
-/// Every item the store keeps for steamship.
 #[cfg(not(target_os = "linux"))]
 fn all_kept() -> Result<Vec<Item>, keychain::Error> {
     platform::all_items()
 }
 
-/// Removes `item` from the store, and says whether it was kept.
 #[cfg(not(target_os = "linux"))]
 fn forget_kept(item: &Item) -> Result<bool, keychain::Error> {
     platform::forget_secret(item)
 }
 
-/// Every item this process's own Secret Service keeps for steamship.
 #[cfg(target_os = "linux")]
 fn all_kept() -> Result<Vec<Item>, keychain::Error> {
     secret_service::all_items_on(own_bus)
 }
 
-/// Removes `item` from this process's own Secret Service, and says whether it was kept.
 #[cfg(target_os = "linux")]
 fn forget_kept(item: &Item) -> Result<bool, keychain::Error> {
     secret_service::forget_on(item, own_bus)
 }
 
-/// The address of this process's own session bus, as `name` is looked up in an environment.
 #[cfg(target_os = "linux")]
 fn own_bus(name: &str) -> Option<OsString> {
     (name == "DBUS_SESSION_BUS_ADDRESS").then(|| OsString::from(secret_service()))
 }
 
-/// Every item the store keeps for `home`: its key and its branch passwords.
-///
 /// # Errors
 ///
 /// When the store cannot be read.
@@ -234,8 +204,7 @@ pub fn kept_for(home: &Path) -> Result<Vec<Item>, keychain::Error> {
     Ok(items)
 }
 
-/// Every item the store keeps for `home`: its key and its branch passwords, in this process's own
-/// Secret Service, which no variable of this process's environment names.
+/// Looked up in this process's own Secret Service, which no environment variable names.
 ///
 /// # Errors
 ///
@@ -245,14 +214,12 @@ pub fn kept_for(home: &Path) -> Result<Vec<Item>, keychain::Error> {
     secret_service::kept_for(home, own_bus)
 }
 
-/// What a `steamship` run by the tests needs set: on Linux this process's own Secret Service.
 #[cfg(target_os = "linux")]
 #[must_use]
 pub fn environment() -> [(&'static str, &'static str); 1] {
     [("DBUS_SESSION_BUS_ADDRESS", secret_service())]
 }
 
-/// What a `steamship` run by the tests needs set: elsewhere the system's store is its own.
 #[cfg(not(target_os = "linux"))]
 #[must_use]
 pub const fn environment() -> [(&'static str, &'static str); 0] {
@@ -266,11 +233,9 @@ struct Held {
     _running: ChildStdin,
 }
 
-/// The address of this process's own session bus, with gnome-keyring on it and ready.
-///
 /// # Panics
 ///
-/// When they cannot be started, as when dbus-daemon or gnome-keyring-daemon is not installed.
+/// When dbus-daemon or gnome-keyring-daemon cannot be started.
 #[cfg(target_os = "linux")]
 #[expect(
     clippy::zombie_processes,
@@ -307,10 +272,9 @@ pub fn secret_service() -> &'static str {
         .address
 }
 
-/// Waits until gnome-keyring owns the Secret Service's name, so that nothing asks for it first
-/// and has the bus start another. Then it waits until its default keyring is there and unlocked.
-/// gnome-keyring takes the name before it has made and unlocked that keyring, and a key kept in
-/// the moments between would ask for a prompt, which has no display to open on.
+/// Waits for gnome-keyring to own the Secret Service's name, so nothing asks first and has the bus
+/// start another, then for its default keyring. The name is taken before that keyring is made and
+/// unlocked, and a key kept in between would ask for a prompt, which has no display to open on.
 #[cfg(target_os = "linux")]
 fn wait_for_keyring(address: &str) {
     let deadline = Instant::now().checked_add(Duration::from_secs(20)).unwrap();
@@ -339,7 +303,6 @@ fn wait_for_keyring(address: &str) {
     }
 }
 
-/// Whether the keyring the `default` alias names is there and unlocked.
 #[cfg(target_os = "linux")]
 fn default_unlocked(bus: &mut Connection) -> bool {
     let Ok(alias) = bus.call(

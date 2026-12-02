@@ -13,7 +13,6 @@ use super::key::{offer_to_keep, web_api, web_api_failed};
 use super::ready::{home, named};
 use super::released::{DEFAULT_RELEASED, refused_once_released};
 
-/// Sets `branch` of `app` back to the build the record shows live on it before the current one.
 pub(crate) fn try_rollback(request: &cli::Rollback) -> Result<ExitCode, ExitCode> {
     show::title("rollback");
     let app = app_or_game(request.app.clone(), false)?;

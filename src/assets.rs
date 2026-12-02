@@ -1,8 +1,8 @@
 //! Steamworks artwork checked against Valve's sizes and formats before it is uploaded by hand.
 //!
-//! Each file is named for the asset it is: `header_capsule.png`, `library_logo.png`,
-//! `screenshot_03.jpg`, `linux_icons.zip`. The sizes are Valve's, from Steamworks' documentation of store, library, community and event
-//! assets, and from the Workshop's Branding and the app's Client Images pages.
+//! Each file is named for the asset it is, such as `header_capsule.png` or `linux_icons.zip`.
+//! The sizes are Valve's, from Steamworks' documentation and the Workshop Branding and Client
+//! Images pages.
 
 use std::fs;
 use std::io::{self, Cursor, Read as _};
@@ -13,7 +13,6 @@ use zip::ZipArchive;
 use crate::picture::{self, Format, Picture};
 use crate::po;
 
-/// How large an asset must be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Size {
     Exact(u32, u32),
@@ -24,43 +23,33 @@ enum Size {
     /// The shortcut icon: 256 by 256, or as a PNG 512 by 512. A Windows icon is as large as its
     /// largest image, and none is larger than 256.
     Shortcut,
-    /// Any size, where Valve names none.
     Any,
 }
 
-/// The formats an asset may be in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Formats {
-    /// A PNG or a JPEG, where Valve names neither.
     Picture,
     Png,
     /// A PNG that can be see-through, as the library logo is laid over the hero.
     SeeThroughPng,
     Jpeg,
-    /// A Windows icon or a PNG, for the shortcut icon.
     IconOrPng,
-    /// An Apple icon, for the Mac.
     AppleIcon,
-    /// A zip of square PNGs, one for each size, for the Linux icons.
     PngZip,
 }
 
-/// An asset Steamworks takes, the file name it is kept under, and its size and formats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Asset {
-    /// What Steamworks calls it.
     name: &'static str,
     /// The file's name without its extension. Screenshots start with it and may go on.
     stem: &'static str,
     size: Size,
     formats: Formats,
-    /// Whether Steamworks reads a language from the end of the file's name, as the page it takes
-    /// the store page's and the library's artwork on says it does.
+    /// Whether a language may end the file's name, as Steamworks reads it for store and library art.
     per_language: bool,
 }
 
 impl Asset {
-    /// The same asset, of which Steamworks takes one for every language.
     const fn for_every_language(self) -> Self {
         Self {
             per_language: false,
@@ -172,7 +161,6 @@ const ASSETS: [Asset; 18] = [
         Formats::Picture,
     )
     .for_every_language(),
-    // The Workshop's Branding page asks for "948x203px JPG", as its Photoshop template is.
     asset(
         "Workshop branding image",
         "workshop_header",
@@ -182,18 +170,15 @@ const ASSETS: [Asset; 18] = [
     .for_every_language(),
 ];
 
-/// Steamworks' least number of screenshots for a store page.
 pub const SCREENSHOTS: usize = 5;
 
-/// The extensions of the files looked at. Anything else in the folder is left alone.
+/// Anything else in a folder is left alone.
 const LOOKED_AT: [&str; 6] = ["png", "jpg", "jpeg", "ico", "icns", "zip"];
 
 /// The most of each file in the Linux icons' zip that is read. A PNG says its size in its first
 /// chunks, and a zip's entry can unpack to far more than the zip holds.
 const ZIPPED_LIMIT: u64 = 0x0040_0000;
 
-/// The asset a file named `stem`, its name without the extension, is kept as, and its language.
-///
 /// A name ending in Steam's name for a language, `header_capsule_koreana`, is that language's, as
 /// Steamworks reads it.
 #[must_use]
@@ -215,7 +200,6 @@ pub fn named(stem: &str) -> Option<(&'static Asset, Option<&'static str>)> {
         .map(|asset| (asset, language))
 }
 
-/// Every way `picture` is not what `asset` must be.
 #[must_use]
 pub fn problems(asset: &Asset, picture: &Picture) -> Vec<String> {
     let mut found = Vec::new();
@@ -273,35 +257,27 @@ pub fn problems(asset: &Asset, picture: &Picture) -> Vec<String> {
     found
 }
 
-/// A file in the folder, and what came of checking it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Checked {
-    /// The file's name, after its folder's when it is in a language's: `de/header_capsule.png`.
+    /// Prefixed by its language's folder when it has one: `de/header_capsule.png`.
     pub name: String,
-    /// The asset it is kept as and the language it is for, when its name says.
     pub kept_as: Option<(&'static Asset, Option<&'static str>)>,
-    /// The asset it is and what it holds, as `assets` lists it, such as "header capsule, 920x430
-    /// PNG". Otherwise every way it is not what Steamworks takes.
+    /// What it holds, such as "header capsule, 920x430 PNG", or every way it is not what Steamworks takes.
     pub found: Result<String, Vec<String>>,
 }
 
-/// A store folder, checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Store {
-    /// Every picture, icon and zip in it and in its folders for a language, by their names.
     pub files: Vec<Checked>,
-    /// The names of the folders in it that are named for no language, and of those in a
-    /// language's, which are not looked in.
+    /// Folders named for no language, and folders inside a language's, which are not looked in.
     pub unchecked: Vec<String>,
 }
 
-/// The language a folder named `name` holds the artwork of: Steam's name for it, `german`, or a
-/// locale's, `de` or `pt_BR`.
+/// Takes Steam's name for a language, `german`, or a locale's, `de` or `pt_BR`.
 fn folder_language(name: &str) -> Option<&'static str> {
     po::steam_language_named(name).or_else(|| po::steam_language(name))
 }
 
-/// What is in `folder`: its files and its folders, by their names.
 fn listed(folder: &Path) -> io::Result<Vec<(String, PathBuf, bool)>> {
     let mut listed = fs::read_dir(folder)?
         .map(|entry| {
@@ -323,13 +299,11 @@ fn looked_at(path: &Path) -> bool {
         })
 }
 
-/// Checks every picture, icon and zip in `folder`, and in each of its folders named for a
-/// language, as that language's.
+/// Checks `folder` and each of its folders named for a language.
 ///
 /// # Errors
 ///
-/// When the folder or one of a language cannot be listed. A file that cannot be read is a problem
-/// of that file's.
+/// When a folder cannot be listed. An unreadable file is that file's problem.
 pub fn check(folder: &Path) -> io::Result<Store> {
     let mut files = Vec::new();
     let mut unchecked = Vec::new();
@@ -356,8 +330,7 @@ pub fn check(folder: &Path) -> io::Result<Store> {
     Ok(Store { files, unchecked })
 }
 
-/// Checks the file at `path`, shown as `name`, in a folder for a language when `folder` says which:
-/// the folder's name and Steam's name for its language.
+/// `folder` is a language folder's name and Steam's name for its language.
 fn checked(name: String, path: &Path, folder: Option<(&str, &'static str)>) -> Checked {
     let stem = path
         .file_stem()
@@ -421,12 +394,11 @@ fn checked(name: String, path: &Path, folder: Option<(&str, &'static str)>) -> C
     }
 }
 
-/// What the Linux icons' zip `bytes` hold, such as "5 PNGs from 16x16 to 256x256", or every way
-/// they are not square PNGs.
+/// What the zip holds, such as "5 PNGs from 16x16 to 256x256".
 ///
 /// # Errors
 ///
-/// Every file in the zip that is not a square PNG, and a zip that cannot be read or holds none.
+/// Every file that is not a square PNG, and a zip that cannot be read or holds none.
 pub fn linux_icons(bytes: &[u8]) -> Result<String, Vec<String>> {
     let mut zip = ZipArchive::new(Cursor::new(bytes))
         .map_err(|error| vec![format!("cannot be read as a zip: {error}")])?;
@@ -485,19 +457,17 @@ pub fn linux_icons(bytes: &[u8]) -> Result<String, Vec<String>> {
     }
 }
 
-/// Whether `name`, a path in a zip, is what macOS adds to a zip it makes: a `.DS_Store`, or a
-/// `._` file of a file's metadata, which its `__MACOSX` folder holds. Steam's own Linux icons for
-/// app 8930 hold one beside their PNG.
+/// What macOS adds to a zip it makes: a `.DS_Store`, or a `._` metadata file in `__MACOSX`.
 fn from_macos(name: &str) -> bool {
     name.rsplit('/')
         .next()
         .is_some_and(|file| file.starts_with('.'))
 }
 
-/// How many screenshots `checked` holds, when that is some but fewer than Steamworks needs.
+/// `None` when there are none or enough.
 #[must_use]
 pub fn too_few_screenshots(checked: &[Checked]) -> Option<usize> {
-    // A language's own screenshots are optional, beside the store page's.
+    // A language's own screenshots are optional.
     let screenshots = checked
         .iter()
         .filter(|file| {
@@ -716,7 +686,7 @@ mod tests {
         }
     }
 
-    /// The start of a PNG `width` by `height`, as much of it as is read.
+    /// Only the header, which is all that is read.
     fn png_file(width: u32, height: u32) -> Vec<u8> {
         let mut file = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec();
         file.extend_from_slice(&width.to_be_bytes());
@@ -726,8 +696,7 @@ mod tests {
         file
     }
 
-    /// A zip of `entries`, deflated as macOS and Windows zip them. A name ending in `/` is a
-    /// folder.
+    /// A name ending in `/` is a folder.
     fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
         let options = SimpleFileOptions::default();
@@ -744,7 +713,6 @@ mod tests {
 
     #[test]
     fn linux_icons_are_square_pngs_of_any_size_and_names_in_a_zip() {
-        // As Steam's own for apps 203160 and 8930 hold them.
         let (sixteen, large) = (png_file(16, 16), png_file(1024, 1024));
         assert_eq!(
             linux_icons(&zip_of(&[
@@ -817,9 +785,7 @@ mod tests {
                 .unwrap()
                 .0
         };
-        // 32.png's PNG signature no longer matches its checksum.
         let damaged = at(b"\x89PNG", 1).checked_add(1).unwrap();
-        // 48.png's entry in the central directory names bzip2, which steamship does not read.
         let method = at(b"PK\x01\x02", 2).checked_add(10).unwrap();
         *bytes.get_mut(damaged).expect("a byte of the PNG") = b'Q';
         *bytes.get_mut(method).expect("the method's byte") = 12;

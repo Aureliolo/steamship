@@ -11,7 +11,6 @@ use steamship::{digest, download, itself};
 
 use super::exit::fail;
 
-/// `self check`: this binary's SHA-256 against the one its release's SBOM lists for this system.
 pub(crate) fn try_self_check() -> Result<ExitCode, ExitCode> {
     show::title("self check");
     let version = env!("CARGO_PKG_VERSION");

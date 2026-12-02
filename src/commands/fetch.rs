@@ -96,7 +96,6 @@ pub(crate) fn try_fetch(request: &cli::Fetch) -> Result<ExitCode, ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// The branch `request` asks to fetch of `app`, among the branches Steam's Web API shows.
 fn branch_to_fetch(
     home: &Path,
     app: u32,
@@ -128,9 +127,8 @@ fn branch_to_fetch(
         .map_err(|why| fail(&why, REFUSED))
 }
 
-/// `folder` as a path from the root, made if it is not there. Refused when it holds `app`'s
-/// build of another branch than `branch`, or files and no build of `app`, which steamcmd would
-/// mix the build into.
+/// Refused when it holds another branch's build, or files and no build of `app`, which steamcmd
+/// would mix the build into.
 fn fetch_folder(folder: &Path, app: u32, branch: &str) -> Result<PathBuf, ExitCode> {
     let refused = |why: &dyn Display| fail(&format!("{}: {why}", folder.display()), REFUSED);
     let record = fetch::manifest(folder, app);
@@ -159,7 +157,6 @@ fn fetch_folder(folder: &Path, app: u32, branch: &str) -> Result<PathBuf, ExitCo
     path::absolute(folder).map_err(|error| refused(&error))
 }
 
-/// Where the password of a branch being fetched came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PasswordFrom {
     Variable,
@@ -167,15 +164,13 @@ enum PasswordFrom {
     Typed,
 }
 
-/// The password of a branch being fetched.
 struct GivenPassword {
     text: Zeroizing<String>,
     from: PasswordFrom,
 }
 
-/// The password of `app`'s `branch`: the one in the variable, or else the one kept for it, or
-/// else one typed at the prompt. Refused when none can be had, or when one bound for steamcmd's
-/// console, rather than its command line, is one the console would split.
+/// Refused when a password bound for steamcmd's console, rather than its command line, is one
+/// the console would split.
 fn branch_password(
     home: &Path,
     app: u32,
@@ -242,8 +237,6 @@ fn branch_password(
     Ok(given)
 }
 
-/// The password kept for `app`'s `branch`, if one is and the store can be read. A store that
-/// fails is named, and the password asked for instead.
 fn kept_branch_password(home: &Path, app: u32, branch: &str) -> Option<Zeroizing<String>> {
     match keychain::branch_password(home, app, branch) {
         Ok(kept) => kept,
@@ -255,8 +248,6 @@ fn kept_branch_password(home: &Path, app: u32, branch: &str) -> Option<Zeroizing
     }
 }
 
-/// Once Steam has taken `password` for `app`'s `branch`, keeps it: one given by the variable or
-/// typed when `asked`, and a typed one too when Enter answers the offer.
 fn keep_branch_password(
     home: &Path,
     app: u32,
@@ -293,7 +284,6 @@ fn keep_branch_password(
     }
 }
 
-/// Offers to keep a typed password, and answers whether Enter, or a yes, took the offer.
 fn keeping_offered() -> bool {
     show::aside(&format!(
         "Enter keeps the password in {} for next time, and n does not",
@@ -311,7 +301,6 @@ fn keeping_offered() -> bool {
     keep
 }
 
-/// What `fetched` downloads, and as whom.
 struct Fetching<'command> {
     app: u32,
     branch: &'command webapi::Branch,
@@ -320,12 +309,10 @@ struct Fetching<'command> {
     named: Option<&'command str>,
     password: Option<&'command GivenPassword>,
     on_command_line: bool,
-    /// Whether a failure is also printed as the `--json` line.
     json: bool,
 }
 
 impl Fetching<'_> {
-    /// Prints `failure` as the `--json` line, when asked for one.
     fn print(&self, failure: &Failure) {
         if self.json {
             print_failure(self.app, failure);
@@ -333,12 +320,10 @@ impl Fetching<'_> {
     }
 }
 
-/// Prints the `--json` line of a fetch of `app` that failed.
 fn print_failure(app: u32, failure: &Failure) {
     print_line(&serde_json::json!({ "app": app, "error": failure.json() }));
 }
 
-/// Has steamcmd download the build, and answers which one the folder then holds.
 fn fetched(fetching: &Fetching<'_>) -> Result<fetch::Installed, ExitCode> {
     let (packed, account) = run_as(fetching.named)?;
     let (held, home, manifest) =
@@ -401,7 +386,6 @@ fn fetched(fetching: &Fetching<'_>) -> Result<fetch::Installed, ExitCode> {
         .map_err(|why| fail(&format!("{}: {why}", record.display()), FAILED))
 }
 
-/// Prints each of `reasons` as a failure, redacted, and answers them as printed.
 fn shown_reasons(reasons: &[String], redactor: &Redactor) -> Vec<String> {
     reasons
         .iter()
@@ -413,8 +397,6 @@ fn shown_reasons(reasons: &[String], redactor: &Redactor) -> Vec<String> {
         .collect()
 }
 
-/// Has steamcmd in `home` fetch as `account`, typing `secret`, the branch's password, into its
-/// console, or giving it on its command line when asked to.
 fn run_fetch(
     fetching: &Fetching<'_>,
     account: &Account,
@@ -441,9 +423,7 @@ fn run_fetch(
     .run(home)
 }
 
-/// Says what to do about the branch's password Steam refused, and answers the line it printed.
-/// When it was the one kept it is forgotten, so that the next fetch asks for the one the branch
-/// takes now.
+/// A refused kept password is forgotten, so the next fetch asks for the one the branch takes now.
 fn forget_refused_password(home: &Path, fetching: &Fetching<'_>) -> String {
     if !fetching
         .password

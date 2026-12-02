@@ -114,7 +114,6 @@ pub(crate) fn try_ci(setup: &Setup<'_>) -> Result<ExitCode, ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// The top of the Git repository `folder` is in, if it is in one.
 fn repository_root(folder: &Path) -> Option<PathBuf> {
     let output = run::output(
         run::command("git")
@@ -127,8 +126,6 @@ fn repository_root(folder: &Path) -> Option<PathBuf> {
     Some(Path::new(root.trim()).components().collect())
 }
 
-/// The app build script named, or the one found in the repository, asked for when there are
-/// several and a person to ask. An app's ID picks the script found that names that app.
 fn ci_script(named: Option<&str>, root: Option<&Path>) -> Result<PathBuf, ExitCode> {
     let wanted = named.and_then(|word| word.parse::<u32>().ok());
     if let Some(script) = named.filter(|_| wanted.is_none()) {
@@ -198,7 +195,6 @@ fn ci_script(named: Option<&str>, root: Option<&Path>) -> Result<PathBuf, ExitCo
     }
 }
 
-/// The GitHub repository named, or the one the script's repository's `origin` points at.
 fn ci_repository(named: Option<&str>, script: &Path) -> Result<String, ExitCode> {
     if let Some(named) = named {
         let repository =
@@ -237,7 +233,6 @@ fn ci_repository(named: Option<&str>, script: &Path) -> Result<String, ExitCode>
     Ok(repository)
 }
 
-/// Refuses a packed login GitHub would not keep in a secret, before `gh` is asked to.
 fn fits_a_secret(packed: &str) -> Result<(), ExitCode> {
     if packed.len() <= ci::SECRET_LIMIT {
         return Ok(());
@@ -259,8 +254,7 @@ fn fits_a_secret(packed: &str) -> Result<(), ExitCode> {
     Err(ExitCode::from(FAILED))
 }
 
-/// Sets `packed` as the secret `secret` of `repository` with the GitHub command line, which
-/// reads it from its input, so that it is never on a command line or on the screen.
+/// `gh` reads the secret from its input, so it is never on a command line or on the screen.
 fn set_secret(repository: &str, secret: &str, packed: &str) -> Result<(), ExitCode> {
     let spinner = Spinner::start(
         "secret",
@@ -322,8 +316,7 @@ fn set_secret(repository: &str, secret: &str, packed: &str) -> Result<(), ExitCo
     }
 }
 
-/// The commit this release of steamship's action is at, and the release, for a step pinned by
-/// commit. The release's tag alone when GitHub cannot be asked.
+/// The release's tag alone when GitHub cannot be asked.
 fn pinned_action() -> (String, String) {
     let release = format!("v{}", env!("CARGO_PKG_VERSION"));
     let commit = run::output(run::command("gh").args([

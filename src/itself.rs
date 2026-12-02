@@ -57,8 +57,6 @@ impl Sbom {
     }
 }
 
-/// Where the SBOM of the release of `version` is published, where `lookup` reads the
-/// environment.
 pub fn sbom<Lookup>(version: &str, lookup: Lookup) -> Sbom
 where
     Lookup: Fn(&str) -> Option<String>,
@@ -80,8 +78,6 @@ where
     }
 }
 
-/// The SHA-256 the SBOM `text` gives the binary of the release of `version` built for `target`.
-///
 /// # Errors
 ///
 /// When `text` is not an SPDX SBOM, or lists no such binary, or its SHA-256 is not one.

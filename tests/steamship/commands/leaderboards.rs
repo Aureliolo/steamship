@@ -11,18 +11,15 @@ use crate::{
     saved_login, steamship, web_api, web_api_variables,
 };
 
-/// `GetLeaderboardsForGame` answering with one leaderboard, shaped as Steam answered in a trial.
 const LEADERBOARDS: &str = r#"{"response": {"result": 1, "leaderboards": [
     {"id": 7, "name": "gold", "entries": 12, "sortmethod": "Descending", "displaytype": "Numeric",
      "onlytrustedwrites": true, "onlyfriendsreads": false}
 ]}}"#;
 
-/// `FindOrCreateLeaderboard` answering that it made `fastest_season`.
 const MADE: &str = r#"{"result": {"result": 1, "leaderboard": {"leaderboardName": "fastest_season",
     "leaderBoardID": 8, "leaderBoardEntries": 0, "leaderBoardSortMethod": "Ascending",
     "leaderBoardDisplayType": "Seconds", "onlytrustedwrites": false, "onlyfriendsreads": true}}}"#;
 
-/// A leaderboards file for app 480 with `gold` as Steam has it, or not, and `fastest_season`.
 fn leaderboards_file(folder: &Path, gold_trusted: bool) -> String {
     let path = folder.join("leaderboards.json");
     fs::write(
@@ -68,7 +65,6 @@ fn leaderboards_are_listed_and_checked_and_those_missing_are_made_as_the_file_ha
         "{asked}"
     );
 
-    // Not made without --create, and a setting that differs is said with where to change it.
     let drifted = leaderboards_file(files.path(), false);
     let (refused, said, why) = steamship(
         &["leaderboards", "480", "--check", &drifted],
@@ -154,7 +150,6 @@ fn leaderboards_saved_from_steam_are_a_file_that_check_finds_steam_matches() {
     assert_eq!(both, Some(2_i32), "{refused}");
     assert!(refused.contains("cannot be used with"), "{refused}");
 
-    // A file kept by hand is never written over, and Steam is not asked.
     let kept = r#"{"leaderboards": [{"name": "daily", "sort": "ascending", "display": "numeric",
         "period": "day"}]}"#;
     fs::write(&file, kept).unwrap();
@@ -173,7 +168,6 @@ fn leaderboards_saved_from_steam_are_a_file_that_check_finds_steam_matches() {
     );
     assert_eq!(fs::read_to_string(&file).unwrap(), kept);
 
-    // A file there that cannot be read is a failure, before Steam is asked.
     let folder = files.path().to_str().unwrap();
     let (unread, _, unreadable) = steamship(
         &["leaderboards", "480", "--save", folder],
@@ -232,10 +226,8 @@ fn leaderboards_json_prints_only_what_steam_holds_or_how_it_failed_on_standard_o
     assert!(conflict.contains("cannot be used with"), "{conflict}");
 }
 
-/// `DeleteLeaderboard` answering that it deleted the one asked for, as Steam answered in a trial.
 const DELETED: &str = r#"{"result": {"result": 1}}"#;
 
-/// A leaderboards file for app 1000 holding `fastest_season` alone, as [`MADE`] makes it.
 fn without_gold(folder: &Path) -> String {
     let path = folder.join("leaderboards.json");
     fs::write(

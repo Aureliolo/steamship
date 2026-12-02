@@ -1,16 +1,14 @@
 //! An app's info as steamcmd's `app_info_print` prints it, and whether it shows the app released.
 //!
-//! Valve sets a build live on an unreleased app's default branch for the publisher key alone,
-//! but once players can buy the app it asks for a Steam Mobile confirmation, and the default
-//! branch is the one they play. So steamship sets default live only for an app whose
-//! `ReleaseState` Steam gives as unreleased, and takes anything else, or nothing, for released.
+//! Setting a build live on a released app's default branch needs a Steam Mobile confirmation, so
+//! steamship does it only for an app whose `ReleaseState` is unreleased, and takes anything else,
+//! or nothing, for released.
 
 use std::fmt;
 use std::ops::Range;
 
 use crate::vdf::{self, Block};
 
-/// Why an app's info could not be read out of steamcmd's console.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unread {
     /// steamcmd printed none, or none that can be read. Another run may print it whole.
@@ -38,20 +36,14 @@ impl fmt::Display for Unread {
     }
 }
 
-/// The `ReleaseState` values of an app nobody can buy yet: `unavailable` for Tidal Mill Inn,
-/// Brewhouse and Falcon Ridge Overseer before their store pages, `prerelease` for apps whose
-/// page says coming soon. Spacewar and Stardew Valley show `released`.
+/// The `ReleaseState` values of an app nobody can buy yet: `unavailable` before its store page,
+/// `prerelease` once the page says coming soon.
 const UNRELEASED: [&str; 2] = ["unavailable", "prerelease"];
 
-/// All of `app`'s info in steamcmd's `console`, where `app_info_print` printed it, Steam's own
-/// bookkeeping and release state among it.
-///
 /// # Errors
 ///
-/// When steamcmd printed none, what it printed cannot be read, as when its closing brace is
-/// missing, or Steam showed the build account nothing, as for an app it cannot see. Each says
-/// what happened in the words of what the command `asked` for, such as app info or settings,
-/// and the command adds what to do next.
+/// When steamcmd printed no info, what it printed cannot be read, or Steam showed nothing. The
+/// message names what the command `asked` for.
 pub fn info_from_console(console: &str, app: u32, asked: &str) -> Result<Block, Unread> {
     let Some(cut) = info_at(console, app).and_then(|at| console.get(at)) else {
         return Err(Unread::Printed(format!(
@@ -77,17 +69,13 @@ pub fn info_from_console(console: &str, app: u32, asked: &str) -> Result<Block, 
     Ok(shown.clone())
 }
 
-/// Where in steamcmd's `console` the info `app_info_print` printed for `app` lies, so what the
-/// other commands of the same run printed is read apart from it.
-///
 /// It runs from the line that names the app to its closing brace. When that never comes, it ends
-/// before the first line that is neither indented nor its opening brace, so that what steamcmd
-/// printed next stays out of it. None when steamcmd printed no info.
+/// before the first line that is neither indented nor its opening brace. None when steamcmd printed
+/// no info.
 #[must_use]
 pub fn info_at(console: &str, app: u32) -> Option<Range<usize>> {
     let named = format!("\"{app}\"");
     let mut at = 0_usize;
-    // Where the info starts, and where its lines stop being a block's.
     let mut open: Option<(usize, Option<usize>)> = None;
     for line in console.split_inclusive('\n') {
         let end = at.saturating_add(line.len());
@@ -106,13 +94,11 @@ pub fn info_at(console: &str, app: u32) -> Option<Range<usize>> {
     open.map(|(start, stop)| start..stop.unwrap_or(at))
 }
 
-/// The `ReleaseState` in `info`, an app's info as steamcmd printed it, if it holds one.
 #[must_use]
 pub fn state(info: &Block) -> Option<&str> {
     info.block("common")?.text("ReleaseState")
 }
 
-/// Whether `state`, a `ReleaseState`, is that of an app nobody can buy yet.
 #[must_use]
 pub fn unreleased(state: &str) -> bool {
     UNRELEASED
@@ -124,8 +110,7 @@ pub fn unreleased(state: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// Tidal Mill Inn's and Stardew Valley's app info, from steamcmd 1791918946 on 2026-10-18,
-    /// each common block cut short.
+    /// Two apps' info as steamcmd printed it, each common block cut short.
     const CONSOLE: &str = "Waiting for user info...OK\n\
         AppID : 1000050, change number : 39949502/39949502, last change : Sun Oct 18 00:07:38 2026 \n\
         \"1000050\"\n\

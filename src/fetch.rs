@@ -14,7 +14,6 @@ use crate::terminal::{Event, Reader};
 use crate::vdf;
 use crate::webapi::Branch;
 
-/// The systems a build is fetched for, in the order they are listed.
 const SYSTEMS: [Platform; 3] = [Platform::Windows, Platform::Linux, Platform::MacOs];
 
 /// The word steamcmd's `sSteamCmdForcePlatformType` takes for `platform`, which is also how it is
@@ -28,8 +27,6 @@ pub const fn system_name(platform: Platform) -> &'static str {
     }
 }
 
-/// Reads a system given as its word, such as `linux`.
-///
 /// # Errors
 ///
 /// When `text` is none of the words.
@@ -40,12 +37,8 @@ pub fn system(text: &str) -> Result<Platform, String> {
         .ok_or_else(|| "it is windows, linux or macos".to_owned())
 }
 
-/// The branch a fetch downloads from `app`'s `branches`: the one `branch` names, or else the one
-/// `build` is live on, the default first and one without a password before one with, or else the
-/// default.
-///
+/// `branch` if named, else the one `build` is live on (default, then open, first), else the default.
 /// # Errors
-///
 /// When there is no such branch, no build is live on it, or it holds another build than `build`.
 pub fn chosen<'branches>(
     branches: &'branches [Branch],
@@ -89,7 +82,6 @@ pub fn chosen<'branches>(
     Ok(found)
 }
 
-/// Where a branch's password is read from before it is asked for.
 pub const PASSWORD: &str = "STEAMSHIP_BRANCH_PASSWORD";
 
 /// Whether `password` can be typed into steamcmd's console, which splits what is typed at each
@@ -102,7 +94,6 @@ pub fn typeable(password: &str) -> bool {
             .any(|character| character.is_whitespace() || character == '"')
 }
 
-/// The command typed into steamcmd's console that fetches `app`'s `branch` with its `password`.
 #[must_use]
 pub fn typed_command(app: u32, branch: &str, password: &str) -> Zeroizing<String> {
     Zeroizing::new(format!(
@@ -131,15 +122,8 @@ pub fn hidden(text: &str, secret: &str) -> String {
     lines.join("\n")
 }
 
-/// Types `command` at steamcmd's first `Steam>` prompt and `quit` at each one after, and answers
-/// each line of its console with `secret` hidden.
-///
-/// The console is read from `output` to its end, or to a line holding one of `hopeless`, and typed
-/// into through `input`. A prompt is seen again each time more output arrives before the line
-/// ends. It is answered once.
-///
+/// Types `command` at the first `Steam>` prompt and `quit` at each later one, answering each prompt once.
 /// # Errors
-///
 /// When the output cannot be read or the input written.
 pub fn typed<Output, Input>(
     output: &mut Output,
@@ -186,7 +170,6 @@ where
     Ok(lines)
 }
 
-/// The names of `branches`, as Steamworks shows them, in one line.
 fn listed(branches: &[Branch]) -> String {
     let names: Vec<&str> = branches
         .iter()
@@ -206,7 +189,6 @@ pub fn folder(home: &Path, app: u32, branch: &str, platform: Platform) -> PathBu
     ))
 }
 
-/// The file in which steamcmd records which build of `app` it put in `folder`.
 #[must_use]
 pub fn manifest(folder: &Path, app: u32) -> PathBuf {
     folder
@@ -214,7 +196,6 @@ pub fn manifest(folder: &Path, app: u32) -> PathBuf {
         .join(format!("appmanifest_{app}.acf"))
 }
 
-/// Which build a folder holds, as its app manifest records it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Installed {
     pub build_id: u64,
@@ -222,8 +203,6 @@ pub struct Installed {
     pub branch: String,
 }
 
-/// Reads an app manifest steamcmd wrote.
-///
 /// # Errors
 ///
 /// When it is not one, or names no build.
@@ -248,21 +227,14 @@ pub fn installed(text: &str) -> Result<Installed, String> {
     })
 }
 
-/// What came of a fetch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    /// steamcmd said the app is installed, or was already.
     Fetched,
-    /// Steam refused the saved login, for this reason.
     NotLoggedIn(String),
-    /// Steam refused the branch's password, as steamcmd said.
     PasswordRefused(Vec<String>),
-    /// The fetch failed, for every reason given.
     Failed(Vec<String>),
 }
 
-/// Reads a fetch of `app` from steamcmd's exit `code`, its `console`, and what it added to its
-/// content `log` meanwhile.
 #[must_use]
 pub fn judge(code: Option<i32>, console: &str, log: &str, app: u32) -> Outcome {
     if let Some(reason) = conversation::refused_login(console) {
@@ -341,7 +313,6 @@ fn untokened(said: &str) -> String {
     shown
 }
 
-/// The build `folder` holds, as `fetch --json` prints it.
 #[must_use]
 pub fn json(app: u32, installed: &Installed, platform: Platform, folder: &Path) -> Value {
     json!({
@@ -542,7 +513,7 @@ mod tests {
         assert_eq!(input, b"", "nothing typed");
     }
 
-    /// steamcmd 1792617903's console refusing a branch's password typed at it.
+    /// steamcmd's console refusing a branch's password typed at it.
     const WRONG_PASSWORD: &str = "ERROR! Password check for AppId 480 returned error Failure.\n";
 
     #[test]
@@ -580,8 +551,7 @@ mod tests {
         );
     }
 
-    /// An app manifest laid out as steamcmd 1792617903 wrote one for a beta branch, its values
-    /// those of a sample app.
+    /// An app manifest laid out as steamcmd wrote one for a beta branch, with a sample app's values.
     const ON_TESTING: &str = "\"AppState\"\n{\n\t\"appid\"\t\t\"480\"\n\t\"StateFlags\"\t\t\"4\"\n\
         \t\"installdir\"\t\t\"Spacewar\"\n\t\"buildid\"\t\t\"1234567\"\n\
         \t\"TargetBuildID\"\t\t\"1234567\"\n\t\"InstalledDepots\"\n\t{\n\t\t\"481\"\n\t\t{\n\
@@ -628,7 +598,7 @@ mod tests {
         drop(installed("\"AppState\"\n{").unwrap_err());
     }
 
-    /// steamcmd 1792617903's console fetching a build, then fetching it again.
+    /// steamcmd's console fetching a build, then fetching it again.
     const FETCHED: &str = "Logging in user 'build_bot' [U:1:1] to Steam Public...OK\n\
         Waiting for user info...OK\n\
         \u{20}Update state (0x61) downloading, progress: 62.17 (979400546 / 1575439958)\n\
@@ -685,7 +655,7 @@ mod tests {
         );
     }
 
-    /// What steamcmd 1792617903 added to its content log, and nothing to its console, cancelling a
+    /// What steamcmd added to its content log, and nothing to its console, cancelling a
     /// fetch of the default branch while it remembered a beta branch whose password it lacked.
     /// Another app's lines are among them.
     const CANCELLED: &str = "[2026-10-28 16:33:50] AppID 480 App update changed : Running Update,Reconfiguring,\n\

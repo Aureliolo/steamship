@@ -50,7 +50,6 @@ const VERSION: &str = "VERSION";
 /// Where a way names the release the version is, as its archives' address begins.
 const RELEASE: &str = "RELEASE";
 
-/// The release's address, with the version to fill in.
 const RELEASE_URL: &str = "https://github.com/Aureliolo/steamship/releases/download/vVERSION";
 
 struct Way {
@@ -58,12 +57,10 @@ struct Way {
     name: &'static str,
     command: &'static str,
     note: &'static str,
-    /// The archive itself, for a way that is downloading one.
     link: Option<&'static str>,
 }
 
 impl Way {
-    /// `text` with the release and the version it names filled in.
     fn filled(text: &str, version: &str) -> String {
         text.replace(RELEASE, RELEASE_URL).replace(VERSION, version)
     }
@@ -174,7 +171,6 @@ const SUB: &str = "steamship runs Valve's own steamcmd with your own build scrip
 const SMALLPRINT: &str = "MIT or Apache-2.0, at your option. Not affiliated with or endorsed by \
                           Valve. Steam and Steamworks are trademarks of Valve Corporation.";
 
-/// The front page, as the site's HTML.
 #[must_use]
 pub fn html(version: &str) -> String {
     let mut page = format!(
@@ -209,18 +205,14 @@ pub fn html(version: &str) -> String {
 /// The way chosen when the reader's system is not known: Cargo installs on every one.
 const ANYWHERE: &str = "cargo";
 
-/// Chooses the way for the reader's system, where the browser says what it is. Without it, or on
-/// a system it cannot place, the page stays on Cargo.
 const BY_SYSTEM: &str = "<script>(function(){var n=navigator,s=((n.userAgentData&&\
                          n.userAgentData.platform)||n.platform||n.userAgent||'').toLowerCase(),\
                          w=/win/.test(s)?'winget':/mac|linux|x11/.test(s)?'homebrew':'',\
                          e=w&&document.getElementById('pick-'+w);if(e){e.checked=true;}})();\
                          </script>";
 
-/// The ways to install, one chip each, and the command for the one chosen: radio inputs and
-/// sibling selectors, so choosing needs no script, and a few lines of it only choose first for
-/// the reader's system. The rules tying each input to its chip and its panel are made here with
-/// them, so a way added above cannot outrun the stylesheet.
+/// The ways to install and the command for the one chosen. The rules tying each input to its
+/// chip and panel are made here with them, so a way added above cannot outrun the stylesheet.
 fn picker(version: &str) -> String {
     let mut inputs = String::new();
     let mut chips = String::new();
@@ -261,7 +253,6 @@ fn picker(version: &str) -> String {
     )
 }
 
-/// The front page as markdown.
 #[must_use]
 pub fn text(version: &str) -> String {
     let mut page =

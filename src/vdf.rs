@@ -1,9 +1,8 @@
 //! Valve's `KeyValues` text format, as steamcmd reads build scripts and serves its manifests.
 //!
-//! Build scripts hold Windows paths such as `"..\content\"`, and steamcmd reads them literally,
-//! so a backslash is an ordinary character here and a quoted string ends at the next quote.
-//! Anything this reader does not know how steamcmd treats (`#include`, `#base`, `[$WIN32]`
-//! conditions) is refused rather than guessed at.
+//! Build scripts hold Windows paths such as `"..\content\"` that steamcmd reads literally, so a
+//! backslash is an ordinary character and a quoted string ends at the next quote. Anything whose
+//! treatment by steamcmd is unknown (`#include`, `#base`, `[$WIN32]` conditions) is refused.
 
 use std::error::Error;
 use std::fmt;
@@ -30,8 +29,7 @@ pub struct Pair {
 }
 
 impl Block {
-    /// Every value under `key`, in order. Keys match regardless of case, as they do in Valve's
-    /// reader, and a key may repeat (`FileMapping` does).
+    /// Keys match regardless of case, as in Valve's reader, and a key may repeat (`FileMapping` does).
     pub fn all<'block>(&'block self, key: &str) -> impl Iterator<Item = &'block Value> {
         self.pairs
             .iter()
@@ -81,9 +79,6 @@ impl fmt::Display for ParseError {
 
 impl Error for ParseError {}
 
-/// Reads a whole document: the pairs at its top level, which is one `"AppBuild"` block for a
-/// script and several blocks for a manifest.
-///
 /// # Errors
 ///
 /// Anything that is not well-formed `KeyValues`, or that uses a feature this reader refuses.
@@ -96,8 +91,6 @@ pub fn parse(text: &str) -> Result<Block, ParseError> {
     reader.pairs(0)
 }
 
-/// Writes `block` back out in the layout Valve's own files use.
-///
 /// # Errors
 ///
 /// Text that would not read back as written: a double quote, which the format cannot hold, or
@@ -224,7 +217,6 @@ impl<'text> Reader<'text> {
         }
     }
 
-    /// Moves past whitespace and `//` comments.
     fn skip(&mut self) {
         loop {
             let trimmed = self.rest.trim_start_matches([' ', '\t', '\r', '\n']);
@@ -273,7 +265,6 @@ impl<'text> Reader<'text> {
         }
     }
 
-    /// Places `at`, a tail of the text, by line and character.
     fn error_at(&self, at: &str, reason: &str) -> ParseError {
         let read = self.whole.len().saturating_sub(at.len());
         let before = self.whole.get(..read).unwrap_or_default();

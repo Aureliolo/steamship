@@ -67,9 +67,6 @@ fn a_build_that_is_not_a_number_says_what_a_build_id_is() {
     );
 }
 
-/// A steamcmd that fetches app 1000 as steamcmd 1792617903 did: it records the build,
-/// `STEAMSHIP_FAKE_BUILD` or 4242, and the branch `-beta` names in the folder it was given, and
-/// says the app is installed. It keeps what it was started with in `args`.
 const FETCHES: &str = "#!/bin/sh\n\
     echo \"$*\" > \"$HOME/args\"\n\
     folder=; beta=\n\
@@ -129,7 +126,6 @@ fn the_build_live_on_a_branch_is_fetched_into_a_folder_of_its_own_and_named_with
         })
     );
 
-    // The default branch, for another system, into a folder of the caller's.
     let into = tempfile::tempdir().unwrap();
     let chosen = into.path().join("play");
     let (default, said, _) = fetching(
@@ -155,7 +151,6 @@ fn the_build_live_on_a_branch_is_fetched_into_a_folder_of_its_own_and_named_with
         "{said}"
     );
 
-    // Fetched again, the folder is checked and updated in place.
     let (again, again_said, again_why) = fetching(
         home.path(),
         &[
@@ -394,7 +389,6 @@ fn a_fetch_is_refused_before_steamcmd_for_a_branch_it_cannot_fetch_or_a_folder_n
     }
     assert_eq!(fs::read_to_string(other.join("notes.txt")).unwrap(), "mine");
 
-    // An empty variable gives no password.
     let (empty, _, empty_said) = fetching(
         home.path(),
         &["1000", "--branch", "friends"],
@@ -403,7 +397,6 @@ fn a_fetch_is_refused_before_steamcmd_for_a_branch_it_cannot_fetch_or_a_folder_n
     assert_eq!(empty, Some(2_i32), "{empty_said}");
     assert!(empty_said.contains(refusal), "{empty_said}");
 
-    // Nor does Enter alone at the prompt.
     let (entered, _, entered_said) = fetching_typed(
         home.path(),
         &["1000", "--branch", "friends"],
@@ -426,13 +419,6 @@ fn a_fetch_is_refused_before_steamcmd_for_a_branch_it_cannot_fetch_or_a_folder_n
     assert!(!stderr.contains("holds files and no build"), "{stderr}");
 }
 
-/// A steamcmd that logs in, waits at its console for a command as steamcmd 1792617903 does, and
-/// echoes it there as that console does. Typed the fetch of app 1000's friends branch with the
-/// password `STEAMSHIP_FAKE_PASSWORD` or `open-sesame`, it records build 4100 of that branch in
-/// its folder and says the app is installed. With any other, it refuses the password in
-/// steamcmd's words. It then waits at the
-/// console again, and keeps what it was started with in `args`, what was typed in `typed`, and
-/// what was typed last in `quit`.
 const TYPED_FETCHES: &str = "#!/bin/sh\n\
     echo \"$*\" > \"$HOME/args\"\n\
     folder=\n\
@@ -492,12 +478,10 @@ fn the_password_of_a_branch_is_typed_into_steamcmds_console_and_kept_when_asked(
         "{said}"
     );
 
-    // The kept password opens the branch next time.
     let (again, again_said) = fetching_said(home.path(), &named, &[]);
     assert_eq!(again, Some(0_i32), "{again_said}");
     assert!(again_said.contains("kept in"), "{again_said}");
 
-    // A wrong one given is refused, and neither kept nor the kept one forgotten.
     let wrong = [("STEAMSHIP_BRANCH_PASSWORD", "open-barley")];
     let (refused, refused_said) = fetching_said(home.path(), &friends, &wrong);
     assert_eq!(refused, Some(1_i32), "{refused_said}");
@@ -509,7 +493,6 @@ fn the_password_of_a_branch_is_typed_into_steamcmds_console_and_kept_when_asked(
         "{refused_said}"
     );
 
-    // Once the branch takes another, the kept one Steam refuses is forgotten.
     let changed = [("STEAMSHIP_FAKE_PASSWORD", "open-millet")];
     let (stale, stale_said) = fetching_said(home.path(), &named, &changed);
     assert_eq!(stale, Some(1_i32), "{stale_said}");
@@ -561,7 +544,6 @@ fn a_kept_branch_password_steam_refuses_is_forgotten_and_says_so_as_json() {
     assert!(!format!("{stdout}{stderr}").contains("open-sesame"));
 }
 
-/// [`fetching`], with everything it printed on either stream as one text.
 fn fetching_said(home: &Path, args: &[&str], variables: &[(&str, &str)]) -> (Option<i32>, String) {
     let (code, stdout, stderr) = fetching(home, args, variables);
     (code, format!("{stdout}{stderr}"))

@@ -69,8 +69,6 @@ fn steamship_command() -> Command {
     command
 }
 
-/// `steamship` with `args`, `STEAMSHIP_HOME` set to `home` (or with no environment at all), and
-/// `variables` set besides.
 fn steamship(
     args: &[&str],
     home: Option<&Path>,
@@ -79,7 +77,6 @@ fn steamship(
     steamship_in(Path::new("."), args, home, variables)
 }
 
-/// [`steamship`], run in `folder`.
 fn steamship_in(
     folder: &Path,
     args: &[&str],
@@ -89,7 +86,6 @@ fn steamship_in(
     outcome(&run::output(&mut set_up(folder, args, home, variables)).unwrap())
 }
 
-/// [`steamship`] in `home`, with `typed` piped to it as a script would type it.
 fn steamship_typing(
     args: &[&str],
     home: &Path,
@@ -113,7 +109,6 @@ fn steamship_typing(
     outcome(&child.wait_with_output().unwrap())
 }
 
-/// Its exit code, and what it wrote to standard output and standard error.
 fn outcome(output: &Output) -> (Option<i32>, String, String) {
     (
         output.status.code(),
@@ -122,7 +117,6 @@ fn outcome(output: &Output) -> (Option<i32>, String, String) {
     )
 }
 
-/// steamship with `args` in `folder`, as [`steamship`] runs it.
 fn set_up(
     folder: &Path,
     args: &[&str],
@@ -179,8 +173,6 @@ fn shell() -> PathBuf {
         .unwrap()
 }
 
-/// The first failure steamship reported, without the cross before it. When it reported none,
-/// all it wrote, for the assertion to show.
 fn failure(stderr: &str) -> &str {
     stderr
         .lines()
@@ -188,7 +180,6 @@ fn failure(stderr: &str) -> &str {
         .unwrap_or(stderr)
 }
 
-/// A home that records the pinned steamcmd as installed, with `files` in its inventory.
 fn recorded(files: &str) -> tempfile::TempDir {
     let home = tempfile::tempdir().unwrap();
     let pinned = Manifest::pinned(Platform::THIS).unwrap();
@@ -271,7 +262,6 @@ fn completions_are_printed_for_each_shell_and_name_every_command() {
     }
 }
 
-/// What Explorer, Properties and Task Manager show for steamship.exe, as Windows reads it back.
 #[cfg(windows)]
 #[test]
 fn the_windows_program_carries_its_icon_and_version_details() {
@@ -314,7 +304,6 @@ fn the_windows_program_carries_its_icon_and_version_details() {
     );
 }
 
-/// A home with a login saved where steamcmd keeps it on this system, for `build_bot`, remembered.
 fn saved_login(home: &Path) {
     let config = steamcmd::saved_login(home, Platform::THIS);
     fs::create_dir_all(config.parent().unwrap()).unwrap();
@@ -322,22 +311,18 @@ fn saved_login(home: &Path) {
     fs::write(home.join("account"), "build_bot\n").unwrap();
 }
 
-/// A home with the login `saved_login` makes, whose steamcmd keeps what it was started with in
-/// `args`, says `said` and exits `code`.
 fn checking(said: &str, code: u8) -> tempfile::TempDir {
     let home = answering(said, code);
     saved_login(home.path());
     home
 }
 
-/// [`checking`] with no login saved.
 fn answering(said: &str, code: u8) -> tempfile::TempDir {
     faked_with(&format!(
         "#!/bin/sh\necho \"$*\" > \"$HOME/args\"\nprintf '%s\\r\\n' '{said}'\nexit {code}\n"
     ))
 }
 
-/// The login `saved_login` makes, packed as `steamship ci` packs it, on 2026-09-28.
 fn packed_login() -> String {
     let home = tempfile::tempdir().unwrap();
     let config = steamcmd::saved_login(home.path(), Platform::THIS);
@@ -348,10 +333,6 @@ fn packed_login() -> String {
     login.packed("2026-09-28").to_string()
 }
 
-/// A steamcmd that, asked for app 1000's info, prints it as [`app_info`] does with the
-/// `ReleaseState` `state`, and asked to build, in the same run or alone, has Valve build the upload
-/// as `BuildID` 4242, as [`BUILT`] does, and adds a line to `builds` in the home. Each run adds its
-/// arguments to `runs` there.
 fn released_as(state: &str) -> String {
     format!(
         "#!/bin/sh\n\
@@ -372,8 +353,6 @@ fn released_as(state: &str) -> String {
     )
 }
 
-/// A steamcmd that prints app 1000's info as [`released_as`] does, cut off after the app's name,
-/// and asked to build has Valve build the upload as `BuildID` 4242.
 const CUT_OFF: &str = "#!/bin/sh\n\
     case \" $* \" in *' +run_app_build '*)\n\
     output=\"$HOME/apps/1000/output\"\n\
@@ -384,12 +363,9 @@ const CUT_OFF: &str = "#!/bin/sh\n\
     echo 'AppID : 1000, change number : 5/5, last change : Tue Sep 29 20:07:48 2026 '\n\
     printf '\"1000\"\\n{\\n\\t\"common\"\\n\\t{\\n\\t\\t\"name\"\\t\\t\"Spacewar\"\\n'\n";
 
-/// What steamship says of the info [`CUT_OFF`] prints.
 const CUT_OFF_SAID: &str = "steamcmd printed app info for app 1000 that cannot be read (line 6, \
                             column 1: a block is missing its closing })";
 
-/// The one line of JSON a `--json` command printed on standard output, which must be all there
-/// is.
 fn summary_of(stdout: &str) -> serde_json::Value {
     let mut lines = stdout.lines();
     let line = lines.next().unwrap_or_default();
@@ -397,12 +373,10 @@ fn summary_of(stdout: &str) -> serde_json::Value {
     serde_json::from_str(line).unwrap()
 }
 
-/// The value at the JSON pointer `path` in `line`, or null when there is none.
 fn at(line: &serde_json::Value, path: &str) -> serde_json::Value {
     line.pointer(path).cloned().unwrap_or_default()
 }
 
-/// The text at the JSON pointer `path` in `line`, or nothing when it is not text.
 fn text_at(line: &serde_json::Value, path: &str) -> String {
     line.pointer(path)
         .and_then(serde_json::Value::as_str)
@@ -410,9 +384,6 @@ fn text_at(line: &serde_json::Value, path: &str) -> String {
         .to_owned()
 }
 
-/// A home whose recorded steamcmd is a script that prints what it was started with and exits
-/// with `STEAMSHIP_FAKE_EXIT`, or 0. With `STEAMSHIP_FAKE_CHANGE` set it first changes itself, as
-/// an update would. With `STEAMSHIP_FAKE_SAVED` set it logs in with the login it saved.
 fn faked() -> tempfile::TempDir {
     faked_with(
         "#!/bin/sh\n\
@@ -426,7 +397,6 @@ fn faked() -> tempfile::TempDir {
     )
 }
 
-/// A home whose recorded steamcmd is `script`.
 fn faked_with(script: &str) -> tempfile::TempDir {
     use steamship::digest;
 
@@ -464,27 +434,21 @@ fn write_program(program: &Path, script: &str) {
     fs::write(program, script).unwrap();
 }
 
-/// steamship on a terminal of its own, as a person runs it, with what it shows read as it comes.
 struct Session {
     terminal: Option<Terminal>,
     input: Box<dyn Write>,
     chunks: mpsc::Receiver<Vec<u8>>,
     reader: Reader,
-    /// The lines shown so far, and the one being written.
     shown: String,
     pending: String,
 }
 
 impl Session {
-    /// Starts `line` in the system's shell on a terminal, in a home of its own with no account in
-    /// the environment and GitHub never asked for a newer steamship.
     fn start(line: &str, home: &Path) -> Self {
         Self::start_with(line, home, &[("STEAMSHIP_NO_UPDATE_CHECK", "1")])
     }
 
-    /// [`Session::start`], with `variables` set instead.
-    /// On Windows, a home with a fake steamcmd takes its line in Git's `sh`, as on Unix, and any
-    /// other in `cmd`.
+    /// [`Session::start`] with `variables` set instead. On Windows, a home with a fake steamcmd takes its line in Git's `sh`, as on Unix.
     fn start_with(line: &str, home: &Path, variables: &[(&str, &str)]) -> Self {
         #[cfg(windows)]
         let fake = home.join(install::FOLDER).join("steamcmd.sh").is_file();
@@ -552,25 +516,20 @@ impl Session {
         }
     }
 
-    /// Everything shown so far.
     fn seen(&self) -> String {
         format!("{}{}", self.shown, self.pending)
     }
 
-    /// Reads on until `text` has been shown, or fails the test after half a minute.
     fn wait_for(&mut self, text: &str) {
         self.wait_until(text, |seen| seen.contains(text));
     }
 
-    /// Reads on until `text` has been shown once more than it has so far.
     #[cfg(unix)]
     fn wait_for_another(&mut self, text: &str) {
         let shown = self.seen().matches(text).count();
         self.wait_until(text, |seen| seen.matches(text).count() > shown);
     }
 
-    /// Reads on until what has been shown is `done`, or fails the test after half a minute saying
-    /// that `text` never was.
     fn wait_until<Done>(&mut self, text: &str, done: Done)
     where
         Done: Fn(&str) -> bool,
@@ -599,13 +558,11 @@ impl Session {
         self.input.flush().unwrap();
     }
 
-    /// The shell's terminal, to wait for.
     const fn end(&mut self) -> Terminal {
         self.terminal.take().unwrap()
     }
 }
 
-/// A home in which GitHub was last found, a moment ago, to have steamship 99.0.0 out.
 fn told_of_99() -> tempfile::TempDir {
     let home = tempfile::tempdir().unwrap();
     let now = SystemTime::now()
@@ -653,7 +610,6 @@ fn a_newer_steamship_is_not_told_in_a_log() {
     assert!(!stdout.contains("99.0.0"), "{stdout}");
 }
 
-/// A game's scripts and content, committed or not, in a folder named the way a gate worktree is.
 fn project(committed: bool) -> (tempfile::TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("gate (x86) 1a2b");
@@ -692,7 +648,6 @@ fn upload(
     steamship(&args, Some(home), variables)
 }
 
-/// A token that logs the account in without a password, and a value from its local settings.
 const SECRETS: [&str; 2] = [
     "eyJhbGciOiJFZERTQSJ9.token.that.logs.in.without.a.password",
     "localconfig_secret_value_0123456789",
@@ -737,8 +692,6 @@ fn assert_no_secret_in(what: &str, contents: &[u8]) {
     }
 }
 
-/// A Workshop item's script, content and preview, in a folder named the way a gate worktree is;
-/// `extra` goes into the script as it is.
 fn workshop_item(extra: &str) -> (tempfile::TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let folder = temp.path().join("my game (x86)").join("workshop");
@@ -758,7 +711,6 @@ fn workshop_item(extra: &str) -> (tempfile::TempDir, PathBuf) {
 
 const KEY: &str = "0123456789abcdef0123456789abcdef";
 
-/// The variables that give a test a Web API key, no update check and a stand-in at `host`.
 const fn web_api_variables(host: &str) -> [(&'static str, &str); 3] {
     [
         ("STEAMSHIP_WEB_API_KEY", KEY),
@@ -772,17 +724,13 @@ const APPS: &str = r#"{"applist": {"apps": {"app": [
     {"appid": 1000030, "app_type": "game", "app_name": "Nocturne"}
 ]}}}"#;
 
-/// `GetAppBetas` and `GetAppBuilds` answering with one branch and one build.
 const BETAS: &str = r#"{"response": {"result": 1, "betas": {"testing": {"BuildID": 7}}}}"#;
 const BUILDS: &str = r#"{"response": {"builds": {"7": {"Description": "0.1.0"}}}}"#;
 
-/// `SetAppBuildLive` answering that the build is live.
 const SET_LIVE: &str = r#"{"response": {"result": 1}}"#;
 
-/// A stand-in for Steam's partner Web API on this machine, which a debug build of steamship is
-/// sent to through `STEAMSHIP_WEB_API_STAND_IN`. It answers one request with each status and body
-/// in `answers`, in turn, and hands over each request it read. A status can carry header lines
-/// after it, as Steam's service methods give their result in one.
+/// A stand-in for Steam's partner Web API, which a debug build is sent to through `STEAMSHIP_WEB_API_STAND_IN`.
+/// A status can carry header lines after it, as Steam's service methods give their result in one.
 fn web_api<Body>(answers: Vec<(&'static str, Body)>) -> (String, mpsc::Receiver<String>)
 where
     Body: AsRef<[u8]> + Send + 'static,
@@ -790,7 +738,6 @@ where
     web_api_answering(|_| answers)
 }
 
-/// `web_api`, with answers that `script` writes knowing the stand-in's own address.
 fn web_api_answering<Body, Script>(script: Script) -> (String, mpsc::Receiver<String>)
 where
     Body: AsRef<[u8]> + Send + 'static,
@@ -849,8 +796,6 @@ fn logout(home: &Path) {
     drop(steamship(&["logout"], Some(home), &[]));
 }
 
-/// `steamship login --web-api-key-only` with the Web API at `host`, `typed` piped to its prompt, and
-/// `variables` set besides.
 fn login_with_key(
     home: &Path,
     host: &str,
@@ -865,8 +810,6 @@ fn login_with_key(
     )
 }
 
-/// [`project`], committed with `content/game.dll` importing `dlls`, and `snapshot` as the
-/// settings snapshot beside the script when given.
 fn shipping_dll(dlls: &[&str], snapshot: Option<&str>) -> (tempfile::TempDir, PathBuf) {
     let (temp, script) = project(false);
     let root = script.parent().unwrap().parent().unwrap().to_path_buf();
@@ -883,8 +826,6 @@ fn shipping_dll(dlls: &[&str], snapshot: Option<&str>) -> (tempfile::TempDir, Pa
 const NEEDS_VC: &str = "game.dll: imports vcruntime140.dll, which VC 2015 Redist, VC 2017 \
                         Redist, VC 2019 Redist or VC 2022 Redist installs";
 
-/// Tidal Mill Inn's achievement records, a games-kit mod's, with the cellar's in a set and an
-/// icon for each.
 const INN_RECORDS: &str = r#"[
     {"type": "stat", "id": "base:floors", "steam": "floors", "kind": "int"},
     {"type": "achievement_set", "id": "base:cellar", "steam": 1, "name": "The Cellar"},
@@ -897,7 +838,6 @@ const INN_RECORDS: &str = r#"[
      "icon_locked": "icons/first_anchor_locked.png"}
 ]"#;
 
-/// Its German catalogue.
 const INN_GERMAN: &str = "msgid \"\"\nmsgstr \"Language: de\\n\"\n\n\
     msgctxt \"achievement.name\"\nmsgid \"base:five_levels\"\nmsgstr \"F\u{fc}nf Runden\"\n\n\
     msgctxt \"achievement.description\"\nmsgid \"base:five_levels\"\n\
@@ -907,7 +847,6 @@ const INN_GERMAN: &str = "msgid \"\"\nmsgstr \"Language: de\\n\"\n\n\
     msgstr \"Gib die erste Schleuse eines Mahlwerks frei.\"\n\n\
     msgctxt \"achievement_set.name\"\nmsgid \"base:cellar\"\nmsgstr \"Der Keller\"\n";
 
-/// A square icon of `size` pixels: a field of `shade` with a light square in its middle.
 fn icon_png(size: u32, shade: u8) -> Vec<u8> {
     let quarter = size.checked_div(4).unwrap();
     let middle = quarter..size.saturating_sub(quarter);
@@ -925,7 +864,6 @@ fn icon_png(size: u32, shade: u8) -> Vec<u8> {
     bytes.into_inner()
 }
 
-/// A rich presence file for `language`, its tokens given as VDF pairs.
 fn presence_file(folder: &Path, language: &str, tokens: &str) -> String {
     let path = folder.join(format!("rich_presence_{language}.vdf"));
     fs::write(
@@ -938,26 +876,20 @@ fn presence_file(folder: &Path, language: &str, tokens: &str) -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// `GetAppBetas` as Steam answered for Falcon Ridge Overseer.
 const DESCRIBED: &str = r#"{"response": {"betas": {
     "public": {"BuildID": 20000001, "Description": "Public default branch", "ReqPassword": 0},
     "testing": {"BuildID": 20000099, "Description": "test1", "ReqPassword": 1}
 }, "result": 1, "message": ""}}"#;
 
-/// `UpdateAppBranchDescription` as Steam answered it.
 const UPDATED: &str =
     r#"{"response": {"result": 1, "message": "Successfully updated beta branch description"}}"#;
 
-/// `GetAppBetas` showing build 4242 live on the default branch and testing, and 4100 on a branch
-/// that takes a password.
 const FETCHABLE: &str = r#"{"response": {"result": 1, "betas": {
     "public": {"BuildID": 4242},
     "testing": {"BuildID": 4242, "Description": "0.3.0"},
     "friends": {"BuildID": 4100, "ReqPassword": 1}
 }}}"#;
 
-/// `steamship fetch` with `args` from a home whose steamcmd is `home`'s, with the Web API
-/// answering [`FETCHABLE`] once, and `variables` set besides.
 fn fetching(
     home: &Path,
     args: &[&str],
@@ -966,7 +898,6 @@ fn fetching(
     fetching_typed(home, args, variables, None)
 }
 
-/// [`fetching`], with `typed`, when given, piped to it as a script would type it.
 fn fetching_typed(
     home: &Path,
     args: &[&str],
@@ -988,8 +919,6 @@ fn fetching_typed(
     )
 }
 
-/// The start of a PNG `width` by `height`: its signature, header and end, which is all that is
-/// read of it.
 fn png_header(width: u32, height: u32) -> Vec<u8> {
     let mut png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec();
     png.extend_from_slice(&width.to_be_bytes());
@@ -999,8 +928,6 @@ fn png_header(width: u32, height: u32) -> Vec<u8> {
     png
 }
 
-/// A game laid out as games-kit lays one out, with `toml` as its `steamship.toml` when given,
-/// committed and pushed to an origin of its own beside it, and the game's folder.
 fn pushed_game(toml: Option<&str>) -> (tempfile::TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("inn");
@@ -1058,7 +985,6 @@ fn pushed_game(toml: Option<&str>) -> (tempfile::TempDir, PathBuf) {
     (temp, root)
 }
 
-/// Commits everything in the game at `root` and pushes it to its origin.
 fn pushed(root: &Path, message: &str) {
     git(root, &["add", "--all"]);
     commit(root, message);
@@ -1074,21 +1000,17 @@ fn pushed(root: &Path, message: &str) {
     );
 }
 
-/// `given`, relative to the game at `root`, as a message of [`in_game`]'s run spells it. The run's
-/// current folder is the one the system reports, which on macOS reads a temporary folder's
-/// `/var` as `/private/var`.
+/// The run's current folder is the one the system reports, which on macOS reads `/var` as `/private/var`.
 fn spelt(root: &Path, given: &str) -> String {
     #[cfg(unix)]
     let root = fs::canonicalize(root).unwrap();
     root.join(given).display().to_string()
 }
 
-/// `steamship` with `args` in the game at `root`, with its own home.
 fn in_game(root: &Path, args: &[&str]) -> (Option<i32>, String, String) {
     in_game_with(root, args, &[])
 }
 
-/// [`in_game`] with `variables` set too.
 fn in_game_with(
     root: &Path,
     args: &[&str],
@@ -1101,13 +1023,10 @@ fn in_game_with(
     steamship_in(root, args, Some(&home), &set)
 }
 
-/// The leaderboard [`LEADERBOARDS`] answers with, as a games-kit record.
 const INN_BOARDS: &str = r#"[{"type": "leaderboard", "id": "base:gold", "steam": "gold",
     "name": "Gold", "sort": "descending", "display": "numeric", "upload": "keep_best",
     "details": 1, "trusted_writes": true}]"#;
 
-/// A stand-in for the Web API refusing each of `count` requests, for a command whose part before
-/// Steam is what is tested.
 fn refusing_web_api(count: usize) -> String {
     web_api(vec![("403 Forbidden", "{}"); count]).0
 }
@@ -1127,12 +1046,8 @@ fn the_help_names_allow_ungreen_and_says_players_update_to_a_rolled_back_build()
     }
 }
 
-/// A demo's settings snapshot's `common` section, typed Demo under the full game.
 const DEMO_TYPED: &str = "\t\t\"type\"\t\t\"Demo\"\n\t\t\"parent\"\t\t\"1000050\"\n";
 
-/// Gives the game at `root` a demo in `steam/demo`: app 1000070 setting `testing` live, its one
-/// depot 1000071 shipping everything under `content_root`, and a settings snapshot whose `common`
-/// section is `common`.
 fn with_demo(root: &Path, content_root: &str, common: &str) {
     let demo = root.join("steam").join("demo");
     fs::create_dir_all(&demo).unwrap();

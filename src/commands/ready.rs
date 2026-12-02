@@ -21,7 +21,6 @@ use super::exit::fail;
 use super::key::answer_redactor;
 use super::upload::redacted;
 
-/// How this steamship was installed, which is how it is upgraded.
 pub(crate) fn installed() -> Installed {
     // Homebrew and winget run steamship through a link to where they keep it.
     env::current_exe().map_or(Installed::Archive, |program| {
@@ -29,8 +28,7 @@ pub(crate) fn installed() -> Installed {
     })
 }
 
-/// The account named with `--account` or `STEAMSHIP_ACCOUNT`, where an empty name is none: a CI
-/// hands a secret it does not have over as an empty variable.
+/// A CI hands a secret it does not have over as an empty variable.
 pub(crate) fn named(account: Option<&str>) -> Option<&str> {
     account.filter(|name| !name.is_empty())
 }
@@ -41,7 +39,6 @@ pub(crate) fn home() -> Result<PathBuf, ExitCode> {
         .map_err(|error| fail(&error, FAILED))
 }
 
-/// The home, held once any other steamship using it has finished.
 pub(crate) fn hold(home: &Path) -> Result<install::Held, ExitCode> {
     let mut waiting = None;
     let held = install::hold(home, || {
@@ -64,13 +61,10 @@ pub(crate) fn hold(home: &Path) -> Result<install::Held, ExitCode> {
     held.map_err(|error| fail(&error, FAILED))
 }
 
-/// The home, held until the returned [`install::Held`] is dropped, and the pinned steamcmd in it,
-/// installed or verified.
 pub(crate) fn ready() -> Result<(install::Held, PathBuf, Manifest), ExitCode> {
     ready_telling(|_| {})
 }
 
-/// As [`ready`], and hands `told` the text it printed when steamcmd cannot be used.
 pub(crate) fn ready_telling(
     told: impl FnOnce(&str),
 ) -> Result<(install::Held, PathBuf, Manifest), ExitCode> {
@@ -103,13 +97,12 @@ pub(crate) fn ready_telling(
     Ok((held, home, manifest))
 }
 
-/// Says why steamcmd cannot be used and answers its exit code. The text names files in steamcmd's
-/// folder, so it goes through the redactor of this machine's login when one can be built.
+/// The text names files in steamcmd's folder, so it goes through the redactor of this machine's
+/// login when one can be built.
 pub(crate) fn steamcmd_failed(error: &install::Error) -> ExitCode {
     steamcmd_fault(error).0
 }
 
-/// As [`steamcmd_failed`], and also answers the text it printed.
 pub(crate) fn steamcmd_fault(error: &install::Error) -> (ExitCode, String) {
     let text = error.to_string();
     let shown =
@@ -122,8 +115,8 @@ pub(crate) fn steamcmd_fault(error: &install::Error) -> (ExitCode, String) {
     (ExitCode::from(STEAMCMD), shown)
 }
 
-/// Where the account came from, which is what `login` shows of it: its name is never printed,
-/// being half of what logs it in, and output like this ends up in logs that others read.
+/// Its name is never printed, being half of what logs it in, and output like this ends up in logs
+/// that others read.
 #[derive(Debug, Clone, Copy)]
 enum Source {
     Named,
@@ -131,8 +124,6 @@ enum Source {
     Typed,
 }
 
-/// The account named on the command line or in the environment, or else the one remembered.
-/// With `ask`, and a person at a terminal, the account's name is asked for when there is none.
 fn account(named: Option<&str>, ask: bool) -> Result<(Account, Source), ExitCode> {
     if let Some(name) = named {
         let account = Account::parse(name).map_err(|error| fail(&error, REFUSED))?;
@@ -156,8 +147,6 @@ fn account(named: Option<&str>, ask: bool) -> Result<(Account, Source), ExitCode
     }
 }
 
-/// The account a command runs as, and the login a CI handed over, if it did. A handed-over
-/// login's account is the one used unless another is named.
 pub(crate) fn run_as(named: Option<&str>) -> Result<(Option<ci::Login>, Account), ExitCode> {
     let packed = packed_login()?;
     let account = match (&packed, named) {
@@ -167,8 +156,6 @@ pub(crate) fn run_as(named: Option<&str>) -> Result<(Option<ci::Login>, Account)
     Ok((packed, account))
 }
 
-/// The account for `login` and `ci`, asked for at a terminal when none is known. Says whether it
-/// was named or remembered, and nothing for one typed.
 pub(crate) fn account_shown(named: Option<&str>) -> Result<Account, ExitCode> {
     let (account, source) = account(named, true)?;
     match source {
@@ -179,7 +166,6 @@ pub(crate) fn account_shown(named: Option<&str>) -> Result<Account, ExitCode> {
     Ok(account)
 }
 
-/// The login a CI handed over in `STEAMSHIP_LOGIN`, packed by `steamship ci`, if it did.
 pub(crate) fn packed_login() -> Result<Option<ci::Login>, ExitCode> {
     let Some(value) = env::var_os(ci::VARIABLE).filter(|value| !value.is_empty()) else {
         return Ok(None);
@@ -195,7 +181,6 @@ pub(crate) fn packed_login() -> Result<Option<ci::Login>, ExitCode> {
     Ok(Some(login))
 }
 
-/// Puts a login handed over in `STEAMSHIP_LOGIN` where steamcmd looks for it in `home`.
 pub(crate) fn restore(packed: Option<&ci::Login>, home: &Path) -> Result<(), ExitCode> {
     if let Some(packed) = packed {
         drop(
@@ -207,9 +192,8 @@ pub(crate) fn restore(packed: Option<&ci::Login>, home: &Path) -> Result<(), Exi
     Ok(())
 }
 
-/// Says Steam refused the login, and how to log in again: for one handed over in
-/// `STEAMSHIP_LOGIN`, with the day it was packed, since the token in it may simply have expired.
-/// `reason` is as steamcmd wrote it, and what is shown has the secrets of `redactor` taken out.
+/// A handed-over login is shown with the day it was packed, since its token may simply have
+/// expired.
 pub(crate) fn login_refused(
     reason: &str,
     redactor: &Redactor,
@@ -218,7 +202,6 @@ pub(crate) fn login_refused(
     login_refusal(reason, redactor, packed).0
 }
 
-/// As [`login_refused`], and also answers the text it printed.
 pub(crate) fn login_refusal(
     reason: &str,
     redactor: &Redactor,
@@ -250,8 +233,6 @@ pub(crate) fn login_refusal(
     (code, format!("not logged in: {said}"))
 }
 
-/// The exit code for what Steam made of the saved login, or of the one handed over in `packed`.
-/// It says why when Steam did not take the login.
 pub(crate) fn verdict(
     judged: conversation::Login,
     redactor: &Redactor,
@@ -269,10 +250,7 @@ pub(crate) fn verdict(
     }
 }
 
-/// Steam's logs of a failed run, as collapsed groups in a GitHub Actions job's log: `files` as
-/// they are, what was `captured` without being saved, then what steamcmd `added` to its own logs
-/// this run, all of it redacted. The action's own home goes when the job ends, so this is the
-/// only look at them there is.
+/// The action's own home goes when the job ends, so this is the only look at them there is.
 pub(crate) fn dump_in_actions(
     files: &[(String, PathBuf)],
     captured: &[(String, Vec<u8>)],

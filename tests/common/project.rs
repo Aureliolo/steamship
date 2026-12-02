@@ -4,10 +4,8 @@
 use std::fs;
 use std::path::PathBuf;
 
-/// A game's folder, in a temporary folder of its own.
 #[derive(Debug)]
 pub struct Project {
-    /// Deletes both folders when the project is dropped.
     pub temp: tempfile::TempDir,
     pub root: PathBuf,
 }
@@ -19,11 +17,9 @@ impl Default for Project {
 }
 
 impl Project {
-    /// The game's folder, `gate (x86) 1a2b`, made in a temporary folder.
-    ///
     /// # Panics
     ///
-    /// When either folder cannot be made.
+    /// Fails the test.
     #[must_use]
     pub fn new() -> Self {
         let temp = tempfile::tempdir().unwrap();
@@ -32,11 +28,9 @@ impl Project {
         Self { temp, root }
     }
 
-    /// Writes `contents` at `relative`, making its folders, and answers where.
-    ///
     /// # Panics
     ///
-    /// When the file or one of its folders cannot be written.
+    /// Fails the test.
     #[must_use]
     pub fn file(&self, relative: &str, contents: &[u8]) -> PathBuf {
         let path = self.root.join(relative);
@@ -45,12 +39,10 @@ impl Project {
         path
     }
 
-    /// The same, for a file nothing refers to by path afterwards.
     pub fn put(&self, relative: &str, contents: &[u8]) {
         drop(self.file(relative, contents));
     }
 
-    /// Two depots in files of their own, content for both, and a debug file to exclude.
     #[must_use]
     pub fn shipping(app_extra: &str) -> (Self, PathBuf) {
         let project = Self::new();

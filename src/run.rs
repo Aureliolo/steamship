@@ -1,13 +1,8 @@
-//! Running steamcmd: out of sight of whoever is at the machine, fed nothing on its input, heard in
-//! full, and stopped, together with everything it started, when it runs past its time.
+//! Running steamcmd: hidden, fed nothing, heard in full, and stopped with all it started on timeout.
 //!
-//! On Windows a hidden window is not enough: it still takes the keyboard. So the program runs on
-//! a desktop of its own, which Windows keeps focus from leaving, inside a job that ends every
-//! process it starts. Elsewhere it runs in a process group of its own, for the same ending.
-//!
-//! Every program steamship starts with the standard library, steamcmd outside Windows and Git and
-//! the GitHub command line everywhere, is made by [`command`] and started by [`spawn`] or
-//! [`output`].
+//! Windows runs it on a desktop of its own inside a job, since a hidden window still takes the
+//! keyboard, elsewhere a process group. [`command`] makes every program steamship starts, and
+//! [`spawn`] or [`output`] starts it.
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -31,9 +26,8 @@ use crate::windows as native;
 
 /// `program`, to be started without a console window of its own.
 ///
-/// A console program started by one that has no console, as steamship has when a scheduled task
-/// or a detached script starts it, gets a window on the screen. One started this way never does,
-/// and what it writes still reaches steamship through the streams it is given.
+/// A console program started by one that has no console gets a window on the screen, which this
+/// avoids. What it writes still reaches steamship through the streams it is given.
 #[must_use]
 pub fn command<Program>(program: Program) -> Command
 where
@@ -53,8 +47,6 @@ where
     command
 }
 
-/// Starts `command`, made by [`command`].
-///
 /// On Unix, SIGCHLD is put back to its default first, so that the program can be waited for.
 ///
 /// # Errors
@@ -73,8 +65,7 @@ pub fn spawn(command: &mut Command) -> io::Result<Child> {
     command.spawn()
 }
 
-/// Runs `command`, made by [`command`], to its end, with nothing on its input, and gives its exit
-/// status and all it wrote to each stream.
+/// Its input is empty.
 ///
 /// # Errors
 ///
@@ -117,7 +108,6 @@ impl<'file> Startup<'file> {
         }
     }
 
-    /// Whether the program has started.
     #[must_use]
     pub fn begun(&self) -> bool {
         length(self.shown_in) != self.from
@@ -139,11 +129,10 @@ impl<'file> Startup<'file> {
     }
 
     /// Empties the ready file when there is one, so that a second run waits for its own stand-in.
-    /// It makes none.
     ///
     /// # Errors
     ///
-    /// When the ready file is there and cannot be emptied.
+    /// When the ready file cannot be emptied.
     #[cfg(feature = "fake-steamcmd")]
     pub(crate) fn rearm(&self) -> io::Result<()> {
         let file = self.ready_file();
@@ -165,12 +154,11 @@ pub(crate) const READY: &str = "steamship-stand-in-ready";
 #[cfg(feature = "fake-steamcmd")]
 const READY_LOOKS: u32 = 1_200;
 
-/// While `startup`'s ready file is empty, looks at the program, and gives what a look gave once
-/// one sees it ended.
+/// Gives what a look gave once one sees the program ended.
 ///
 /// # Errors
 ///
-/// When a look fails, or when nothing is written to the ready file in [`READY_LOOKS`] looks.
+/// When a look fails, or nothing is written to the ready file in [`READY_LOOKS`] looks.
 #[cfg(feature = "fake-steamcmd")]
 fn readied<Ended, Look>(startup: Option<Startup<'_>>, look: &mut Look) -> io::Result<Option<Ended>>
 where
@@ -208,8 +196,8 @@ fn length(file: &Path) -> u64 {
 /// Runs `program` with `args` and `environment` added to steamship's, in `directory`.
 ///
 /// It is waited for at most `limit`, or until it writes one of `hopeless`: words after which it
-/// never succeeds, only waits. With a `startup`, it is stopped as well when it has not started
-/// within that limit. Stopped in any of these ways, it has no exit code.
+/// never succeeds. With a `startup`, it is stopped as well when it has not started within that
+/// limit. Stopped in any of these ways, it has no exit code.
 ///
 /// # Errors
 ///
@@ -255,10 +243,8 @@ pub fn held(allowed: &[usize], cores: usize) -> &[usize] {
     allowed.get(..cores).unwrap_or(allowed)
 }
 
-/// Holds steamship, and every program it starts from here on, to `cores` processors.
-///
-/// Gives how many it is held to, of how many it may run on, or nothing where the system holds no
-/// program to some, as macOS does.
+/// Gives how many processors it is held to, of how many it may run on, or nothing where the system
+/// holds no program to some, as macOS does.
 ///
 /// # Errors
 ///
@@ -291,19 +277,15 @@ pub fn end_as_told() {
     }
 }
 
-/// The longest one look at a running program lasts.
 const POLL: Duration = Duration::from_millis(50);
 
-/// Looks at a running program until a look sees it ended, and gives what that look gave. None once
-/// `limit` has passed or `seen` is set while it still runs, or once it has not started within
-/// `startup`'s limit.
-///
-/// A look is given how long it may take: `POLL`, or the time left to the nearest of those limits
-/// if that is less. In a test build its limits count from a stand-in's ready file.
+/// None once `limit` has passed or `seen` is set while it still runs, or once it has not started
+/// within `startup`'s limit. A look is given how long it may take: `POLL`, or the time left to the
+/// nearest limit if less. In a test build its limits count from a stand-in's ready file.
 ///
 /// # Errors
 ///
-/// When a look fails, or when a ready file is never written to.
+/// When a look fails, or a ready file is never written to.
 pub(crate) fn waited<Ended, Look>(
     limit: Duration,
     seen: &AtomicBool,
@@ -399,12 +381,9 @@ mod tests {
         assert_eq!(found, None);
     }
 
-    /// A shell, what makes it run the one line that follows, a line that starts a grandchild
-    /// holding the output open for twenty seconds and then waits as long itself, and one that
-    /// starts such a grandchild and exits 4 at once. `cmd` keeps the quotes around a line holding
-    /// `&` or `>` unless told `/s`, `/d` keeps it from running anything set up to run whenever it
-    /// starts, and its own path is written with backslashes because it reads any `/` on its
-    /// command line, its own path included, as the start of a switch.
+    /// `cmd` keeps the quotes around a line holding `&` or `>` unless told `/s`, `/d` keeps it from
+    /// running its start-up commands, and its own path is written with backslashes because it reads
+    /// any `/` on its command line as the start of a switch.
     #[cfg(windows)]
     const SHELL: (&str, &[&str], &str, &str) = (
         r"C:\Windows\System32\cmd.exe",
@@ -448,7 +427,6 @@ mod tests {
         .unwrap()
     }
 
-    /// A line that says it will never finish, then waits twenty seconds anyway.
     #[cfg(windows)]
     const HOPELESS_LINE: &str = "echo no way through& ping -n 20 127.0.0.1 > nul";
     #[cfg(unix)]
@@ -536,10 +514,9 @@ mod tests {
         );
     }
 
-    /// A process with no console, as steamship is when a scheduled task or a detached script
-    /// starts it, gives each console program it starts a window of its own unless told not to.
-    /// Whether this test's own process has a console depends on what ran it, so the program is
-    /// started from one that has none.
+    /// A process with no console, as steamship is when a scheduled task or a detached script starts it,
+    /// gives each console program it starts a window unless told not to. This test's own process may
+    /// have a console, so the program is started from one that has none.
     #[cfg(windows)]
     #[test]
     fn a_program_started_without_a_console_opens_no_window() {
@@ -586,10 +563,9 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_program_is_stopped_at_its_limit_and_not_a_look_later() {
-        // A look a whole pause late takes 50 ms or more in every run, so that over half of the
-        // runs end sooner shows the pause is cut short at the limit. A limit past one pause is
-        // left to `a_limit_between_whole_pauses_is_not_run_past`, since a loaded macOS runner
-        // oversleeps a 50 ms pause by as much as a look a pause late would add.
+        // A look a whole pause late takes 50 ms or more, so over half the runs ending sooner shows
+        // the pause is cut short at the limit. Longer limits are left to
+        // `a_limit_between_whole_pauses_is_not_run_past`: loaded macOS runners oversleep a pause.
         for limit in [Duration::ZERO, Duration::from_millis(1)] {
             let sooner = (0_i32..40_i32)
                 .filter(|_| {
@@ -597,8 +573,6 @@ mod tests {
                     let finished = shell("sleep 10", limit);
                     assert_eq!(finished.code, None);
                     let took = started.elapsed();
-                    // A program left running would make each of the 80 runs last its whole
-                    // sleep.
                     assert!(took < Duration::from_secs(5), "took {took:?} at {limit:?}");
                     took < Duration::from_millis(50)
                 })
@@ -713,7 +687,6 @@ mod tests {
         assert!(pauses.iter().sum::<Duration>() <= limit, "{pauses:?}");
     }
 
-    /// A folder with the file `started` in it, which holds a line of an earlier run.
     fn start_file() -> (tempfile::TempDir, PathBuf) {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("started");
@@ -955,7 +928,6 @@ mod tests {
         assert_eq!(looks, 1_200);
     }
 
-    /// The line that writes to the ready file in the folder it runs in, then `rest`.
     fn readying(rest: &str) -> String {
         if cfg!(windows) {
             format!("echo ready>> {READY}& {rest}")
@@ -964,7 +936,6 @@ mod tests {
         }
     }
 
-    /// The line that adds to the file `started` in the folder it runs in, is ready, then `rest`.
     fn starting(rest: &str) -> String {
         if cfg!(windows) {
             format!("echo this run>> started& {}", readying(rest))
@@ -1089,7 +1060,6 @@ mod tests {
         assert_eq!(cases, 1092);
     }
 
-    /// A line that reads its input to the end and exits 0 only when that input was empty.
     #[cfg(windows)]
     const READS_INPUT: &str = "findstr /r \"^\" > nul && exit 3 || exit 0";
     #[cfg(unix)]
@@ -1132,8 +1102,6 @@ mod tests {
         [(OsString::from("STEAMSHIP_PROBE"), OsString::from("yes"))]
     }
 
-    /// Runs a shell `line` on a terminal, with `typed` typed into it, and gives its exit code and
-    /// all it wrote.
     fn on_terminal(
         args: &[OsString],
         environment: &[(OsString, OsString)],
@@ -1197,10 +1165,8 @@ mod tests {
         assert_eq!(terminal_shell(&probe(), &env::temp_dir()), Some(5_i32));
     }
 
-    /// A line that reads a line typed at its prompt and exits 0 only when that was `hunter2`.
-    /// `cmd` expands `%typed%` as it reads its line, before anything has been typed, and leaves it
-    /// as it is while there is no such variable. The `cmd` it starts then expands it as it reads
-    /// its own line, after `set /p` has set it.
+    /// `cmd` expands `%typed%` as it reads its line, before anything is typed, so the `cmd` it starts
+    /// expands it after `set /p` has set it.
     #[cfg(windows)]
     const READS_TYPED: &str =
         "set /p typed=password: & cmd /d /c if \"%typed%\"==\"hunter2\" (exit 0) else (exit 5)";

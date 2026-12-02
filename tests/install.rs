@@ -39,7 +39,6 @@ impl Setup {
         }
     }
 
-    /// A zip of `entries` on the stand-in CDN, and the package that pins it.
     fn package(&self, name: &str, entries: &[(&str, Entry<'_>)]) -> Package {
         let path = self.packages.join(format!("{name}.zip"));
         let mut zip = ZipWriter::new(File::create(&path).unwrap());
@@ -74,7 +73,6 @@ impl Setup {
         }
     }
 
-    /// Installs, and counts the packages fetched.
     fn install(&self, manifest: &Manifest, fetched: &Cell<usize>) -> Result<Outcome, Error> {
         install::using(&self.held(), manifest, |package, into| {
             fetched.set(fetched.get().saturating_add(1));
@@ -83,7 +81,6 @@ impl Setup {
         })
     }
 
-    /// The home, held, which nothing else in a test holds.
     fn held(&self) -> Held {
         install::hold(&self.home, || panic!("nothing else holds the home")).unwrap()
     }
@@ -514,11 +511,8 @@ fn a_recorded_link_that_is_not_there_is_named() {
     );
 }
 
-/// Keeps a file out of the installer's reach, neither readable nor removable, until dropped.
-///
-/// Unix, for a user who is not root, does it with permissions: none on the file, and a folder
-/// whose entries cannot change. Windows does it by holding the file open and sharing it with
-/// nobody, which is what a virus scanner or an open editor does to a file there.
+/// Unix does it with permissions, for a user who is not root. Windows holds the file open and
+/// shares it with nobody, as a virus scanner or an open editor does.
 struct Kept {
     #[cfg(unix)]
     path: PathBuf,
@@ -594,13 +588,10 @@ fn leftovers_that_cannot_be_cleared_are_an_error() {
     );
 }
 
-/// What a refusal on a folder ends on.
 const FOLDER_STEP: &str = "That folder or something inside it is held open or cannot be written. \
                            Fix or remove that path";
-/// What a refusal on any other path ends on.
 const PATH_STEP: &str = ". Fix or remove that path";
 
-/// Version 1 of the stand-in steamcmd, installed, with a login in it.
 fn logged_in(setup: &Setup) -> Manifest {
     let first = steamcmd(setup);
     let _: Outcome = setup.install(&first, &Cell::new(0)).unwrap();
@@ -613,7 +604,6 @@ fn token(setup: &Setup) -> Vec<u8> {
     fs::read(setup.root().join("config/config.vdf")).unwrap()
 }
 
-/// A second version of the stand-in steamcmd, in one package of `entries`.
 fn second(setup: &Setup, entries: &[(&str, Entry<'_>)]) -> Manifest {
     Setup::manifest(2, vec![setup.package("steamcmd_second", entries)])
 }

@@ -1,12 +1,8 @@
 //! Keeping steamcmd's login out of everything steamship prints or writes.
 //!
-//! steamcmd keeps the token that logs the account in, with no password, in its `config.vdf`,
-//! and more about the account in each `localconfig.vdf`. Every long value in those files is
-//! taken as a secret, and every copy of one is replaced before output leaves steamship.
-//!
-//! The build account's name is hidden too, but not as a secret: it can be shorter than the marker,
-//! and a name such as `view` or `273645` also stands inside the words and numbers of steamcmd's
-//! lines. So it is replaced only where it stands as a whole word, in any letter case.
+//! Every long value in steamcmd's `config.vdf` and `localconfig.vdf` is taken as a secret, and every
+//! copy of one is replaced before output leaves steamship. The build account's name is not a secret
+//! and can be shorter than the marker, so it is replaced only as a whole word, in any letter case.
 
 use std::fs;
 use std::io;
@@ -14,16 +10,13 @@ use std::path::{Path, PathBuf};
 
 use crate::steamcmd;
 
-/// What a secret is replaced with.
 pub const MARKER: &[u8] = b"[redacted]";
 
 /// What replaces the words Steam gave when the login files that name the secrets cannot be read.
 pub const WITHHELD: &str = "withheld, because steamcmd's login files could not be read. Make them readable by this account, then run the command again";
 
-/// `text`, words Steam gave, with every secret of `redactor` replaced and the account's name kept.
-///
-/// Without a redactor nothing of them can be known safe, so [`WITHHELD`] stands for them. Only
-/// Steam's words go through here, never steamship's own.
+/// Without a redactor nothing can be known safe, so [`WITHHELD`] stands for the words.
+/// Only Steam's words go through here, never steamship's own.
 #[must_use]
 pub fn answer(redactor: Option<&Redactor>, text: &str) -> String {
     redactor.map_or_else(
@@ -40,17 +33,16 @@ const SHORTEST: usize = 16;
 pub struct Redactor {
     /// Longest first, so that a secret holding another is replaced whole.
     secrets: Vec<Vec<u8>>,
-    /// The account's name, or empty when none is hidden.
     name: Vec<u8>,
 }
 
 impl Redactor {
-    /// The secrets in the steamcmd files of `home`, wherever steamcmd put them: beside itself on
-    /// Windows, and under the `HOME` steamship gives it elsewhere.
+    /// Wherever steamcmd put them: beside itself on Windows, under the `HOME` steamship gives it
+    /// elsewhere.
     ///
     /// # Errors
     ///
-    /// When one of those files is there but cannot be read.
+    /// When a file is there but cannot be read.
     pub fn for_home(home: &Path) -> io::Result<Self> {
         let mut texts = Vec::new();
         for file in steamcmd::login_files(home)? {
@@ -59,8 +51,7 @@ impl Redactor {
         Ok(Self::from_texts(&texts))
     }
 
-    /// The secrets in `texts`, each the contents of a file in steamcmd's `KeyValues` format. Each
-    /// is read token by token rather than parsed, so that nothing a parser would refuse can let
+    /// Each is read token by token rather than parsed, so that nothing a parser would refuse can let
     /// a secret through.
     #[must_use]
     pub fn from_texts(texts: &[Vec<u8>]) -> Self {
@@ -91,7 +82,7 @@ impl Redactor {
         }
     }
 
-    /// This redactor, hiding the account `name` as a whole word too. An empty name hides nothing.
+    /// An empty name hides nothing.
     #[must_use]
     pub fn and_name(mut self, name: &str) -> Self {
         self.name = name.as_bytes().to_vec();
@@ -110,24 +101,20 @@ impl Redactor {
         }
     }
 
-    /// The secrets, longest first.
     #[must_use]
     pub fn secrets(&self) -> &[Vec<u8>] {
         &self.secrets
     }
 
-    /// `output` with every secret replaced by [`MARKER`]. Replacing runs until none is left, so
-    /// that no secret survives by being put together from what surrounds a replacement. Each
-    /// pass shortens the output, so there are never more passes than it has bytes. The account's
-    /// name follows in one pass that leaves each marker alone, since the marker itself holds
-    /// words a name can be. For saved consoles and logs, and Actions groups of steamcmd's output.
+    /// Replacing repeats until none is left, so that no secret survives by being put together from
+    /// what surrounds a replacement. The account's name follows in one pass that leaves each marker
+    /// alone, since the marker itself holds words a name can be.
     #[must_use]
     pub fn redact(&self, output: &[u8]) -> Vec<u8> {
         replace_word(&self.redact_secrets(output), &self.name)
     }
 
-    /// `output` with every secret replaced by [`MARKER`], and the account's name left. For text
-    /// steamship judges and prints: a long token matches no English word, and a name can.
+    /// The account's name is left: a long token matches no English word, and a name can.
     #[must_use]
     pub fn redact_secrets(&self, output: &[u8]) -> Vec<u8> {
         let mut text = output.to_vec();
@@ -144,14 +131,11 @@ impl Redactor {
         text
     }
 
-    /// Rewrites each log that `logs` lists in `folder` through [`Redactor::redact`], only where
-    /// that changes it. A log that cannot be read or rewritten is removed, and the other logs are
-    /// still redacted.
+    /// A log that cannot be read or rewritten is removed, and the other logs are still redacted.
     ///
     /// # Errors
     ///
-    /// When the folder cannot be listed, or a log can be neither rewritten nor removed. The error
-    /// names the first log that stayed.
+    /// When the folder cannot be listed, or a log can be neither rewritten nor removed.
     pub fn redact_logs(&self, folder: &Path) -> io::Result<()> {
         let mut first = None;
         for log in logs(folder)? {
@@ -172,15 +156,11 @@ impl Redactor {
     }
 }
 
-/// Removes every log in `folder` and no other file, since a log that cannot be redacted is not
-/// kept. The chunk cache sits beside the logs and stays. A folder that is not there holds none.
-///
-/// A log that cannot be removed does not stop the rest from going.
+/// A log that cannot be removed does not stop the rest. The chunk cache beside the logs stays.
 ///
 /// # Errors
 ///
-/// When the folder cannot be listed, or a log cannot be removed. The error names the first log
-/// that stayed.
+/// When the folder cannot be listed, or a log cannot be removed.
 pub fn remove_logs(folder: &Path) -> io::Result<()> {
     let mut first = None;
     for log in logs(folder)? {
@@ -220,8 +200,7 @@ fn read_if_there(path: &Path) -> io::Result<Option<Vec<u8>>> {
     }
 }
 
-/// Whether `token` could be a secret. A value is, when long enough. A key names a setting, and
-/// only a long one with a digit in it, like a hash, is taken as more than a name.
+/// A key names a setting, so only a long one with a digit in it, like a hash, counts.
 fn is_secret(token: &[u8], is_value: bool) -> bool {
     token.len() >= SHORTEST && (is_value || token.iter().any(u8::is_ascii_digit))
 }
@@ -286,13 +265,11 @@ fn replace(text: &[u8], secret: &[u8]) -> Vec<u8> {
     replaced
 }
 
-/// Whether `byte` can be part of an account's name, so that it joins a word.
 const fn in_word(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-/// `text` with each copy of `name`, in any case, that stands as a whole word replaced by
-/// [`MARKER`]. An account's name is ASCII, and Steam ignores its case.
+/// An account's name is ASCII, and Steam ignores its case.
 fn replace_word(text: &[u8], name: &[u8]) -> Vec<u8> {
     if name.is_empty() {
         return text.to_vec();

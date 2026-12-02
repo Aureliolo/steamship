@@ -12,7 +12,6 @@ use crate::{
     web_api_variables,
 };
 
-/// A form's body as it was meant, its `+` and `%XX` escapes undone.
 fn unformed(body: &str) -> String {
     let mut bytes = Vec::with_capacity(body.len());
     let mut rest = body.as_bytes();

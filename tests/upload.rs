@@ -1,4 +1,3 @@
-//! The app script steamcmd is given, and the commit the build is described by.
 pub mod common;
 
 use common::git::git;

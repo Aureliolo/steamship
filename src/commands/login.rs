@@ -21,14 +21,11 @@ use super::exit::fail;
 use super::key::{NO_KEY_TYPED, WHERE_KEY, check_key, keep_key, key_variable, typed_key};
 use super::ready::{account_shown, home, ready, steamcmd_failed};
 
-/// What steamship shows while it waits for the login to be approved.
 const APPROVING: &str = "waiting for you in the Steam Mobile app";
 
-/// The person at the terminal, who answers steamcmd through steamship's own prompts.
 #[derive(Debug, Default)]
 struct Typist {
     approving: Option<Spinner>,
-    /// steamcmd used the login it saved, so nothing was asked.
     saved: bool,
 }
 
@@ -74,12 +71,10 @@ impl Person for Typist {
     }
 }
 
-/// `login` failed, for `reason`, and can be tried again.
 fn not_logged_in(reason: &str) -> ExitCode {
     not_logged_in_with(reason, FAILED)
 }
 
-/// [`not_logged_in`], exiting with `code`.
 fn not_logged_in_with(reason: &str, code: u8) -> ExitCode {
     // A new login adds attempts while Steam is limiting them, and `reason` already says to wait.
     let again = (code != LIMITED).then_some(Hint {
@@ -153,7 +148,6 @@ pub(crate) fn try_login(named: Option<&str>) -> Result<ExitCode, ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// `login --web-api-key-only`: asks for the key, has Steam check it, and keeps it.
 pub(crate) fn try_key_login() -> Result<ExitCode, ExitCode> {
     show::banner_on_terminal();
     show::title("login");
@@ -172,8 +166,6 @@ pub(crate) fn try_key_login() -> Result<ExitCode, ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// At the end of `login`, at a terminal: offers to keep the Web API key too, when none is set or
-/// kept and there is a store to keep it in. Only Enter skips it. Nothing here fails the login.
 fn offer_key(home: &Path) {
     if !io::stdin().is_terminal() || key_variable().is_some() {
         return;

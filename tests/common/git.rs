@@ -4,11 +4,9 @@ use std::path::Path;
 
 use steamship::run;
 
-/// Runs git with `args` in `folder`, as a fixed author.
-///
 /// # Panics
 ///
-/// When git cannot be started or fails, which fails the test.
+/// Fails the test.
 pub fn git(folder: &Path, args: &[&str]) {
     let status = run::spawn(
         run::command("git")
@@ -31,7 +29,6 @@ pub fn git(folder: &Path, args: &[&str]) {
     assert!(status.success(), "git {args:?}");
 }
 
-/// A bare repository called `name` in `folder`, on `main`.
 pub fn bare(folder: &Path, name: &str) {
     git(
         folder,
@@ -39,7 +36,6 @@ pub fn bare(folder: &Path, name: &str) {
     );
 }
 
-/// A repository at `root` on `main`, with the bare `origin.git` in `temp` as its `origin`.
 pub fn with_origin(temp: &Path, root: &Path) {
     bare(temp, "origin.git");
     git(root, &["init", "--quiet", "--initial-branch=main"]);
@@ -54,7 +50,6 @@ pub fn with_origin(temp: &Path, root: &Path) {
     );
 }
 
-/// An empty commit with `message`, on whatever `folder` has checked out.
 pub fn commit(folder: &Path, message: &str) {
     git(
         folder,
@@ -62,11 +57,9 @@ pub fn commit(folder: &Path, message: &str) {
     );
 }
 
-/// The commit `folder` has checked out, in full.
-///
 /// # Panics
 ///
-/// When git cannot be started or does not print a commit, which fails the test.
+/// Fails the test.
 #[must_use]
 pub fn head(folder: &Path) -> String {
     let output = run::output(

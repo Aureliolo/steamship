@@ -1,9 +1,8 @@
-//! Just enough of D-Bus, the Linux desktop's message bus, to reach the Secret Service that keeps
-//! the Web API key there: the wire format, and on Linux a connection to the session bus.
+//! Just enough of D-Bus to reach the Secret Service that keeps the Web API key.
 //!
-//! steamship writes little-endian messages and reads either byte order, since the bus passes each
-//! message on in its sender's. What is read is bounded, a message by [`LARGEST`] and nesting by
-//! `DEEPEST`, so that nothing a peer sends can exhaust memory or the stack.
+//! The wire format, and on Linux a session bus connection. Messages are written little-endian and
+//! read in either byte order, as the bus keeps its sender's. Reads are bounded by [`LARGEST`] and
+//! `DEEPEST`, so a peer cannot exhaust memory or the stack.
 
 use std::error;
 use std::fmt;
@@ -12,13 +11,11 @@ use std::path::PathBuf;
 
 use zeroize::Zeroizing;
 
-/// The longest message steamship reads. The Secret Service answers in a few hundred bytes.
 pub const LARGEST: usize = 1 << 20;
 
-/// The deepest nesting read, as D-Bus itself allows no more than 32 arrays and 32 structures.
+/// D-Bus allows no more than 32 arrays and 32 structures nested.
 const DEEPEST: usize = 64;
 
-/// A value in a message, by its D-Bus type.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Value {
     Byte(u8),
@@ -33,7 +30,6 @@ pub enum Value {
     /// An array, with the signature of its elements, which an empty one cannot show.
     Array(String, Vec<Self>),
     Struct(Vec<Self>),
-    /// A key and its value, as the elements of a dictionary are.
     Entry(Box<Self>, Box<Self>),
     Variant(Box<Self>),
 }
@@ -67,13 +63,11 @@ impl fmt::Debug for Value {
 }
 
 impl Value {
-    /// A `u`, the unsigned 32-bit number.
     #[must_use]
     pub fn u32(number: u32) -> Self {
         Self::Number(b'u', u64::from(number))
     }
 
-    /// A dictionary of text to text, `a{ss}`, as the Secret Service's attributes are.
     #[must_use]
     pub fn texts(pairs: &[(&str, &str)]) -> Self {
         Self::Array(
@@ -90,7 +84,6 @@ impl Value {
         )
     }
 
-    /// An array of object paths, `ao`.
     #[must_use]
     pub fn paths(paths: &[String]) -> Self {
         Self::Array(
@@ -99,7 +92,6 @@ impl Value {
         )
     }
 
-    /// The value's D-Bus signature.
     #[must_use]
     pub fn signature(&self) -> String {
         let mut signature = String::new();
@@ -137,7 +129,6 @@ impl Value {
         }
     }
 
-    /// The text of a `Str`, if this is one.
     #[must_use]
     pub fn text(&self) -> Option<&str> {
         if let Self::Str(text) = self {
@@ -147,7 +138,6 @@ impl Value {
         }
     }
 
-    /// The path of a `Path`, if this is one.
     #[must_use]
     pub fn path(&self) -> Option<&str> {
         if let Self::Path(path) = self {
@@ -157,7 +147,6 @@ impl Value {
         }
     }
 
-    /// The paths of an `ao`, if this is one.
     #[must_use]
     pub fn path_list(&self) -> Option<Vec<String>> {
         if let Self::Array(_, items) = self {
@@ -176,16 +165,12 @@ pub enum Error {
     /// No session bus: the environment names none, or none answers where it is named.
     NoBus,
     Io(io::Error),
-    /// The bus did not accept steamship as the user it runs as.
     Refused,
-    /// A message is not one D-Bus allows, for the reason named.
     Malformed(&'static str),
-    /// The bus or a service answered with this error.
     Failed {
         name: String,
         message: String,
     },
-    /// The person dismissed the prompt that asked to unlock the store.
     Dismissed,
 }
 
@@ -220,7 +205,6 @@ const fn element_alignment(code: u8) -> usize {
     }
 }
 
-/// How many bytes a fixed-width number of type `code` takes, if it is one.
 const fn width(code: u8) -> Option<usize> {
     match code {
         b'n' | b'q' => Some(2),
@@ -230,8 +214,6 @@ const fn width(code: u8) -> Option<usize> {
     }
 }
 
-/// Where the one complete type starting at `at` in `signature` ends.
-///
 /// # Errors
 ///
 /// When there is no complete type there, or it nests deeper than D-Bus allows.
@@ -385,9 +367,6 @@ impl Writer {
     }
 }
 
-/// A method call, ready to send: `member` of `interface` on the object at `path` of
-/// `destination`, with `body` as its arguments. Wiped once dropped, as it may carry a secret.
-///
 /// # Errors
 ///
 /// When a value cannot be sent as D-Bus allows, such as text holding a NUL.
@@ -412,9 +391,6 @@ pub fn call(
     encode(&message, Some(destination))
 }
 
-/// `message`, ready to send, to `destination` when it names one: what a service sends as well
-/// as what steamship does, for the stand-in services its tests talk to.
-///
 /// # Errors
 ///
 /// When a value cannot be sent as D-Bus allows, such as text holding a NUL.
@@ -449,7 +425,6 @@ pub fn encode(message: &Message, destination: Option<&str>) -> Result<Zeroizing<
         Kind::Signal => 4,
     };
     let mut bytes = Writer::default();
-    // Little-endian, the message's type, no flags, version 1.
     bytes.bytes.extend_from_slice(&[b'l', kind, 0, 1]);
     bytes.u32(Writer::length(content.bytes.len())?);
     bytes.u32(message.serial);
@@ -534,7 +509,6 @@ impl<'bytes> Reader<'bytes> {
             .ok_or(Error::Malformed("text that is not UTF-8"))
     }
 
-    /// The values of the complete types `signature` lists, one after another.
     fn values(&mut self, signature: &[u8]) -> Result<Vec<Value>, Error> {
         let mut values = Vec::new();
         let mut at = 0_usize;
@@ -546,7 +520,6 @@ impl<'bytes> Reader<'bytes> {
         Ok(values)
     }
 
-    /// The value of the one complete type `signature` is.
     fn value(&mut self, signature: &[u8], depth: usize) -> Result<Value, Error> {
         if depth > DEEPEST {
             return Err(Error::Malformed("nesting"));
@@ -608,7 +581,6 @@ impl<'bytes> Reader<'bytes> {
         })
     }
 
-    /// The value a variant holds, after the signature it names.
     fn variant(&mut self, depth: usize) -> Result<Value, Error> {
         let length = usize::from(self.byte()?);
         let named = self.text(length)?;
@@ -651,7 +623,6 @@ impl<'bytes> Reader<'bytes> {
     }
 }
 
-/// What a message is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Call,
@@ -660,23 +631,18 @@ pub enum Kind {
     Signal,
 }
 
-/// A message read from the bus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Message {
     pub kind: Kind,
     pub serial: u32,
-    /// The serial of the call this answers.
     pub reply_to: Option<u32>,
     pub path: Option<String>,
     pub interface: Option<String>,
     pub member: Option<String>,
-    /// The name of the error, when this is one.
     pub error: Option<String>,
     pub body: Vec<Value>,
 }
 
-/// How long the whole message starting with the 16 bytes `head` is.
-///
 /// # Errors
 ///
 /// When `head` is not the start of a message, or the message is longer than [`LARGEST`].
@@ -706,8 +672,6 @@ const fn order(byte: Option<u8>) -> Result<bool, Error> {
     }
 }
 
-/// The message `bytes` hold, all of them.
-///
 /// # Errors
 ///
 /// When they are not exactly one message as D-Bus allows.
@@ -785,10 +749,8 @@ pub fn message(bytes: &[u8]) -> Result<Message, Error> {
     Ok(message)
 }
 
-/// Where a bus may be listening.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Place {
-    /// A socket file.
     Path(PathBuf),
     /// A socket in Linux's abstract namespace, which has a name but no file.
     Abstract(Vec<u8>),
@@ -815,7 +777,6 @@ pub fn addresses(address: &str) -> Vec<Place> {
         .collect()
 }
 
-/// `value` with each `%` and two hexadecimal digits turned back into the byte they stand for.
 fn unescaped(value: &str) -> Option<Vec<u8>> {
     let mut bytes = Vec::with_capacity(value.len());
     let mut rest = value.bytes();
@@ -831,7 +792,6 @@ fn unescaped(value: &str) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-/// The session bus itself, which only Linux has.
 #[cfg(target_os = "linux")]
 pub mod session {
     use std::ffi::OsString;
@@ -846,7 +806,7 @@ pub mod session {
     use super::{Error, Kind, Message, Place, Value, addresses, call, length, message};
     use crate::{digest, unix};
 
-    /// How long an answer may take. The bus and the Secret Service answer at once.
+    /// The bus and the Secret Service answer at once.
     const ANSWER: Duration = Duration::from_secs(30);
 
     /// Signals held while a call is answered, in case one is waited for next.
@@ -855,7 +815,6 @@ pub mod session {
     /// The longest answer to the login read, its line end included. A bus's is under 50 bytes.
     pub const LOGIN_LINE: usize = 512;
 
-    /// A connection to the session bus.
     #[derive(Debug)]
     pub struct Connection {
         stream: UnixStream,
@@ -864,12 +823,9 @@ pub mod session {
     }
 
     impl Connection {
-        /// The session bus named in the environment `lookup` reads, logged in to as this user.
-        ///
         /// # Errors
         ///
-        /// [`Error::NoBus`] when there is none to reach, and another error when it cannot be
-        /// talked to.
+        /// [`Error::NoBus`] when there is no bus to reach, another error when it cannot be talked to.
         pub fn session<Lookup>(lookup: Lookup) -> Result<Self, Error>
         where
             Lookup: Fn(&str) -> Option<OsString>,
@@ -930,9 +886,6 @@ pub mod session {
             Ok(())
         }
 
-        /// Calls `member` of `interface` on the object at `path` of `destination`, and gives
-        /// back what it answered.
-        ///
         /// # Errors
         ///
         /// When the call cannot be made, or answers with an error.
@@ -983,9 +936,6 @@ pub mod session {
             }
         }
 
-        /// Waits up to `limit` for the signal `member` of `interface` from the object at
-        /// `path`, which a match rule has asked the bus for, and gives back what it carries.
-        ///
         /// # Errors
         ///
         /// When it does not come in time, or the bus cannot be read.
@@ -1185,7 +1135,6 @@ mod tests {
 
     #[test]
     fn each_type_is_aligned_as_the_specification_gives() {
-        // The body is the message's last bytes, as many as its header says.
         let body = |values: &[Value]| {
             let bytes = call(1, "d", "/p", "i.f", "M", values).unwrap();
             let length: [u8; 4] = bytes.get(4..8).unwrap().try_into().unwrap();
@@ -1267,8 +1216,7 @@ mod tests {
         }
     }
 
-    /// A message as a big-endian sender would write it: a signal carrying `(bv)`, the body a
-    /// `true`, then a variant holding the path "/".
+    /// A message as a big-endian sender would write it.
     fn big_endian_signal() -> Vec<u8> {
         let mut bytes = vec![b'B', 4, 0, 1];
         let body = [0, 0, 0, 1, 1, b'o', 0, 0, 0, 0, 0, 1, b'/', 0];
@@ -1339,7 +1287,6 @@ mod tests {
     #[test]
     fn a_message_that_breaks_the_rules_is_refused_not_guessed_at() {
         let good = call(1, "d", "/p", "i.f", "M", &[Value::Str("x".to_owned())]).unwrap();
-        // The body is the text's length, "x" and its NUL, after one byte of the header's padding.
         let padding = good.len().checked_sub(7).unwrap();
         let changed = |at: usize, byte: u8| {
             let mut bytes = good.to_vec();
@@ -1462,7 +1409,6 @@ mod tests {
         }
     }
 
-    /// A message of type `kind` with the header fields `fields` and the body `body`, from serial 1.
     fn built(kind: u8, fields: &[u8], body: &[u8]) -> Vec<u8> {
         let mut bytes = vec![b'l', kind, 0, 1];
         bytes.extend_from_slice(&u32::try_from(body.len()).unwrap().to_le_bytes());

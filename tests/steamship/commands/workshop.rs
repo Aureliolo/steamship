@@ -1,5 +1,3 @@
-//! `steamship workshop`.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -12,8 +10,7 @@ use crate::{
     steamship, steamship_in, text_at, workshop_item,
 };
 
-/// A home whose steamcmd, given a Workshop item's script, says `said`, exits `code`, and gives
-/// the item ID 777 in that script when it had none, as steamcmd does with an item it makes.
+/// Gives the item ID 777 in the script when it had none, as steamcmd does for an item it makes.
 fn publishing(said: &str, code: u8) -> tempfile::TempDir {
     let home = faked_with(&format!(
         "#!/bin/sh\n\
@@ -187,8 +184,6 @@ fn a_failed_workshop_upload_names_why_and_where_the_log_is_and_exits_1() {
     assert!(stderr.contains("log  "), "{stderr}");
 }
 
-/// `workshop` for the item at `folder`, as `workshop_item` lays it out, given by its fields for
-/// app 480 and kept in `items` as `example`, with `extra` after them.
 fn by_fields(folder: &Path, items: &Path, extra: &[&str]) -> Vec<String> {
     let mut args: Vec<String> = [
         "workshop",
@@ -565,7 +560,6 @@ fn an_item_a_failed_run_made_in_actions_hands_its_id_to_the_workflow() {
     assert_eq!(fs::read_to_string(&outputs).unwrap(), "item-id=777\n");
 }
 
-/// The one line of JSON `stdout` is, parsed.
 fn one_line(stdout: &str) -> serde_json::Value {
     assert_eq!(stdout.trim_end().lines().count(), 1, "{stdout}");
     serde_json::from_str(stdout.trim()).unwrap()
@@ -1010,7 +1004,6 @@ fn fields_take_the_app_first_or_the_games_own() {
     );
 }
 
-/// `args` without the app after `workshop`.
 fn own_args<'args>(args: &[&'args str]) -> Vec<&'args str> {
     args.iter()
         .enumerate()
@@ -1168,9 +1161,6 @@ fn a_games_workshop_run_gives_its_visibility_only_to_the_items_it_makes() {
     assert!(made.contains("\"visibility\"\t\t\"2\""), "{made}");
 }
 
-/// A steamcmd for Tidal Mill Inn that, asked for the app's info, prints it with `release` among
-/// its common settings, and otherwise publishes the Workshop item it is sent, adding a line to
-/// `sent` in the home.
 fn workshop_released_as(release: &str) -> String {
     format!(
         "#!/bin/sh\n\
@@ -1187,9 +1177,6 @@ fn workshop_released_as(release: &str) -> String {
     )
 }
 
-/// Runs `steamship workshop` with `args` in Tidal Mill Inn, whose `steamship.toml` holds its
-/// Workshop items until launch, and whose steamcmd shows the app's info with `release`: what it
-/// exits with, its output, and whether an item was sent.
 fn workshop_held(release: &str, args: &[&str]) -> (Option<i32>, String, String, bool) {
     let (_temp, root) = pushed_game(Some("[workshop]\nheld_until_launch = true\n"));
     fs::write(
@@ -1259,19 +1246,14 @@ fn a_game_holding_its_workshop_items_until_launch_sends_them_for_launch_or_once_
     );
 }
 
-/// A steamcmd that adds a line to `starts` in the home each time it starts, and publishes the
-/// Workshop item it is sent.
 const COUNTING: &str = "#!/bin/sh\n\
     echo start >> \"$HOME/starts\"\n\
     printf '%s\\r\\n' 'Success.'\n";
 
-/// How many times the steamcmd of `home` started.
 fn starts(home: &Path) -> usize {
     fs::read_to_string(home.join("starts")).map_or(0, |text| text.lines().count())
 }
 
-/// Tidal Mill Inn with a second example mod, `fresh`, pushed with `toml` for its `steamship.toml`
-/// and `items` for its `steam/workshop_items.json`.
 fn two_mods(toml: Option<&str>, items: Option<&str>) -> (tempfile::TempDir, PathBuf) {
     let (temp, root) = pushed_game(toml);
     let fresh = root.join("modding").join("fresh");
@@ -1395,7 +1377,6 @@ fn a_dry_run_prints_its_outcome_as_json() {
     );
 }
 
-/// Makes the folder steamship keeps `mod_name`'s copy in a file, so that the copy cannot be made.
 fn block_copy(home: &Path, mod_name: &str) {
     let folder = home.join("workshop/1000050");
     fs::create_dir_all(&folder).unwrap();
@@ -1621,13 +1602,10 @@ fn two_new_mods_of_one_run_are_both_kept() {
     );
 }
 
-/// The shell lines of a steamcmd that finds its item script in `script`, and gives the item
-/// the ID 777 in it when it had none.
 const MAKING: &str = "while [ $# -gt 0 ]; do [ \"$1\" = +workshop_build_item ] && script=\"$2\"; shift; done\n\
     grep -q publishedfileid \"$script\" || \
     printf '\"workshopitem\"\\n{\\n\"appid\" \"480\"\\n\"publishedfileid\" \"777\"\\n}\\n' > \"$script\"\n";
 
-/// A home whose steamcmd makes the item as [`MAKING`] does, says `Success.`, and then runs `then`.
 fn publishing_then(then: &str) -> tempfile::TempDir {
     let home = faked_with(&format!(
         "#!/bin/sh\n{MAKING}printf '%s\\r\\n' 'Success.'\n{then}\n"

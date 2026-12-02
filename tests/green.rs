@@ -15,7 +15,6 @@ struct Repository {
     root: PathBuf,
 }
 
-/// A repository with one commit and a bare origin that holds no `green` yet.
 fn repository() -> Repository {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("game");

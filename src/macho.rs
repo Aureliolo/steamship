@@ -1,23 +1,22 @@
 //! Just enough of the Mach-O header to tell a macOS program from a macOS library.
 //!
-//! A program needs its executable bit to start. A library or bundle does not. The header says
-//! which it is. A universal file holds one slice per architecture, and its first slice speaks for
-//! the rest. It shares its opening bytes with a Java class file, whose version stands where the
-//! number of slices would, and is far larger than any universal file's.
+//! A universal file holds one slice per architecture, and its first slice speaks for the rest.
+//! It shares its opening bytes with a Java class file, whose version stands where the slice count
+//! would and is far larger than any real count.
 
 use std::io::{self, Read, Seek, SeekFrom};
 
 const MH_EXECUTE: u32 = 2;
 const FAT_MAGIC: [u8; 4] = [0xCA, 0xFE, 0xBA, 0xBE];
 const FAT_MAGIC_64: [u8; 4] = [0xCA, 0xFE, 0xBA, 0xBF];
-/// More slices than this is a Java class file; `file(1)` draws the same line.
+/// More slices than this is a Java class file, and `file(1)` draws the same line.
 const MOST_SLICES: u32 = 20;
 
-/// Answers whether `file` is a Mach-O program, one that is started rather than loaded.
+/// A program is started rather than loaded.
 ///
 /// # Errors
 ///
-/// Only when reading fails. A file that is not Mach-O, or is cut short, is simply not a program.
+/// Only when reading fails. A file that is not Mach-O is not a program.
 pub fn is_program<File>(file: &mut File) -> io::Result<bool>
 where
     File: Read + Seek,
@@ -49,7 +48,6 @@ where
     Ok(thin_program(&slice))
 }
 
-/// Whether `header` opens a single-architecture Mach-O file of the executable kind.
 fn thin_program(header: &[u8]) -> bool {
     let Some(magic) = header.get(..4) else {
         return false;
@@ -97,7 +95,6 @@ mod tests {
         is_program(&mut Cursor::new(bytes.to_vec())).unwrap()
     }
 
-    /// A 64-bit little-endian header of `kind`, as Apple silicon and Intel Macs write it.
     fn thin(kind: u32) -> Vec<u8> {
         let mut bytes = vec![0xCF, 0xFA, 0xED, 0xFE];
         bytes.extend_from_slice(&[0; 8]);
@@ -105,7 +102,6 @@ mod tests {
         bytes
     }
 
-    /// A universal header of `slices` slices whose first starts at 64 and holds `slice`.
     fn universal(magic: [u8; 4], slices: u32, slice: &[u8]) -> Vec<u8> {
         let mut bytes = magic.to_vec();
         bytes.extend_from_slice(&slices.to_be_bytes());

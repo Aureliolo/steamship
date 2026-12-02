@@ -2,17 +2,15 @@
 
 use crate::conversation;
 
-/// How the wrap is asked for: Valve's flags for the tool, `drmtoolp`.
+/// Valve's flags for the tool, `drmtoolp`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    /// The default wrap.
     Default,
     /// Valve's compatibility mode, for an executable the default wrap breaks.
     Compatibility,
 }
 
 impl Mode {
-    /// The mode asked for: compatibility mode or the default.
     #[must_use]
     pub const fn chosen(compatibility: bool) -> Self {
         if compatibility {
@@ -22,7 +20,6 @@ impl Mode {
         }
     }
 
-    /// The flags steamcmd passes Valve's tool.
     #[must_use]
     pub const fn flags(self) -> &'static str {
         match self {
@@ -32,19 +29,13 @@ impl Mode {
     }
 }
 
-/// What came of a wrap.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    /// The wrapped executable was written.
     Wrapped,
-    /// Steam refused the saved login, for this reason.
     NotLoggedIn(String),
-    /// The wrap failed, for every reason given.
     Failed(Vec<String>),
 }
 
-/// Reads a wrap from steamcmd's exit `code`, its `console`, and whether the wrapped executable
-/// was `written`.
 #[must_use]
 pub fn judge(code: Option<i32>, console: &str, written: bool) -> Outcome {
     if let Some(reason) = conversation::refused_login(console) {
@@ -67,7 +58,7 @@ pub fn judge(code: Option<i32>, console: &str, written: bool) -> Outcome {
     )
 }
 
-/// Why Valve's tool refused the executable, as steamcmd 1788292693 printed it: the tool's own
+/// Why Valve's tool refused the executable: the tool's own
 /// words between `Error result: 8 (Invalid Parameter - Valve Portable DRM Tool (…)` and a closing
 /// parenthesis alone on a line, after its copyright line.
 fn refusal(console: &str) -> Option<Vec<String>> {
@@ -103,7 +94,7 @@ fn refusal(console: &str) -> Option<Vec<String>> {
 mod tests {
     use super::*;
 
-    /// steamcmd 1788292693's console wrapping an executable that imports `GetModuleHandleA`.
+    /// steamcmd's console wrapping an executable that imports `GetModuleHandleA`.
     const WRAPPED: &str = "Logging in user 'build_bot' [U:1:1] to Steam Public...OK\n\
         Uploading C:\\game\\probe.exe to https://partnerupload.steampowered.com/upload/1 \
         (230912 bytes)\n\
@@ -114,7 +105,7 @@ mod tests {
         DRM wrap completed; output is in C:\\game\\probe.drm.exe\n\
         Unloading Steam API...OK\n";
 
-    /// Its console wrapping Falcon Ridge Overseer's Godot executable.
+    /// Its console wrapping a Godot executable.
     const REFUSED: &str = "Upload complete.\n\
         Requesting server side DRM wrap\n\
         Finish method returned eresult 8\n\

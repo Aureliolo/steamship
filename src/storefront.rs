@@ -14,14 +14,12 @@ use crate::webapi;
 
 const HOST: &str = "https://store.steampowered.com";
 
-/// Each platform's key in the app details, by the platform's name on the Basic Info form.
 const PLATFORMS: [(&str, &str); 3] = [
     ("windows", "pc_requirements"),
     ("mac", "mac_requirements"),
     ("linux", "linux_requirements"),
 ];
 
-/// Each tier's key in the app details, by the tier's name on the Basic Info form.
 const TIERS: [(&str, &str); 2] = [("min", "minimum"), ("rec", "recommended")];
 
 /// The fields the store page repeats as typed. It writes memory and storage with their units, the
@@ -31,10 +29,8 @@ const TYPED: [&str; 5] = ["osversion", "processor", "graphics", "soundcard", "no
 /// The size an answer has to stay under to be read. Steam's app details run to tens of kilobytes.
 const LIMIT: u64 = 8 * 1024 * 1024;
 
-/// The lines a store page shows, by platform and tier as the Basic Info form names them.
 pub type Shown = BTreeMap<(String, String), Vec<String>>;
 
-/// Steam's public store.
 #[derive(Debug)]
 pub struct Storefront {
     agent: ureq::Agent,
@@ -61,8 +57,7 @@ impl Storefront {
         }
     }
 
-    /// The system requirements `app`'s store page shows in `language`, as Steam names it, such as
-    /// `german`; `None` while Steam shows no public page for it.
+    /// `language` is Steam's name for it, such as `german`. `None` while Steam shows no public page.
     ///
     /// # Errors
     ///
@@ -100,8 +95,7 @@ fn unread(error: &ureq::Error) -> String {
     )
 }
 
-/// What the app details in `body` show of `app`'s system requirements; `None` when they say there
-/// is no public page.
+/// `None` when the app details say there is no public page.
 ///
 /// # Errors
 ///
@@ -147,7 +141,6 @@ pub fn lines(html: &str) -> Vec<String> {
         .collect()
 }
 
-/// `text` with the HTML entities the store page writes as the characters they stand for.
 fn unescaped(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -170,7 +163,6 @@ fn unescaped(text: &str) -> String {
     out
 }
 
-/// The character an entity's `name`, between `&` and `;`, stands for.
 fn character(name: &str) -> Option<char> {
     match name {
         "amp" => Some('&'),
@@ -189,7 +181,6 @@ fn character(name: &str) -> Option<char> {
     }
 }
 
-/// Whether the store page shows `wanted` as typed, so that it can be compared word for word.
 #[must_use]
 pub fn comparable(wanted: &Requirement) -> bool {
     PLATFORMS
@@ -199,7 +190,6 @@ pub fn comparable(wanted: &Requirement) -> bool {
         && TYPED.contains(&wanted.field.as_str())
 }
 
-/// Whether `shown` holds `wanted`'s text as one of its platform's and tier's lines.
 #[must_use]
 pub fn holds(shown: &Shown, wanted: &Requirement) -> bool {
     shown

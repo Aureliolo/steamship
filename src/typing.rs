@@ -11,15 +11,11 @@ use crate::unix as native;
 #[cfg(windows)]
 use crate::windows as native;
 
-/// The most characters taken at a prompt. Steam allows 64 in a password. The room for this many
-/// is set aside at once, so the text is never moved to a larger buffer, which would leave a copy
-/// behind that nothing wipes.
+/// Steam allows 64 in a password. The room for this many is set aside at once, so the text is
+/// never moved to a larger buffer, which would leave a copy behind that nothing wipes.
 const LONGEST: usize = 256;
 
-/// Where typed characters come from, one at a time.
 pub trait Keyboard {
-    /// The next character, or none when input has ended.
-    ///
     /// # Errors
     ///
     /// When input cannot be read.
@@ -32,19 +28,15 @@ impl Keyboard for native::Keys {
     }
 }
 
-/// How what is typed is shown as it is typed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Echo {
     Typed,
     Dots,
 }
 
-/// One line typed at `keys`, shown on `shown` as `echo` says. Backspace takes back a character,
-/// Enter ends the line, and Ctrl+C gives it up.
-///
 /// # Errors
 ///
-/// When input ends before Enter, is given up, or cannot be read or shown.
+/// When input ends early, is given up, or cannot be read or shown.
 pub fn line<Keys, Shown>(
     keys: &mut Keys,
     shown: &mut Shown,
@@ -87,12 +79,9 @@ where
     Ok(typed)
 }
 
-/// A line from `input` when it is not a terminal, as when a script pipes it in: nothing is
-/// shown, since nothing is being typed.
-///
 /// # Errors
 ///
-/// When input ends before a line, or cannot be read.
+/// When input ends before a line or cannot be read.
 pub fn piped<Input>(input: &mut Input) -> io::Result<Zeroizing<String>>
 where
     Input: BufRead,
@@ -106,15 +95,12 @@ where
     Ok(read)
 }
 
-/// A line typed at this process's terminal after a prompt labelled `label`, or piped to it.
-///
-/// Either way the output is left at the start of a new line. The keyboard is taken before the
-/// prompt is shown, so that nothing typed in answer to it reaches the terminal's own handling
-/// first, where Ctrl+C would end steamship and Backspace be applied twice.
+/// The keyboard is taken before the prompt is shown, so that nothing typed in answer to it reaches
+/// the terminal's own handling first, where Ctrl+C would end steamship and Backspace be applied twice.
 ///
 /// # Errors
 ///
-/// As [`line()`] and [`piped`], and when the prompt cannot be shown.
+/// As [`line()`] and [`piped`].
 pub fn ask(label: &str, echo: Echo) -> io::Result<Zeroizing<String>> {
     let keys = native::Keys::open()?;
     show::prompt(label)?;

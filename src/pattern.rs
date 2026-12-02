@@ -1,7 +1,5 @@
 //! The `*` and `?` wildcards of `LocalPath` and `FileExclusion`.
 
-/// Answers whether `text` matches `pattern`.
-///
 /// `*` stands for any run of characters, path separators included, and `?` for any one. Case is
 /// ignored where the file system usually ignores it, on Windows and macOS.
 #[must_use]
@@ -9,9 +7,6 @@ pub fn matches(pattern: &str, text: &str) -> bool {
     matches_folding(pattern, text, cfg!(any(windows, target_os = "macos")))
 }
 
-/// The same, with the choice about case made by the caller.
-///
-/// Iterative, with one point to fall back to: every `*` supersedes the one before it, so the work
 /// stays within pattern length times text length and nothing recurses on hostile input.
 #[must_use]
 pub fn matches_folding(pattern: &str, text: &str, fold: bool) -> bool {

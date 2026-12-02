@@ -1,9 +1,8 @@
 //! Just enough of the ELF header to tell a Linux program from a Linux library.
 //!
-//! A program needs its executable bit to start. A shared library does not. Both can be `ET_DYN`
-//! (a position-independent program is), so the question is whether the file names an
-//! interpreter, which only programs do, or is marked `DF_1_PIE`, which a static-pie program is
-//! in place of naming one.
+//! A program needs its executable bit, a shared library does not. Both can be `ET_DYN`, so the
+//! test is whether the file names an interpreter or, for a static-pie program, is marked
+//! `DF_1_PIE`.
 
 use std::io::{self, Read, Seek, SeekFrom};
 
@@ -16,8 +15,6 @@ const DT_FLAGS_1: u64 = 0x6FFF_FFFB;
 const DF_1_PIE: u64 = 0x0800_0000;
 const DYNAMIC_LIMIT: u64 = 64 * 1024;
 
-/// Answers whether `file` is an ELF program: one that is started, rather than loaded by another.
-///
 /// # Errors
 ///
 /// Only when reading fails. A file that is not ELF, or is cut short, is simply not a program.
@@ -103,8 +100,7 @@ where
     }
 }
 
-/// Whether the dynamic section at `offset` sets `DF_1_PIE` in its `DT_FLAGS_1`. Only the first
-/// 64 KiB is read, which is far more than any linker writes there.
+/// Only the first 64 KiB is read, far more than any linker writes there.
 fn says_pie<File>(
     file: &mut File,
     order: Order,
@@ -132,7 +128,6 @@ where
     Ok(flags.is_some_and(|flags| flags & DF_1_PIE != 0))
 }
 
-/// Up to `limit` bytes from where `file` stands, fewer only at its end.
 fn read_up_to<File>(file: &mut File, limit: u64) -> io::Result<Vec<u8>>
 where
     File: Read,
@@ -193,13 +188,12 @@ mod tests {
     use super::*;
     use std::io::Cursor;
 
-    /// Writes `value` at `at`, zero-filling up to it. Fields are written in ascending order.
+    /// Fields are written in ascending order.
     fn put(bytes: &mut Vec<u8>, at: usize, value: &[u8]) {
         bytes.resize(at, 0);
         bytes.extend_from_slice(value);
     }
 
-    /// A 64-bit little-endian ELF header of `kind` with one program header of `segment`.
     fn elf64(kind: u16, segment: u32) -> Vec<u8> {
         let mut bytes = Vec::new();
         put(&mut bytes, 0, &MAGIC);
@@ -334,7 +328,6 @@ mod tests {
         assert!(program(bytes));
     }
 
-    /// `elf64(ET_DYN, PT_INTERP)` with the bytes at `at` replaced by `value`.
     fn altered(at: usize, value: &[u8]) -> Vec<u8> {
         let mut bytes = elf64(ET_DYN, PT_INTERP);
         let tail = bytes.split_off(at);
