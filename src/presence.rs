@@ -1,14 +1,11 @@
-//! Rich presence localisation: Valve's per-language token files, read and checked before they
-//! replace what Steam holds.
-//!
-//! Steam replaces a language's tokens with each upload, so the files are the whole truth: a
-//! token taken out of a file is gone from Steam after the next upload.
+//! Rich presence localisation: Valve's per-language token files, checked before they replace what
+//! Steam holds. Each upload replaces a language's tokens, so a token removed from a file is gone
+//! from Steam.
 
 use serde_json::{Value as Json, json};
 
 use crate::vdf::{self, Value};
 
-/// One language's tokens, as a file gives them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Language {
     /// Steam's name for the language, such as `english` or `schinese`.
@@ -23,7 +20,6 @@ pub fn is_language(name: &str) -> bool {
     !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_lowercase())
 }
 
-/// What is wrong with `name`, which [`is_language`] refused.
 #[must_use]
 pub fn not_language(name: &str) -> String {
     format!("\"{name}\" is not a language as Steam names them, such as english or schinese")

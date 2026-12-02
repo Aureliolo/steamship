@@ -1,27 +1,21 @@
-//! What steamcmd says while it logs in and when a run fails, read into what steamship shows or
-//! asks.
+//! What steamcmd says while it logs in and when a run fails, read into what steamship shows.
 //!
-//! steamcmd's own wording is kept to the lines matched here. While it logs in, anything else it
-//! says is passed on as it is. A failed run's other lines are left out.
+//! Only the lines matched here keep steamcmd's wording: while it logs in, anything else is passed
+//! on as it is, and a failed run's other lines are left out.
 
 use crate::run;
 use crate::terminal::Event;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
-    /// steamcmd waits for the password.
     Password,
     /// steamcmd waits for a Steam Guard code, from the email Steam sent or from the authenticator.
     Code,
-    /// steamcmd waits for the login to be approved in the Steam Mobile app.
     Approve,
-    /// The login was approved.
     Approved,
     /// steamcmd logs in with the login it saved last time, and asks for nothing.
     Saved,
-    /// steamcmd refused the login, for this reason in its own words.
     Refused(String),
-    /// A line steamship gives no meaning to, shown as steamcmd wrote it.
     Other(String),
     /// Nothing to show: steamcmd's own chatter, or a line not yet finished.
     Quiet,
@@ -189,12 +183,9 @@ pub fn explain(reason: &str) -> String {
         )
 }
 
-/// What checking the saved login with Steam came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Login {
-    /// Steam took it: an upload now would be logged in.
     Taken,
-    /// Steam refused it, for this reason.
     Refused(String),
     /// The check itself failed, for every reason steamcmd gave.
     Failed(Vec<String>),

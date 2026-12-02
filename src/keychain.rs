@@ -1,10 +1,7 @@
-//! The system's own credential store, where steamship keeps the Web API key, and the passwords of
-//! the beta branches it fetches, between runs.
+//! The system's credential store, which keeps the Web API key and beta branch passwords.
 //!
-//! That is the Credential Manager on Windows, the Keychain on macOS, and on Linux the Secret
-//! Service that GNOME Keyring and `KWallet` provide. One key is kept for each steamship home, as
-//! the Steam login is, so that `logout` forgets both and a test with a home of its own never meets
-//! a person's real key. A branch's password is kept for the home, the app and the branch.
+//! That is Credential Manager, Keychain or the Linux Secret Service. A key is kept per steamship
+//! home, as the Steam login is, so `logout` forgets both and a test home never meets a real key.
 
 #[cfg(feature = "fake-steamcmd")]
 use std::env;
@@ -24,7 +21,6 @@ use crate::webapi::Key;
 #[cfg(windows)]
 use crate::windows as platform;
 
-/// The store, by the name its system gives it.
 #[cfg(windows)]
 pub const STORE: &str = "Windows Credential Manager";
 #[cfg(target_os = "macos")]
@@ -43,16 +39,12 @@ pub const KEPT_NOTE: &[&str] = &[
 #[cfg(not(target_os = "macos"))]
 pub const KEPT_NOTE: &[&str] = &[];
 
-/// What the key is called where the store shows it.
 pub const LABEL: &str = "steamship Web API key";
 
-/// What a branch's password is called where the store shows it.
 pub const BRANCH_LABEL: &str = "steamship branch password";
 
-/// What kind an item is when it holds the Web API key.
 pub const KEY_KIND: &str = "web-api-key";
 
-/// What kind an item is when it holds a branch's password.
 pub const BRANCH_KIND: &str = "branch-password";
 
 /// A secret as the store keeps it: what kind it is and what the store calls it, the steamship
@@ -66,7 +58,6 @@ pub struct Item {
 }
 
 impl Item {
-    /// The Web API key kept for `home`.
     #[must_use]
     pub fn key(home: &Path) -> Self {
         Self {
@@ -77,7 +68,6 @@ impl Item {
         }
     }
 
-    /// The password of `app`'s `branch` kept for `home`.
     #[must_use]
     pub fn branch(home: &Path, app: u32, branch: &str) -> Self {
         Self {
@@ -139,12 +129,10 @@ impl Item {
 pub enum Error {
     /// There is no store to reach, as on a machine with no desktop session.
     Unavailable(String),
-    /// The store refused, for this reason.
     Failed(String),
     /// The store took a change but had not shown it after a while, so whether it holds is not
     /// known.
     Unsettled(String),
-    /// What the store keeps is not a Web API key.
     NotAKey,
 }
 

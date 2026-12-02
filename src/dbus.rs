@@ -1,9 +1,8 @@
-//! Just enough of D-Bus, the Linux desktop's message bus, to reach the Secret Service that keeps
-//! the Web API key there: the wire format, and on Linux a connection to the session bus.
+//! Just enough of D-Bus to reach the Secret Service that keeps the Web API key.
 //!
-//! steamship writes little-endian messages and reads either byte order, since the bus passes each
-//! message on in its sender's. What is read is bounded, a message by [`LARGEST`] and nesting by
-//! `DEEPEST`, so that nothing a peer sends can exhaust memory or the stack.
+//! The wire format, and on Linux a session bus connection. Messages are written little-endian and
+//! read in either byte order, as the bus keeps its sender's. Reads are bounded by [`LARGEST`] and
+//! `DEEPEST`, so a peer cannot exhaust memory or the stack.
 
 use std::error;
 use std::fmt;
@@ -18,7 +17,6 @@ pub const LARGEST: usize = 1 << 20;
 /// The deepest nesting read, as D-Bus itself allows no more than 32 arrays and 32 structures.
 const DEEPEST: usize = 64;
 
-/// A value in a message, by its D-Bus type.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Value {
     Byte(u8),
@@ -67,7 +65,6 @@ impl fmt::Debug for Value {
 }
 
 impl Value {
-    /// A `u`, the unsigned 32-bit number.
     #[must_use]
     pub fn u32(number: u32) -> Self {
         Self::Number(b'u', u64::from(number))
@@ -90,7 +87,6 @@ impl Value {
         )
     }
 
-    /// An array of object paths, `ao`.
     #[must_use]
     pub fn paths(paths: &[String]) -> Self {
         Self::Array(
@@ -99,7 +95,6 @@ impl Value {
         )
     }
 
-    /// The value's D-Bus signature.
     #[must_use]
     pub fn signature(&self) -> String {
         let mut signature = String::new();
@@ -137,7 +132,6 @@ impl Value {
         }
     }
 
-    /// The text of a `Str`, if this is one.
     #[must_use]
     pub fn text(&self) -> Option<&str> {
         if let Self::Str(text) = self {
@@ -147,7 +141,6 @@ impl Value {
         }
     }
 
-    /// The path of a `Path`, if this is one.
     #[must_use]
     pub fn path(&self) -> Option<&str> {
         if let Self::Path(path) = self {
@@ -157,7 +150,6 @@ impl Value {
         }
     }
 
-    /// The paths of an `ao`, if this is one.
     #[must_use]
     pub fn path_list(&self) -> Option<Vec<String>> {
         if let Self::Array(_, items) = self {
@@ -180,12 +172,10 @@ pub enum Error {
     Refused,
     /// A message is not one D-Bus allows, for the reason named.
     Malformed(&'static str),
-    /// The bus or a service answered with this error.
     Failed {
         name: String,
         message: String,
     },
-    /// The person dismissed the prompt that asked to unlock the store.
     Dismissed,
 }
 
@@ -651,7 +641,6 @@ impl<'bytes> Reader<'bytes> {
     }
 }
 
-/// What a message is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Call,
@@ -660,7 +649,6 @@ pub enum Kind {
     Signal,
 }
 
-/// A message read from the bus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Message {
     pub kind: Kind,
@@ -670,7 +658,6 @@ pub struct Message {
     pub path: Option<String>,
     pub interface: Option<String>,
     pub member: Option<String>,
-    /// The name of the error, when this is one.
     pub error: Option<String>,
     pub body: Vec<Value>,
 }
@@ -785,10 +772,8 @@ pub fn message(bytes: &[u8]) -> Result<Message, Error> {
     Ok(message)
 }
 
-/// Where a bus may be listening.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Place {
-    /// A socket file.
     Path(PathBuf),
     /// A socket in Linux's abstract namespace, which has a name but no file.
     Abstract(Vec<u8>),
@@ -831,7 +816,6 @@ fn unescaped(value: &str) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-/// The session bus itself, which only Linux has.
 #[cfg(target_os = "linux")]
 pub mod session {
     use std::ffi::OsString;
@@ -855,7 +839,6 @@ pub mod session {
     /// The longest answer to the login read, its line end included. A bus's is under 50 bytes.
     pub const LOGIN_LINE: usize = 512;
 
-    /// A connection to the session bus.
     #[derive(Debug)]
     pub struct Connection {
         stream: UnixStream,

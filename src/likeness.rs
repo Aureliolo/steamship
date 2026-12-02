@@ -1,10 +1,8 @@
 //! Whether the image Steam serves of an achievement icon is the icon's file, pixel by pixel.
 //!
-//! Steam serves each icon as a JPEG, so hardly a pixel is exactly the file's. On Falcon Ridge
-//! Manager's 28 icons that Steam held as imported, no pixel was more than 48 off in any channel,
-//! where an icon drawn again since had about 9,700 of its 65,536 pixels more than 64 off. So a
-//! pixel more than [`OFF`] off in a channel differs, and an image differs once more than one pixel
-//! in [`SHARE`] does: few enough that a changed detail of ten pixels square is caught.
+//! Steam serves each icon as a JPEG, so hardly a pixel is exactly the file's. A pixel more than
+//! [`OFF`] off in a channel differs, and an image differs once more than one pixel in [`SHARE`]
+//! does: few enough that a changed detail of ten pixels square is caught.
 
 use std::fmt;
 use std::io::Cursor;
@@ -22,7 +20,6 @@ pub const SHARE: u64 = 1000;
 /// leaves room while keeping a hostile file from costing more than a few tens of megabytes.
 const SIDE: u32 = 4096;
 
-/// How alike the file of an icon and Steam's image of it are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Likeness {
     /// The pixels compared: those the file has opaque, since what Steam puts behind a

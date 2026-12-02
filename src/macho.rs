@@ -1,9 +1,8 @@
 //! Just enough of the Mach-O header to tell a macOS program from a macOS library.
 //!
-//! A program needs its executable bit to start. A library or bundle does not. The header says
-//! which it is. A universal file holds one slice per architecture, and its first slice speaks for
-//! the rest. It shares its opening bytes with a Java class file, whose version stands where the
-//! number of slices would, and is far larger than any universal file's.
+//! A universal file holds one slice per architecture, and its first slice speaks for the rest.
+//! It shares its opening bytes with a Java class file, whose version stands where the slice count
+//! would and is far larger than any real count.
 
 use std::io::{self, Read, Seek, SeekFrom};
 

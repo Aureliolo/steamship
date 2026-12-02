@@ -1,15 +1,8 @@
 //! Uploading from CI, where nobody is there to log in.
 //!
-//! steamcmd's saved login is a token in one file. `steamship ci` packs that file, the build
-//! account's name and the day it packed them into one value for a CI secret, and `upload` and
-//! `status` unpack it into the home when `STEAMSHIP_LOGIN` holds it. It never holds a password
-//! or a Steam Guard secret, but it logs the account in until the token expires, so it is kept
-//! like one.
-//!
-//! The value starts with its format's number. A release writes the oldest format that holds its
-//! fields, and raises the number only for a change an older reader must refuse. Format 2 holds
-//! the day, the account and the file by position. Format 3 holds them as `name=value` fields,
-//! so a later release can add one without a new number.
+//! `steamship ci` packs steamcmd's login token, the account name and the day into one secret for
+//! `STEAMSHIP_LOGIN`, which keeps the account logged in until the token expires. A release writes
+//! the oldest format that holds its fields, raising it only for a change an older reader refuses.
 
 use std::error;
 use std::fmt;
@@ -40,13 +33,11 @@ const PREFIX: &str = "steamship-login-";
 /// The format `packed` writes.
 const WRITTEN: u64 = 2;
 
-/// The newest format this steamship reads.
 const NEWEST: u64 = 3;
 
 /// The most GitHub keeps in one secret, in bytes.
 pub const SECRET_LIMIT: usize = 48 * 1024;
 
-/// A saved login and the account it is for.
 pub struct Login {
     account: Account,
     config: Zeroizing<Vec<u8>>,
@@ -66,11 +57,9 @@ impl fmt::Debug for Login {
 pub enum Error {
     /// The value is not a packed login. None of it is repeated, as it may be one damaged.
     Unreadable,
-    /// The value is a login packed in a format newer than this steamship reads.
     Newer {
         format: u64,
     },
-    /// There is no saved login to pack.
     NotSaved {
         path: PathBuf,
     },
@@ -204,7 +193,6 @@ impl Login {
         &self.account
     }
 
-    /// The day `steamship ci` packed this login, when it says.
     #[must_use]
     pub fn packed_on(&self) -> Option<&str> {
         self.packed_on.as_deref()
@@ -268,7 +256,6 @@ pub fn without_servers(config: &[u8]) -> Vec<u8> {
     config.to_vec()
 }
 
-/// Whether `text` is a day as [`day`] writes one.
 fn is_day(text: &str) -> bool {
     text.len() == 10
         && text.char_indices().all(|(at, character)| {
@@ -280,7 +267,6 @@ fn is_day(text: &str) -> bool {
         })
 }
 
-/// The day `seconds` since 1970 fall on, in UTC, as YYYY-MM-DD.
 #[must_use]
 pub fn day(seconds: u64) -> String {
     let (year, month, day) = calendar::date(seconds);
@@ -333,7 +319,6 @@ pub fn github_repository(url: &str) -> Option<String> {
     (fine(owner) && fine(name)).then(|| format!("{owner}/{name}"))
 }
 
-/// How many folders deep the search for app build scripts goes.
 const DEEPEST: usize = 8;
 
 /// A script larger than this is not a build script, and is not read.

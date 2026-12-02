@@ -1,10 +1,7 @@
-//! Builds steamship's documentation site into `target/site`: the pages in `docs/`, a command
-//! reference and front page rendered from the command line itself, a markdown copy of every
-//! page, and `llms.txt`. The build refuses a page nothing links to, a link or anchor that goes
-//! nowhere, and code too wide to read, so what is published is whole.
-//!
-//! A generator of its own rather than a site framework: the site is small, the repository is
-//! Rust, and the command reference comes from the same clap definitions `--help` prints.
+//! Builds the documentation site into `target/site`: the pages in `docs/`, a command reference
+//! and front page from the same clap definitions `--help` prints, a markdown copy of every page,
+//! and `llms.txt`. The build refuses a page nothing links to, a dead link or anchor, and code
+//! too wide to read.
 
 pub mod check;
 pub mod commands;
@@ -27,14 +24,10 @@ use steamship::show::SHIP;
 /// Where the site is published, for the canonical links and llms.txt.
 const SITE_URL: &str = "https://aureliolo.github.io/steamship";
 
-/// How a page is made.
 #[derive(Debug, Clone, Copy)]
 enum Source {
-    /// Written in `docs/`, as markdown.
     File(&'static str),
-    /// The front page, made here.
     Home,
-    /// The command reference, made from the command line.
     Commands,
 }
 
@@ -168,7 +161,6 @@ fn build(docs: &Path, out: &Path) -> Result<PathBuf, String> {
     Ok(out.to_path_buf())
 }
 
-/// A page's HTML, the template filled in around `body`.
 fn fill(template: &str, page: Page, body: &str, version: &str) -> String {
     let title = if matches!(page.source, Source::Home) {
         page.title.to_owned()

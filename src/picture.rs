@@ -1,12 +1,10 @@
-//! What a picture file is and how large, from its header alone: PNG, JPEG, and Windows and Apple
-//! icons, the formats Steamworks takes artwork in.
+//! What a picture file is and how large, from its header alone.
 //!
-//! Nothing is decoded. Only the few bytes that say the size are read, so a hostile file can
-//! cost no more than walking its headers.
+//! PNG, JPEG, and Windows and Apple icons, the formats Steamworks takes. Nothing is decoded, so a
+//! hostile file costs no more than walking its headers.
 
 use std::fmt;
 
-/// A picture's format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     /// A PNG, and whether it can be see-through: an alpha channel, or a transparent colour.
@@ -44,7 +42,6 @@ impl fmt::Display for Format {
     }
 }
 
-/// A picture's format and size in pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Picture {
     pub format: Format,
