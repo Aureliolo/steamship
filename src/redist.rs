@@ -108,7 +108,6 @@ const WINDOWS_DLLS: [&str; 87] = [
 /// Windows' API sets, which name no file: Windows itself says which DLL answers each.
 const API_SETS: [&str; 2] = ["api-ms-win-", "ext-ms-win-"];
 
-/// Each redistributable's depot in app 228980, by the name Steamworks gives it.
 const NAMES: [(u32, &str); 15] = [
     (228_981, "VC 2005 Redist"),
     (228_982, "VC 2008 Redist"),
@@ -127,9 +126,8 @@ const NAMES: [(u32, &str); 15] = [
     (229_033, "PhysX System Software 9.14.0702"),
 ];
 
-/// The DirectX DLLs of the June 2010 redistributable, which Windows never had, as a name and the
-/// numbers it ends in: D3DX, the shader compilers before 47, `XInput` before 1.4, and the audio
-/// libraries of the SDK.
+/// The DirectX DLLs of the June 2010 redistributable, which Windows never had: D3DX, the shader
+/// compilers before 47, `XInput` before 1.4, and the SDK's audio libraries.
 const DIRECTX: [(&str, u8, u8); 11] = [
     ("d3dx9_", 24, 43),
     ("d3dx10_", 33, 43),
@@ -144,8 +142,6 @@ const DIRECTX: [(&str, u8, u8); 11] = [
     ("xactengine3_", 0, 7),
 ];
 
-/// The depots of the redistributables that install `dll`, a lower-case file name, if any does.
-///
 /// Visual C++ 2015 to 2022 share one runtime, each release adding to it, so a DLL a later one
 /// added is installed only by it and those after it.
 #[must_use]
@@ -179,7 +175,6 @@ pub fn installed_by(dll: &str) -> Option<&'static [u32]> {
     })
 }
 
-/// What [`judged`] found.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Judged {
     /// Each DLL nothing gives the file that loads it, which Windows would refuse to start, or
@@ -189,16 +184,11 @@ pub struct Judged {
     /// script of the build may install, and one delay-loaded that nothing installs, which a file
     /// may be written to do without.
     pub unchecked: Vec<Problem>,
-    /// The redistributables the app ticks that the build needs.
     pub ticked: BTreeSet<&'static str>,
 }
 
-/// What the Windows files `report` found load that neither Windows nor the build gives them.
-///
-/// Each is judged against `settings`, the app's as Steam shows them or a snapshot keeps them:
-/// they say which depots install on Windows, so ship files there, and which redistributables the
-/// app ticks. Without them, every depot counts as installing on Windows, and which are ticked is
-/// not known.
+/// `settings` are the app's as Steam shows them or a snapshot keeps them. Without them, every depot
+/// counts as installing on Windows, and which are ticked is not known.
 #[must_use]
 pub fn judged(report: &Report, settings: Option<&Block>) -> Judged {
     let depots = settings.and_then(|settings| settings.block("depots"));
@@ -264,7 +254,6 @@ fn ticked(depots: &Block) -> BTreeSet<u32> {
         .collect()
 }
 
-/// A DLL a Windows file loads that neither Windows nor the build gives it.
 struct Loading<'names> {
     file: &'names Path,
     /// As the file spells it, and in lower case with its extension.
@@ -273,7 +262,6 @@ struct Loading<'names> {
     delayed: bool,
 }
 
-/// Judges what `loading` loads.
 fn judge(
     judged: &mut Judged,
     loading: &Loading<'_>,

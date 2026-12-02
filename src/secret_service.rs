@@ -95,7 +95,6 @@ fn listed(attributes: &Value) -> Option<Item> {
     }
 }
 
-/// The text of the attribute `name` in `attributes`, an `a{ss}`.
 fn attribute<'attributes>(attributes: &'attributes Value, name: &str) -> Option<&'attributes str> {
     let Value::Array(_, pairs) = attributes else {
         return None;
@@ -126,7 +125,7 @@ impl Service {
     {
         let mut bus = Connection::session(lookup).map_err(|error| failed(&error))?;
         // GNOME Keyring records a caller only after its first message, and a session asked for
-        // before then ends the daemon and leaves every keyring locked (GNOME/gnome-keyring#190).
+        // before then ends the daemon and leaves every keyring locked.
         // Waiting for the answer to a `ReadAlias`, which needs no record, makes the record first.
         drop(
             bus.call(
@@ -170,12 +169,10 @@ impl Service {
             .map_err(|error| failed(&error))
     }
 
-    /// The entries kept as `item`: those unlocked, then those locked.
     fn search(&mut self, item: &Item) -> Result<(Vec<String>, Vec<String>), Error> {
         self.search_by(attributes(item))
     }
 
-    /// The entries that have `attributes`: those unlocked, then those locked.
     fn search_by(&mut self, attributes: Value) -> Result<(Vec<String>, Vec<String>), Error> {
         let answer = self.call(ROOT, SECRETS, "SearchItems", &[attributes])?;
         let list = |at: usize| {
@@ -329,7 +326,7 @@ fn service() -> Result<Service, Error> {
     Service::open(|name| env::var_os(name))
 }
 
-/// Whether the Secret Service keeps `item`, found out without unlocking anything.
+/// Found out without unlocking anything.
 ///
 /// # Errors
 ///
@@ -338,7 +335,7 @@ pub fn has_secret(item: &Item) -> Result<bool, Error> {
     service()?.has(item)
 }
 
-/// The secret kept as `item`, if there is one. It is unlocked first if need be.
+/// It is unlocked first if need be.
 ///
 /// # Errors
 ///
@@ -347,7 +344,7 @@ pub fn kept_secret(item: &Item) -> Result<Option<Zeroizing<Vec<u8>>>, Error> {
     service()?.kept(item)
 }
 
-/// Keeps `secret` as `item` in the default keyring, in place of any kept before.
+/// Kept in the default keyring, in place of any kept before.
 ///
 /// # Errors
 ///
@@ -356,7 +353,7 @@ pub fn keep_secret(item: &Item, secret: &[u8]) -> Result<(), Error> {
     service()?.keep(item, secret)
 }
 
-/// Removes every entry kept as `item`, and says whether there was one.
+/// Says whether there was one.
 ///
 /// # Errors
 ///
@@ -365,8 +362,6 @@ pub fn forget_secret(item: &Item) -> Result<bool, Error> {
     service()?.forget(item)
 }
 
-/// The branch passwords kept for `home`.
-///
 /// # Errors
 ///
 /// When the Secret Service cannot be reached or read.
@@ -374,8 +369,8 @@ pub fn branch_items(home: &Path) -> Result<Vec<Item>, Error> {
     service()?.branch_items(home)
 }
 
-/// Every secret kept for steamship, on the bus `lookup` names in `DBUS_SESSION_BUS_ADDRESS`. For
-/// a test process whose own environment is not that of the `steamship` it runs.
+/// On the bus `lookup` names in `DBUS_SESSION_BUS_ADDRESS`, for a test process whose own environment
+/// is not that of the `steamship` it runs.
 ///
 /// # Errors
 ///
@@ -387,8 +382,8 @@ where
     Service::open(lookup)?.all_items()
 }
 
-/// Removes `item` from the bus `lookup` names in `DBUS_SESSION_BUS_ADDRESS`, and says whether it
-/// was kept. For a test process whose own environment is not that of the `steamship` it runs.
+/// On the bus `lookup` names in `DBUS_SESSION_BUS_ADDRESS`, for a test process whose own environment
+/// is not that of the `steamship` it runs. Says whether it was kept.
 ///
 /// # Errors
 ///
@@ -400,9 +395,8 @@ where
     Service::open(lookup)?.forget(item)
 }
 
-/// Every item kept for `home`, its key and its branch passwords, on the bus `lookup` names in
-/// `DBUS_SESSION_BUS_ADDRESS`. For a test process whose own environment is not that of the
-/// `steamship` it runs.
+/// On the bus `lookup` names in `DBUS_SESSION_BUS_ADDRESS`, for a test process whose own environment
+/// is not that of the `steamship` it runs.
 ///
 /// # Errors
 ///
@@ -435,7 +429,6 @@ mod tests {
     use crate::dbus::{Kind, Message};
     use crate::keychain;
 
-    /// The key kept for the home `/home`.
     fn home() -> Item {
         Item::key(Path::new("/home"))
     }
@@ -465,21 +458,14 @@ mod tests {
 
     const KEY: &[u8] = b"0123456789abcdef0123456789abcdef";
 
-    /// What the stand-in does when called.
     enum Answer {
         Return(Vec<Value>),
         Error(&'static str),
-        /// A return, then the prompt at the path completing with these.
         ThenCompleted(Vec<Value>, &'static str, Vec<Value>),
-        /// The prompt at the path completing with these, before the return.
         CompletedFirst(Vec<Value>, &'static str, Vec<Value>),
-        /// As many signals as the count that nothing waits for, then the return.
         AfterNoise(usize, Vec<Value>),
-        /// A return, then the connection closed.
         ThenHangUp(Vec<Value>),
-        /// A return that answers another call.
         ToAnother(Vec<Value>),
-        /// A call to steamship, then the return.
         AfterCall(Vec<Value>),
     }
 
@@ -534,9 +520,7 @@ mod tests {
         }
     }
 
-    /// A stand-in session bus with a Secret Service on it, on a socket in a folder of its own. It
-    /// greets a login with `greeting` and answers each call through `answer`. Gives back the
-    /// address, and the calls it was sent once the connection has ended.
+    /// Gives back the address, and the calls it was sent once the connection has ended.
     fn standing_in<Answering>(
         greeting: &'static [u8],
         answer: Answering,
@@ -550,7 +534,6 @@ mod tests {
         (folder, format!("unix:path={}", socket.display()), serving)
     }
 
-    /// What the stand-in sends, in order, to answer `call` as `answered` says.
     fn replies(call: &Message, answered: Answer) -> Vec<Message> {
         let returned = |body| reply(call, Kind::Return, None, body);
         let elsewhere = || completed("/elsewhere", Vec::new());
@@ -591,7 +574,6 @@ mod tests {
         }
     }
 
-    /// The stand-in bus of [`standing_in`], which answers on `listener`.
     fn serve<Answering>(
         listener: UnixListener,
         greeting: &'static [u8],

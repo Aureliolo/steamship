@@ -9,7 +9,6 @@ use std::ops::Range;
 
 use crate::vdf::{self, Block};
 
-/// Why an app's info could not be read out of steamcmd's console.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unread {
     /// steamcmd printed none, or none that can be read. Another run may print it whole.
@@ -37,20 +36,14 @@ impl fmt::Display for Unread {
     }
 }
 
-/// The `ReleaseState` values of an app nobody can buy yet: `unavailable` for Tidal Mill Inn,
-/// Brewhouse and Falcon Ridge Overseer before their store pages, `prerelease` for apps whose
-/// page says coming soon. Spacewar and Stardew Valley show `released`.
+/// The `ReleaseState` values of an app nobody can buy yet: `unavailable` before its store page,
+/// `prerelease` once the page says coming soon.
 const UNRELEASED: [&str; 2] = ["unavailable", "prerelease"];
 
-/// All of `app`'s info in steamcmd's `console`, where `app_info_print` printed it, Steam's own
-/// bookkeeping and release state among it.
-///
 /// # Errors
 ///
-/// When steamcmd printed none, what it printed cannot be read, as when its closing brace is
-/// missing, or Steam showed the build account nothing, as for an app it cannot see. Each says
-/// what happened in the words of what the command `asked` for, such as app info or settings,
-/// and the command adds what to do next.
+/// When steamcmd printed no info, what it printed cannot be read, or Steam showed nothing. The
+/// message names what the command `asked` for.
 pub fn info_from_console(console: &str, app: u32, asked: &str) -> Result<Block, Unread> {
     let Some(cut) = info_at(console, app).and_then(|at| console.get(at)) else {
         return Err(Unread::Printed(format!(
@@ -76,17 +69,13 @@ pub fn info_from_console(console: &str, app: u32, asked: &str) -> Result<Block, 
     Ok(shown.clone())
 }
 
-/// Where in steamcmd's `console` the info `app_info_print` printed for `app` lies, so what the
-/// other commands of the same run printed is read apart from it.
-///
 /// It runs from the line that names the app to its closing brace. When that never comes, it ends
-/// before the first line that is neither indented nor its opening brace, so that what steamcmd
-/// printed next stays out of it. None when steamcmd printed no info.
+/// before the first line that is neither indented nor its opening brace. None when steamcmd printed
+/// no info.
 #[must_use]
 pub fn info_at(console: &str, app: u32) -> Option<Range<usize>> {
     let named = format!("\"{app}\"");
     let mut at = 0_usize;
-    // Where the info starts, and where its lines stop being a block's.
     let mut open: Option<(usize, Option<usize>)> = None;
     for line in console.split_inclusive('\n') {
         let end = at.saturating_add(line.len());
@@ -110,7 +99,6 @@ pub fn state(info: &Block) -> Option<&str> {
     info.block("common")?.text("ReleaseState")
 }
 
-/// Whether `state`, a `ReleaseState`, is that of an app nobody can buy yet.
 #[must_use]
 pub fn unreleased(state: &str) -> bool {
     UNRELEASED

@@ -87,7 +87,6 @@ impl DepotScript {
             })
     }
 
-    /// Whether the depot installs a file of its content at `path`, a path from the install folder.
     pub(crate) fn installs(&self, path: &str) -> bool {
         let wanted = parts(path);
         self.mappings.iter().any(|mapping| {
@@ -109,8 +108,6 @@ impl DepotScript {
         })
     }
 
-    /// Where the depot's mappings install `file`, one of its content's, each as its folders and
-    /// name from the install folder.
     pub(crate) fn installed(&self, file: &Path) -> Vec<Vec<String>> {
         self.mappings
             .iter()
@@ -140,7 +137,6 @@ impl DepotScript {
         self.excluded(&self.content_root, file)
     }
 
-    /// As [`DepotScript::excludes`], with the content root spelt as `root`.
     fn excluded(&self, root: &Path, file: &Path) -> bool {
         let relative = file.strip_prefix(root).unwrap_or(file);
         let relative = relative.to_string_lossy().replace('\\', "/");
@@ -175,7 +171,6 @@ fn resolved(path: &Path) -> PathBuf {
 }
 
 impl FileMapping {
-    /// Why the mapping can never be mapped, if it cannot.
     pub(crate) fn unmappable(&self) -> Option<&'static str> {
         self.split().0.contains(['*', '?']).then_some(
             "has a wildcard in a folder name, which steamship cannot map as steamcmd does. Name the \
@@ -204,8 +199,7 @@ impl FileMapping {
     }
 }
 
-/// The app the app script at `path` names, or none while it names none Steamworks gave, as before
-/// the app exists, or cannot be read.
+/// None while it names no ID Steamworks gave, as before the app exists, or when it cannot be read.
 #[must_use]
 pub fn app_named(path: &Path) -> Option<u32> {
     read(path)
@@ -218,11 +212,9 @@ pub fn app_named(path: &Path) -> Option<u32> {
         .filter(|app| *app != 0)
 }
 
-/// Reads the app script at `path` and every depot script it names.
-///
 /// # Errors
 ///
-/// Every problem that stops the scripts from being understood, all of them rather than the first.
+/// Every problem that stops the scripts being understood, all of them rather than the first.
 pub fn load(path: &Path) -> Result<AppScript, Vec<Problem>> {
     load_in(path, None)
 }
@@ -281,8 +273,6 @@ pub fn load_in(path: &Path, content_root: Option<&Path>) -> Result<AppScript, Ve
     }
 }
 
-/// The script at `path`, parsed.
-///
 /// # Errors
 ///
 /// When it does not exist, cannot be read, or is not `KeyValues` text.
@@ -450,13 +440,9 @@ fn parent(path: &Path) -> PathBuf {
 
 /// Joins a path written in a script onto `base`.
 ///
-/// Scripts are usually written on Windows, so elsewhere a backslash is read as the separator it
-/// was meant as. The result is rebuilt from its parts, so it is shown with the system's own
-/// separator throughout, however `base` and the script were written. A trailing separator, which
-/// marks a folder in `ContentRoot`, is kept.
-///
-/// A `..` goes with the folder before it wherever the system would take both out anyway, so a
-/// person reads `export` rather than `steam/../export`.
+/// Backslashes are separators elsewhere too, as scripts are usually written on Windows. The result
+/// uses the system's separator, keeps a trailing one, and drops a `..` with the folder before it
+/// where the system would anyway.
 #[must_use]
 pub fn resolve(base: &Path, written: &str) -> PathBuf {
     let native = native(written);
@@ -483,10 +469,8 @@ pub fn resolve(base: &Path, written: &str) -> PathBuf {
     }
 }
 
-/// Whether a `..` after `folder` leads where `folder`'s own parent is.
-///
-/// Windows takes a `..` out with the name before it, whatever is on disk. Elsewhere `..` leads
-/// to the parent of where a symbolic link points, so it cancels only a real folder.
+/// Windows takes a `..` out with the name before it, whatever is on disk. Elsewhere `..` leads to the
+/// parent of where a symbolic link points, so it cancels only a real folder.
 fn cancels(folder: &Path) -> bool {
     matches!(folder.components().next_back(), Some(Component::Normal(_)))
         && (cfg!(windows) || fs::symlink_metadata(folder).is_ok_and(|found| found.is_dir()))
@@ -502,7 +486,6 @@ pub fn native(written: &str) -> String {
     }
 }
 
-/// The folders and file name of `written`, a path from the install folder or a depot's.
 pub(crate) fn parts(written: &str) -> Vec<String> {
     native(written)
         .split(is_separator)
