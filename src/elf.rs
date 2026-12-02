@@ -1,9 +1,8 @@
 //! Just enough of the ELF header to tell a Linux program from a Linux library.
 //!
-//! A program needs its executable bit to start. A shared library does not. Both can be `ET_DYN`
-//! (a position-independent program is), so the question is whether the file names an
-//! interpreter, which only programs do, or is marked `DF_1_PIE`, which a static-pie program is
-//! in place of naming one.
+//! A program needs its executable bit, a shared library does not. Both can be `ET_DYN`, so the
+//! test is whether the file names an interpreter or, for a static-pie program, is marked
+//! `DF_1_PIE`.
 
 use std::io::{self, Read, Seek, SeekFrom};
 

@@ -1,10 +1,8 @@
-//! Installing steamcmd from the pinned manifest, and checking that an install is still what was
-//! pinned.
+//! Installing steamcmd from the pinned manifest.
 //!
-//! steamcmd is told not to update itself, but an install is only known to be the pinned one by
-//! looking: every file it unpacked is recorded with its SHA-256 in an inventory beside it, and
-//! checked against that record after every run. Its `config` folder, where steamcmd keeps the
-//! login token, is steamcmd's to write, is never recorded, and stays where it is through a reinstall.
+//! Every unpacked file is recorded with its SHA-256 in an inventory beside it and checked after
+//! every run, since steamcmd could update itself. The `config` folder, where steamcmd keeps the
+//! login token, is never recorded and survives a reinstall.
 
 use std::collections::BTreeMap;
 use std::error;
@@ -250,14 +248,12 @@ pub fn verify(held: &Held, manifest: &Manifest) -> Result<(), Error> {
     }
 }
 
-/// What the steamcmd in a home is, against the one a manifest pins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
     /// Nothing installed yet. The first login or upload installs it.
     Missing,
     /// Another version, installed under an earlier pin. The next login or upload replaces it.
     Earlier,
-    /// Exactly the pinned one.
     Pinned,
 }
 

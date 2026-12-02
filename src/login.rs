@@ -1,8 +1,5 @@
 //! Logging in: steamcmd's side of the conversation read as it comes, and the person's answers
-//! passed to it.
-//!
-//! A password or code goes from the person straight to steamcmd's input, and is wiped once
-//! written. It is never shown, logged or kept.
+//! passed to it. A password or code goes straight to steamcmd's input and is wiped once written.
 
 use std::io::{self, Read, Write};
 
@@ -11,7 +8,6 @@ use zeroize::Zeroizing;
 use crate::conversation::{self, Step};
 use crate::terminal::{Event, Reader};
 
-/// The person logging in, as the conversation needs them.
 pub trait Person {
     /// The password, typed.
     ///
@@ -27,10 +23,8 @@ pub trait Person {
     /// As for [`Person::password`].
     fn code(&mut self) -> io::Result<Zeroizing<String>>;
 
-    /// steamcmd waits for the login to be approved in the Steam Mobile app.
     fn approving(&mut self);
 
-    /// The login was approved.
     fn approved(&mut self);
 
     /// steamcmd logged in with the login it saved and asked for nothing.
@@ -45,7 +39,6 @@ pub trait Person {
 pub enum Ending {
     /// steamcmd ended without refusing anything.
     Finished,
-    /// steamcmd refused the login, for this reason in its own words.
     Refused(String),
 }
 

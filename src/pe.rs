@@ -1,9 +1,8 @@
 //! Just enough of the PE format to list the DLLs a Windows program or library imports.
 //!
-//! Windows has to find every DLL of the import table before the file runs, in Windows itself or
-//! beside the file. One of the delay-load table is looked for when the file first calls into it,
-//! so the file starts without it and fails only then, unless it is written to do without. A DLL
-//! loaded by name is in neither table, and is one the file has to find for itself.
+//! Windows must find every DLL of the import table before the file runs. One of the delay-load
+//! table is looked for only on its first call, so the file starts without it and fails then. A DLL
+//! loaded by name is in neither table.
 
 use std::io::{self, Read, Seek, SeekFrom};
 

@@ -1,9 +1,7 @@
-//! Steam's logs, shown in a GitHub Actions log when a run fails there, since the action leaves
-//! nothing behind to look at afterwards.
+//! Steam's logs, shown in a GitHub Actions log when a run fails there.
 //!
-//! Each file is one collapsed group. What it holds is shown with workflow commands stopped, so no
-//! line in a log can act as one. Only its last lines are shown, so a long log does not drown the
-//! job's.
+//! The action leaves nothing behind. Each file is one collapsed group with workflow commands
+//! stopped, so no line acts as one, and only its last lines show.
 
 use std::collections::BTreeMap;
 use std::collections::hash_map::RandomState;
@@ -13,10 +11,8 @@ use std::hash::BuildHasher as _;
 use std::path::{Path, PathBuf};
 use std::process;
 
-/// The most lines of any one file shown.
 pub const LINES: usize = 400;
 
-/// Whether this is a GitHub Actions job, as its runner says in the environment.
 #[must_use]
 pub fn in_actions<Lookup>(lookup: Lookup) -> bool
 where
@@ -164,7 +160,6 @@ mod tests {
         );
     }
 
-    /// The numbers from 1 to `last`, one to a line.
     fn numbered(last: usize) -> String {
         (1..=last).fold(String::new(), |mut all, line| {
             let _said: fmt::Result = writeln!(all, "{line}");
