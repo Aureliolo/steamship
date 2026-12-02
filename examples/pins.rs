@@ -1,8 +1,7 @@
 //! Rewrites `pins/` from the steamcmd manifests Valve serves now: `cargo run --example pins`.
 //!
 //! Renovate raises only the version inside a pin, and `.github/workflows/pins.yml` finishes the
-//! raise on Renovate's branch the same way. This is that step by hand, for a pin raised any other
-//! way. The result is reviewed and committed like any other change.
+//! raise on Renovate's branch the same way. This is that step by hand, for a pin raised any other way.
 #![expect(
     clippy::print_stdout,
     clippy::print_stderr,

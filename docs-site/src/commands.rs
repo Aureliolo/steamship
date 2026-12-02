@@ -1,6 +1,5 @@
 //! The command reference, made from the command line itself.
 //!
-//! Each command's help, its usage and every argument, then the exit codes and the environment.
 //! What `steamship --help` prints and what this page says are the same definitions.
 
 use std::fmt::{self, Write as _};
@@ -14,7 +13,6 @@ const LEDE: &str = "Every command steamship takes and every option, generated fr
                     line, so this page and `steamship --help` say the same thing. \
                     `steamship help <command>` prints any of these at a terminal.";
 
-/// The reference as the site's HTML.
 #[must_use]
 pub fn html() -> String {
     let mut page = format!(
@@ -86,7 +84,6 @@ pub fn html() -> String {
     page
 }
 
-/// The same reference as markdown.
 #[must_use]
 pub fn text() -> String {
     let mut page = format!("# Commands\n\n{LEDE}\n");
@@ -166,7 +163,6 @@ fn described(command: &Command) -> (String, Vec<String>) {
     (format!("{about}."), more)
 }
 
-/// How the command `name` is typed, as its help's usage line puts it.
 fn usage(name: &str, command: &Command) -> String {
     let rendered = command
         .clone()
@@ -187,7 +183,6 @@ fn arguments(command: &Command) -> Vec<&Arg> {
         .collect()
 }
 
-/// An argument as it is typed: `<SCRIPT>`, `--version <VERSION>`, or `--dry-run`.
 fn shape(argument: &Arg) -> String {
     let value = argument
         .get_value_names()
@@ -203,7 +198,6 @@ fn shape(argument: &Arg) -> String {
     }
 }
 
-/// What an argument's help says, on one line.
 fn help(argument: &Arg) -> String {
     let said = argument
         .get_long_help()
@@ -216,7 +210,6 @@ fn help(argument: &Arg) -> String {
         .to_owned()
 }
 
-/// Whether an argument must be given, its default, and the variable it can come from instead.
 fn notes(argument: &Arg) -> Vec<String> {
     let mut notes = Vec::new();
     if argument.is_required_set() {

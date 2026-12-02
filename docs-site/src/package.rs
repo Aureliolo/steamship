@@ -9,8 +9,6 @@ use clap::ValueEnum as _;
 use clap_complete::Shell;
 use steamship::cli::Cli;
 
-/// Writes `man/` and `completions/` into `out`, the folder an archive is packed from.
-///
 /// # Errors
 ///
 /// When either folder or any file in them cannot be written.

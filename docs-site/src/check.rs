@@ -9,8 +9,6 @@ use std::path::Path;
 /// whole address after `curl -fLO`, with room for a longer version.
 const CODE_COLUMNS: usize = 128;
 
-/// Checks every file the build wrote to `out`.
-///
 /// # Errors
 ///
 /// Every problem found, one line each, or why `out` could not be read.
@@ -35,7 +33,6 @@ pub fn site(out: &Path) -> Result<(), String> {
     }
 }
 
-/// Everything wrong with `files`, the site's files by name, one line each.
 fn problems(files: &BTreeMap<String, String>) -> Vec<String> {
     let mut problems = Vec::new();
     for (name, text) in files {
@@ -81,8 +78,7 @@ fn problems(files: &BTreeMap<String, String>) -> Vec<String> {
     problems
 }
 
-/// What is wrong with `link` in the file `from`, when it points at a file or anchor the site
-/// does not have. Links to other sites are not followed.
+/// Links to other sites are not followed.
 fn broken(from: &str, link: &str, files: &BTreeMap<String, String>) -> Option<String> {
     if link.contains("://") || link.starts_with("//") || link.starts_with("mailto:") {
         return None;
@@ -103,14 +99,12 @@ fn broken(from: &str, link: &str, files: &BTreeMap<String, String>) -> Option<St
         .then(|| format!("{from}: links to {link}, whose anchor the page does not have"))
 }
 
-/// Whether the file `name` is of the kind `extension`, whatever its case.
 fn is(name: &str, extension: &str) -> bool {
     Path::new(name)
         .extension()
         .is_some_and(|found| found.eq_ignore_ascii_case(extension))
 }
 
-/// Every `href` and `src` an HTML page makes.
 fn html_links(html: &str) -> Vec<String> {
     let mut links = Vec::new();
     for attribute in ["href=\"", "src=\""] {
@@ -149,7 +143,6 @@ fn markdown_links(markdown: &str) -> Vec<String> {
     links
 }
 
-/// Every line of code on an HTML page, as it reads: tags taken out and entities put back.
 fn code_lines(html: &str) -> Vec<String> {
     let mut lines = Vec::new();
     for block in html.split("<pre><code>").skip(1) {

@@ -31,7 +31,6 @@ fn main() -> Result<(), String> {
     resource(&mut res, 0, 0, 0, &[])?;
     icons(&mut res, &icon)?;
     resource(&mut res, RT_VERSION, 1, 0x0030, &version_info()?)?;
-    // Resource 1 is the manifest Windows reads when it creates the process.
     resource(&mut res, RT_MANIFEST, 1, 0x0030, manifest()?.as_bytes())?;
     let out = PathBuf::from(env::var("OUT_DIR").map_err(|error| error.to_string())?)
         .join("steamship.res");
@@ -47,8 +46,6 @@ fn main() -> Result<(), String> {
     Ok(())
 }
 
-/// Runs as whoever started it, on Windows 10 and later, with UTF-8 as the code page any
-/// narrow-string API uses and paths longer than 260 characters where the system allows them.
 fn manifest() -> Result<String, String> {
     let version = env::var("CARGO_PKG_VERSION").map_err(|error| error.to_string())?;
     Ok(format!(
@@ -82,7 +79,6 @@ fn tell(line: &str) {
     println!("{line}");
 }
 
-/// One resource, identified by number, in the header the `.res` format gives each.
 fn resource(res: &mut Vec<u8>, kind: u16, id: u16, flags: u16, data: &[u8]) -> Result<(), String> {
     let size = u32::try_from(data.len()).map_err(|error| error.to_string())?;
     res.extend_from_slice(&size.to_le_bytes());
@@ -138,7 +134,6 @@ fn icons(res: &mut Vec<u8>, icon: &[u8]) -> Result<(), String> {
     resource(res, RT_GROUP_ICON, 1, 0x1030, &group)
 }
 
-/// The version block: numbers Windows compares, and the strings Properties shows.
 fn version_info() -> Result<Vec<u8>, String> {
     let part = |name: &str| -> Result<u32, String> {
         env::var(name)
@@ -155,16 +150,16 @@ fn version_info() -> Result<Vec<u8>, String> {
     let (high, low) = ((major << 16_u32) | minor, patch << 16_u32);
     let mut fixed = Vec::new();
     for word in [
-        0xFEEF_04BD, // the signature Windows looks for
-        0x0001_0000, // the structure's version
+        0xFEEF_04BD,
+        0x0001_0000,
         high,
         low,
         high,
         low,
-        0x3F,        // every flag bit is meaningful
-        0,           // and none is set: not a debug, patched or pre-release build
-        0x0004_0004, // for Windows NT
-        1,           // an application
+        0x3F, // every flag bit is meaningful
+        0,    // and none is set: not a debug, patched or pre-release build
+        0x0004_0004,
+        1,
         0,
         0,
         0,

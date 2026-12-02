@@ -21,7 +21,6 @@ use markdown::escaped;
 use steamship::cli::Cli;
 use steamship::show::SHIP;
 
-/// Where the site is published, for the canonical links and llms.txt.
 const SITE_URL: &str = "https://aureliolo.github.io/steamship";
 
 #[derive(Debug, Clone, Copy)]
@@ -36,10 +35,8 @@ struct Page {
     source: Source,
     /// Where the page lands, which is also its link. Its markdown copy has the same name.
     name: &'static str,
-    /// In the browser's tab, and in the navigation unless `nav` says otherwise.
     title: &'static str,
     nav: &'static str,
-    /// One line, for the page's description and for llms.txt.
     summary: &'static str,
 }
 
@@ -122,7 +119,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// Renders every page from `docs` into `out`, which is emptied first, and checks the result.
+/// Renders every page from `docs` into `out`, which is emptied first.
 fn build(docs: &Path, out: &Path) -> Result<PathBuf, String> {
     refuse_orphans(docs)?;
     let template = read(&docs.join("theme").join("page.html"))?;
@@ -196,7 +193,6 @@ fn fill(template: &str, page: Page, body: &str, version: &str) -> String {
         .replace("{{content}}", body)
 }
 
-/// The index an agent reads first: every page, as the markdown copy.
 fn llms() -> String {
     let mut index = String::from(
         "# steamship\n\n> Uploads game builds to Steam with Valve's steamcmd, set up pinned and \
@@ -212,8 +208,7 @@ fn llms() -> String {
     index
 }
 
-/// Refuses a page in `docs` that no entry here publishes, which would otherwise sit there with
-/// nothing linking to it.
+/// A page in `docs` that no entry publishes would sit there with nothing linking to it.
 fn refuse_orphans(docs: &Path) -> Result<(), String> {
     let entries = fs::read_dir(docs).map_err(|error| format!("{}: {error}", docs.display()))?;
     for entry in entries {
