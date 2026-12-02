@@ -5,6 +5,6 @@
   "type": "module",
   "dependencies": {
     "axe-core": "4.14.1",
-    "puppeteer-core": "25.18.1"
+    "puppeteer-core": "25.19.0"
   }
 }

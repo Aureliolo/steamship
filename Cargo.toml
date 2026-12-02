@@ -2,7 +2,7 @@
 name = "steamship"
 version = "1.0.8"
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.100.1"
 description = "Uploads game builds to Steam with Valve's steamcmd, from your machine or CI: steamcmd pinned and verified, scripts checked before anything is sent, a clear result, and no password kept."
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Aureliolo/steamship"
@@ -22,23 +22,23 @@ include = [
 [dependencies]
 # Already in the tree through clap: colour that turns itself off when the output is not a
 # terminal, or NO_COLOR is set.
-anstream = "1.0.0"
-anstyle = "1.0.14"
-clap = { version = "4.6.9", features = ["derive", "env"] }
+anstream = "1.0.1"
+anstyle = "1.0.15"
+clap = { version = "4.6.10", features = ["derive", "env"] }
 # Reads the localisation Steamworks' achievement editor exports, whose texts hold commas, quotes
 # and line breaks.
 csv = "1.4.0"
 # Decodes an achievement icon and the JPEG Steam serves of it, to compare their pixels; the PNG and
 # JPEG decoders alone, both pure Rust.
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
-sha2 = "0.11.1"
+sha2 = "0.11.3"
 # Reads the partner Web API's answers, which are JSON.
 serde_json = "1.0.154"
 # Reads a game's steamship.toml; parsing alone, into a table steamship reads key by key.
-toml = { version = "1.2.2", default-features = false, features = ["std", "parse", "serde"] }
+toml = { version = "1.2.3", default-features = false, features = ["std", "parse", "serde"] }
 ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }
 # Valve's packages use only stored and deflated entries, so one pure-Rust decoder is all it needs.
-zip = { version = "9.8.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 # Wipes the typed password from memory once it has been passed to steamcmd.
 zeroize = "1.9.2"
 clap_complete = "4.6.12"
