@@ -16,8 +16,9 @@ use super::exit::{fail, refusals};
 use super::game::{game, game_script};
 
 /// `text` in a game: its English beside the build scripts translated by every catalogue, written
-/// there, or with `unchanged` compared with what is there.
-fn try_text(unchanged: bool) -> Result<ExitCode, ExitCode> {
+/// there, or with `unchanged` compared with what is there. With `allow_untranslated`, a text a
+/// catalogue leaves untranslated is in English.
+fn try_text(unchanged: bool, allow_untranslated: bool) -> Result<ExitCode, ExitCode> {
     show::title(if unchanged {
         "text, unchanged"
     } else {
@@ -27,7 +28,9 @@ fn try_text(unchanged: bool) -> Result<ExitCode, ExitCode> {
     let folder = game.scripts().to_path_buf();
     let english = text_english(&game, &folder)?;
     let catalogued = text_catalogued(&game)?;
-    let files = text::written(&english, &catalogued).map_err(|wrong| refusals(&wrong))?;
+    let (files, in_english) = text::written_leaving(&english, &catalogued, allow_untranslated)
+        .map_err(|wrong| refusals(&wrong))?;
+    left_in_english(&in_english);
     let before = text_kept(&folder, &english)?;
     let stale: Vec<&(String, String)> = files
         .iter()
@@ -94,7 +97,26 @@ pub(crate) fn text_in(request: cli::Text) -> Result<ExitCode, ExitCode> {
     } else if request.template {
         try_text_template()
     } else {
-        try_text(request.unchanged)
+        try_text(request.unchanged, request.allow_untranslated)
+    }
+}
+
+/// A note for each catalogue named in `in_english`, with how many of its texts it leaves in
+/// English.
+fn left_in_english(in_english: &[String]) {
+    let mut named: Vec<&String> = Vec::new();
+    for file in in_english {
+        if !named.contains(&file) {
+            named.push(file);
+        }
+    }
+    for file in named {
+        let count = in_english.iter().filter(|each| *each == file).count();
+        show::note(&format!(
+            "{file} leaves {} in English, as it does not translate them or marks them fuzzy. \
+             Translate them before the files go to Steam",
+            show::counted(count, "text")
+        ));
     }
 }
 

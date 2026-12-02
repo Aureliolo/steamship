@@ -766,8 +766,28 @@ pub fn written(
     english: &English,
     translations: &[Catalogued],
 ) -> Result<Vec<(String, String)>, Vec<String>> {
+    written_leaving(english, translations, false).map(|(files, _)| files)
+}
+
+/// As [`written`], with `in_english` leaving in English each text a catalogue leaves untranslated.
+///
+/// Such a text is written as gettext shows it in the game, rather than refused. The catalogue of
+/// each text so left is named once for it, beside the files.
+///
+/// # Errors
+///
+/// As [`written`], less the texts left in English.
+pub fn written_leaving(
+    english: &English,
+    translations: &[Catalogued],
+    in_english: bool,
+) -> Result<(Files, Vec<String>), Vec<String>> {
     let mut files = Vec::new();
-    let mut wrong = Vec::new();
+    let mut gaps = Gaps {
+        in_english,
+        left: Vec::new(),
+        wrong: Vec::new(),
+    };
     let mut languages: Vec<Option<&Catalogued>> = vec![None];
     languages.extend(translations.iter().map(Some));
     let mut disclosed = Vec::new();
@@ -777,29 +797,21 @@ pub fn written(
     for each in languages {
         let language = each.map_or("english", |catalogued| catalogued.language);
         let file = each.map_or(STORE, |catalogued| catalogued.file.as_str());
-        let mut said = |context: &str, id: &str| {
-            each.map_or_else(
-                || id.to_owned(),
-                |catalogued| {
-                    translated(catalogued, context, id).unwrap_or_else(|why| {
-                        wrong.push(why);
-                        String::new()
-                    })
-                },
-            )
-        };
+        let mut said = |context: &str, id: &str| gaps.said(each, context, id);
+        let mut shown =
+            |context: &str, id: &str| said(context, id).unwrap_or_else(|| id.to_owned());
         if let Some(store) = &english.store {
             if !store.disclosure.is_empty() {
-                disclosed.push((language, said(STORE_CONTEXT, &store.disclosure)));
+                disclosed.push((language, shown(STORE_CONTEXT, &store.disclosure)));
             }
             for (index, alt) in store.screenshots.iter().enumerate() {
                 let number = index.saturating_add(1);
-                let alt = said(STORE_CONTEXT, alt);
+                let alt = shown(STORE_CONTEXT, alt);
                 escapes.extend(escaped(file, language, number, &alt));
                 screenshots.push((format!("{language} {number}"), alt));
             }
             if !store.item.is_empty() {
-                let (typed, fields): (Vec<_>, Vec<_>) = store_fields(store, &mut said)
+                let (typed, fields): (Vec<_>, Vec<_>) = store_fields(store, &mut shown)
                     .into_iter()
                     .partition(|(name, _)| {
                         requirement(name).is_some_and(|(_, tier, _)| tier == RECOMMENDED)
@@ -822,8 +834,8 @@ pub fn written(
             }
         }
         if let Some(page) = &english.workshop {
-            let title = said(WORKSHOP_CONTEXT, &page.title);
-            let description = said(WORKSHOP_CONTEXT, &page.description);
+            let title = shown(WORKSHOP_CONTEXT, &page.title);
+            let description = shown(WORKSHOP_CONTEXT, &page.description);
             files.push((
                 format!("{WORKSHOP_FOLDER}/{language}.json"),
                 json_object(&[
@@ -842,7 +854,8 @@ pub fn written(
                 .map(|token| {
                     let line = match each {
                         None => token.english.clone(),
-                        Some(_) => steam_fields(&said(&token.context, &token.id)),
+                        Some(_) => said(&token.context, &token.id)
+                            .map_or_else(|| token.english.clone(), |line| steam_fields(&line)),
                     };
                     (token.name.clone(), line)
                 })
@@ -850,20 +863,57 @@ pub fn written(
             let name = format!("rich_presence_{language}.vdf");
             match presence_file(language, tokens) {
                 Ok(text) => files.push((name, text)),
-                Err(why) => wrong.push(format!("{name} would not be read back: {why}")),
+                Err(why) => gaps
+                    .wrong
+                    .push(format!("{name} would not be read back: {why}")),
             }
         }
     }
     sheet(&mut files, DISCLOSURE, &disclosed);
     sheet(&mut files, BASIC_INFO, &recommended);
     sheet(&mut files, SCREENSHOTS, &screenshots);
-    wrong.extend(escapes);
-    wrong.extend(past_rooms(&files, translations));
-    if wrong.is_empty() {
+    gaps.wrong.extend(escapes);
+    gaps.wrong.extend(past_rooms(&files, translations));
+    if gaps.wrong.is_empty() {
         files.sort();
-        Ok(files)
+        Ok((files, gaps.left))
     } else {
-        Err(wrong)
+        Err(gaps.wrong)
+    }
+}
+
+/// Each file of the text by its path from the build scripts' folder, with what it holds.
+pub type Files = Vec<(String, String)>;
+
+/// What the catalogues leave untranslated or mark fuzzy: refused, or with `in_english` left in
+/// English.
+struct Gaps {
+    in_english: bool,
+    /// The catalogue of each text left in English.
+    left: Vec<String>,
+    wrong: Vec<String>,
+}
+
+impl Gaps {
+    /// The translation `each` gives `id` under `context`, or `id` itself in English. None for a
+    /// text left in English, which a rich presence token takes in Steam's form rather than as its
+    /// id.
+    fn said(&mut self, each: Option<&Catalogued>, context: &str, id: &str) -> Option<String> {
+        let Some(catalogued) = each else {
+            return Some(id.to_owned());
+        };
+        match translated(catalogued, context, id) {
+            Ok(translation) => Some(translation),
+            Err(_) if self.in_english => {
+                self.left.push(catalogued.file.clone());
+                None
+            }
+            // The files are refused, so what stands in is never written.
+            Err(why) => {
+                self.wrong.push(why);
+                Some(String::new())
+            }
+        }
     }
 }
 
@@ -1857,6 +1907,53 @@ msgstr "Die Erlenhexe"
                     .to_owned(),
                 "de.po: \"base:alder\", under msgctxt \"bishop.name\", is marked fuzzy".to_owned(),
             ])
+        );
+    }
+
+    #[test]
+    fn every_text_a_catalogue_leaves_untranslated_or_fuzzy_can_be_written_in_english() {
+        let english = English {
+            store: Some(store(STORE_PAGE).unwrap()),
+            workshop: Some(
+                workshop(r#"{"title": "New title", "description": "Made by other players."}"#)
+                    .unwrap(),
+            ),
+            presence: Some(presence(PRESENCE_SOURCE, &records()).unwrap()),
+            achievements: Vec::new(),
+        };
+        let unsure = GERMAN.replace("msgstr \"Saiten\"", "msgstr \"\"").replace(
+            "msgctxt \"bishop.name\"",
+            "#, fuzzy\nmsgctxt \"bishop.name\"",
+        );
+        let (files, left) = written_leaving(&english, &[german(&unsure)], true).unwrap();
+        assert_eq!(left, ["de.po", "de.po", "de.po"]);
+        assert!(file(&files, "store/german.json").contains("Strings"));
+        assert!(!file(&files, "store/german.json").contains("Saiten"));
+        assert!(file(&files, "store/german.json").contains("Rechte vorbehalten."));
+        assert!(
+            file(&files, "workshop/german.json").contains("\"title\": \"New title\""),
+            "{}",
+            file(&files, "workshop/german.json")
+        );
+        assert!(
+            file(&files, "rich_presence_german.vdf")
+                .contains("\t\t\"#Bishop_alder\"\t\t\"The Alder Witch\"\n"),
+            "{}",
+            file(&files, "rich_presence_german.vdf")
+        );
+        let translated = English {
+            workshop: Some(
+                workshop(
+                    r#"{"title": "Mods for your mill", "description": "Made by other players."}"#,
+                )
+                .unwrap(),
+            ),
+            ..english
+        };
+        assert_eq!(
+            written_leaving(&translated, &[german(GERMAN)], true),
+            written(&translated, &[german(GERMAN)]).map(|whole| (whole, Vec::new())),
+            "a catalogue that translates everything is written the same either way"
         );
     }
 

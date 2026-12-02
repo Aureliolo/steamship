@@ -345,6 +345,11 @@ demo's are refused while they ship one made without it. So a game whose depot ma
 writes from English kept by hand beside the build scripts. `--unchanged` writes nothing. It exits
 2 naming each file that differs, is missing or is left over, for a gate to run.
 
+A text a catalogue does not translate, or marks fuzzy, is refused. With `--allow-untranslated` it is
+written in English instead, as the game shows it, and each catalogue that leaves texts in English
+is named. Everything else is checked as before. So a push can go ahead with new English while
+the translations follow, and the gate before Steam runs without it.
+
 | English | Written beside the scripts | Where it goes |
 | --- | --- | --- |
 | `store_english.json` | `store/<language>.json` | the store page's Localization tab, every file in one upload |
