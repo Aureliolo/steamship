@@ -460,7 +460,8 @@ is one with no interface. `steamship languages` lists the locales.
 `steamship languages --check` reads the app's table from Steam with the build account and exits 2
 naming every language whose interface, full audio or subtitles differs, or that is on one side
 only. It compares with what `text` writes for the game, or with a `basic_info.json` given after
-the app. `steamship languages 480 --json` prints Steam's table as one object, from Steam's name
+the app. With `--demo`, the demo's table comes from its own `store_english.json`, or else the full
+game's. `steamship languages 480 --json` prints Steam's table as one object, from Steam's name
 for each language to its `interface`, `full_audio` and `subtitles`.
 
 Steam shows the table once the app has a store page, public or not, and Basic Info ticks a

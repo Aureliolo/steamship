@@ -114,7 +114,13 @@ fn wanted_table(file: Option<&Path>, game: Option<&Project>) -> Result<Table, Ex
         return Ok(table);
     }
     let game = game.ok_or_else(|| fail(&"no game to read the table from", REFUSED))?;
-    let english = text_english(game, game.scripts())?;
+    // A demo's build scripts sit apart from the store text it shares with the full game.
+    let full = game.full.as_deref().and_then(Path::parent);
+    let folder = match full {
+        Some(full) if !game.scripts().join(text::STORE).is_file() => full,
+        _ => game.scripts(),
+    };
+    let english = text_english(game, folder)?;
     let Some(store) = english.store else {
         return Err(fail(
             &format!(

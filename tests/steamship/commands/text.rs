@@ -73,8 +73,8 @@ fn a_game_writes_its_text_in_every_language_and_then_finds_it_unchanged() {
             .collect::<Vec<_>>(),
         [
             "  next      tick each language's interface, full audio and subtitles from \
-             basic_info.json in the store page's Basic Info form. Once the page is up, \
-             steamship languages --check finds any missed",
+             basic_info.json in the store page's Basic Info form. Once the app has a store \
+             page, steamship languages --check finds any missed",
             "  next      enter each file in workshop on the Workshop's Steamworks page, one \
              language to a save",
             "  next      steamship rich-presence sends the rich presence files",
