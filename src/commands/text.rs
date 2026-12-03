@@ -267,7 +267,7 @@ fn requirements_shown(
     (compared, missing)
 }
 
-fn text_catalogued(game: &Project) -> Result<Vec<achievements::Catalogued>, ExitCode> {
+pub(crate) fn text_catalogued(game: &Project) -> Result<Vec<achievements::Catalogued>, ExitCode> {
     let mut catalogued: Vec<achievements::Catalogued> = Vec::new();
     for path in game.catalogues().map_err(|why| fail(&why, REFUSED))? {
         let read = catalogue_file(&path, &catalogued)?;
@@ -276,7 +276,7 @@ fn text_catalogued(game: &Project) -> Result<Vec<achievements::Catalogued>, Exit
     Ok(catalogued)
 }
 
-fn text_english(game: &Project, folder: &Path) -> Result<text::English, ExitCode> {
+pub(crate) fn text_english(game: &Project, folder: &Path) -> Result<text::English, ExitCode> {
     let read = |name: &str| -> Result<Option<(PathBuf, String)>, ExitCode> {
         let path = folder.join(name);
         match fs::read_to_string(&path) {
@@ -418,6 +418,20 @@ fn text_next(files: &[(String, String)]) {
         );
     }
     if wrote(text::BASIC_INFO) {
+        show::field(
+            "next",
+            &format!(
+                "tick each language's interface, full audio and subtitles from {} in the store \
+                 page's Basic Info form. Once the page is up, steamship languages --check finds \
+                 any missed",
+                text::BASIC_INFO
+            ),
+        );
+    }
+    if files
+        .iter()
+        .any(|(name, written)| name == text::BASIC_INFO && written.contains("\"app[content]"))
+    {
         show::field(
             "next",
             &format!(

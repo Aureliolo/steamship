@@ -4,11 +4,15 @@
 //! a context of Steam's text (`store page`, `steam workshop` or `rich presence`) with the English as
 //! the `msgid`. The template gives the achievements too, under `steam achievements`.
 
+use std::iter;
+
 use serde_json::{Map, Value as Json};
 
 use crate::achievements::{self, Catalogued, Listed};
+use crate::po;
 use crate::presence;
 use crate::show;
+use crate::supported::{self, Table};
 use crate::vdf::{self, Block, Pair, Value};
 
 pub const STORE: &str = "store_english.json";
@@ -71,6 +75,10 @@ pub struct Store {
     /// The store's own list of its images, which numbers their alt text and may hold images the
     /// About does not show.
     pub extras: Vec<String>,
+    /// Steam's names of the languages the game speaks in full.
+    pub full_audio: Vec<String>,
+    /// Steam's names of the languages the game has subtitles in.
+    pub subtitles: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -128,11 +136,18 @@ pub fn store(text: &str) -> Result<Store, String> {
     if let Some(other) = page.keys().find(|key| {
         !matches!(
             key.as_str(),
-            "itemid" | "disclosure" | "screenshots" | "extras" | "blocks"
+            "itemid"
+                | "disclosure"
+                | "screenshots"
+                | "extras"
+                | "blocks"
+                | "full_audio"
+                | "subtitles"
         )
     }) {
         return Err(format!(
-            "\"{other}\" is none of itemid, disclosure, screenshots, extras and blocks"
+            "\"{other}\" is none of itemid, disclosure, screenshots, extras, blocks, full_audio and \
+             subtitles"
         ));
     }
     let item = match page.get("itemid") {
@@ -170,7 +185,56 @@ pub fn store(text: &str) -> Result<Store, String> {
         blocks,
         screenshots: texts(page.get("screenshots"), "screenshots", "alt text")?,
         extras,
+        full_audio: locales(page.get("full_audio"), "full_audio")?,
+        subtitles: locales(page.get("subtitles"), "subtitles")?,
     })
+}
+
+fn locales(given: Option<&Json>, key: &str) -> Result<Vec<String>, String> {
+    texts(given, key, "locale")?
+        .into_iter()
+        .map(|locale| {
+            po::steam_language(&locale)
+                .map(str::to_owned)
+                .ok_or_else(|| {
+                    format!(
+                        "\"{key}\" names {locale}, a locale steamship does not know. \
+                     `steamship languages` lists them"
+                    )
+                })
+        })
+        .collect()
+}
+
+/// # Errors
+///
+/// When a language has full audio or subtitles and no interface.
+pub fn table(store: &Store, translations: &[Catalogued]) -> Result<Table, Vec<String>> {
+    let mut table = Table::new();
+    for language in iter::once("english").chain(translations.iter().map(|each| each.language)) {
+        table.entry(language.to_owned()).or_default().interface = true;
+    }
+    let mut wrong = Vec::new();
+    for (key, listed) in [
+        ("full_audio", &store.full_audio),
+        ("subtitles", &store.subtitles),
+    ] {
+        for language in listed {
+            match table.get_mut(language) {
+                Some(row) if key == "full_audio" => row.full_audio = true,
+                Some(row) => row.subtitles = true,
+                None => wrong.push(format!(
+                    "{STORE}: \"{key}\" names {language}, which the game has no interface in. \
+                     Add its catalogue, or take it out of \"{key}\""
+                )),
+            }
+        }
+    }
+    if wrong.is_empty() {
+        Ok(table)
+    } else {
+        Err(wrong)
+    }
 }
 
 fn block(given: &Json, number: usize) -> Result<Part, String> {
@@ -714,6 +778,7 @@ pub fn written_leaving(
         left: Vec::new(),
         wrong: Vec::new(),
     };
+    let table = gaps.table(english, translations);
     let mut languages: Vec<Option<&Catalogued>> = vec![None];
     languages.extend(translations.iter().map(Some));
     let mut disclosed = Vec::new();
@@ -796,7 +861,7 @@ pub fn written_leaving(
         }
     }
     sheet(&mut files, DISCLOSURE, &disclosed);
-    sheet(&mut files, BASIC_INFO, &recommended);
+    basic_info(&mut files, &recommended, table.as_ref());
     sheet(&mut files, SCREENSHOTS, &screenshots);
     gaps.wrong.extend(escapes);
     gaps.wrong.extend(past_rooms(&files, translations));
@@ -817,6 +882,13 @@ struct Gaps {
 }
 
 impl Gaps {
+    fn table(&mut self, english: &English, translations: &[Catalogued]) -> Option<Table> {
+        let store = english.store.as_ref()?;
+        table(store, translations)
+            .map_err(|why| self.wrong.extend(why))
+            .ok()
+    }
+
     /// None for a text left in English, which a rich presence token takes in Steam's form rather than
     /// as its id.
     fn said(&mut self, each: Option<&Catalogued>, context: &str, id: &str) -> Option<String> {
@@ -1007,6 +1079,28 @@ fn sheet(files: &mut Vec<(String, String)>, name: &str, pairs: &[(impl AsRef<str
     files.push((name.to_owned(), json_object(&pairs)));
 }
 
+fn basic_info(
+    files: &mut Vec<(String, String)>,
+    recommended: &[(String, String)],
+    table: Option<&Table>,
+) {
+    let quoted = |text: &str| Json::String(text.to_owned()).to_string();
+    let mut lines: Vec<String> = recommended
+        .iter()
+        .map(|(name, text)| format!("  {}: {}", quoted(name), quoted(text)))
+        .collect();
+    if let Some(table) = table {
+        let pretty = format!("{:#}", supported::json(table));
+        lines.push(format!("  \"languages\": {}", pretty.replace('\n', "\n  ")));
+    }
+    if !lines.is_empty() {
+        files.push((
+            BASIC_INFO.to_owned(),
+            format!("{{\n{}\n}}\n", lines.join(",\n")),
+        ));
+    }
+}
+
 fn json_object(pairs: &[(&str, &str)]) -> String {
     let quoted = |text: &str| Json::String(text.to_owned()).to_string();
     let lines: Vec<String> = pairs
@@ -1054,7 +1148,7 @@ fn rewrapped(line: &str, open: char, close: char, into: char, out: char) -> Stri
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::po;
+    use crate::supported::Row;
 
     const STORE_PAGE: &str = r#"{
   "itemid": 1000090,
@@ -1189,6 +1283,7 @@ msgstr "Die Erlenhexe"
                 .collect::<Vec<_>>(),
             [
                 "ai_disclosure.json",
+                "basic_info.json",
                 "store/english.json",
                 "store/german.json"
             ]
@@ -1237,7 +1332,11 @@ msgstr "Die Erlenhexe"
         assert_eq!(
             file(&files, BASIC_INFO),
             "{\n  \"app[content][sysreqs][linux][rec][graphics][english]\": \"Bells\",\n  \
-             \"app[content][sysreqs][linux][rec][graphics][german]\": \"Glocken\"\n}\n"
+             \"app[content][sysreqs][linux][rec][graphics][german]\": \"Glocken\",\n  \
+             \"languages\": {\n    \"english\": {\n      \"full_audio\": false,\n      \
+             \"interface\": true,\n      \"subtitles\": false\n    },\n    \"german\": {\n      \
+             \"full_audio\": false,\n      \"interface\": true,\n      \"subtitles\": false\n    }\n  \
+             }\n}\n"
         );
         let found = requirements(&store, &[german(GERMAN)]).unwrap();
         assert_eq!(
@@ -1446,7 +1545,7 @@ msgstr "Die Erlenhexe"
                 .iter()
                 .map(|(name, _)| name.as_str())
                 .collect::<Vec<_>>(),
-            ["ai_disclosure.json"]
+            ["ai_disclosure.json", "basic_info.json"]
         );
         let without = STORE_PAGE.replace(
             "  \"disclosure\": \"Made with AI assistance for coding.\",\n",
@@ -1454,6 +1553,128 @@ msgstr "Die Erlenhexe"
         );
         assert_eq!(store(&without).unwrap().disclosure, "");
         assert_eq!(store("{\"itemid\": \"12\"}").unwrap().item, "12");
+    }
+
+    #[test]
+    fn the_languages_table_ticks_the_interface_audio_and_subtitles_the_game_names() {
+        let page = STORE_PAGE.replacen(
+            '{',
+            r#"{ "full_audio": ["en", "pt_br"], "subtitles": ["de", "EN"],"#,
+            1,
+        );
+        let english = English {
+            store: Some(store(&page).unwrap()),
+            ..English::default()
+        };
+        assert_eq!(
+            table(english.store.as_ref().unwrap(), &[german(GERMAN)]),
+            Err(vec![
+                "store_english.json: \"full_audio\" names brazilian, which the game has no \
+                 interface in. Add its catalogue, or take it out of \"full_audio\""
+                    .to_owned()
+            ])
+        );
+        assert_eq!(
+            written(&english, &[german(GERMAN)]).map(|_| ()),
+            Err(vec![
+                "store_english.json: \"full_audio\" names brazilian, which the game has no \
+                 interface in. Add its catalogue, or take it out of \"full_audio\""
+                    .to_owned()
+            ])
+        );
+        let page = page.replace("\"pt_br\"", "\"DE\"");
+        let store = store(&page).unwrap();
+        let shown = table(&store, &[german(GERMAN)]).unwrap();
+        assert_eq!(
+            shown.get("english"),
+            Some(&Row {
+                interface: true,
+                full_audio: true,
+                subtitles: true
+            })
+        );
+        assert_eq!(
+            shown.get("german"),
+            Some(&Row {
+                interface: true,
+                full_audio: true,
+                subtitles: true
+            })
+        );
+        let ticked = English {
+            store: Some(store),
+            ..English::default()
+        };
+        let files = written(&ticked, &[german(GERMAN)]).unwrap();
+        assert!(
+            file(&files, BASIC_INFO).contains(
+                "\"german\": {\n      \"full_audio\": true,\n      \"interface\": true,\n      \
+                 \"subtitles\": true\n    }"
+            ),
+            "{files:?}"
+        );
+    }
+
+    #[test]
+    fn a_full_audio_or_subtitles_list_steam_cannot_take_is_refused_naming_its_key() {
+        for (page, why) in [
+            (
+                "{\"full_audio\": \"en\"}",
+                "\"full_audio\" is not a list of texts",
+            ),
+            (
+                "{\"subtitles\": [\"de\", 1]}",
+                "\"subtitles\" 2, its locale, is not a text",
+            ),
+            (
+                "{\"full_audio\": [\"\"]}",
+                "\"full_audio\" 1, its locale, is empty",
+            ),
+            (
+                "{\"full_audio\": [\"xx\"]}",
+                "\"full_audio\" names xx, a locale steamship does not know. \
+                 `steamship languages` lists them",
+            ),
+            (
+                "{\"subtitles\": [\"en\", \"klingon\"]}",
+                "\"subtitles\" names klingon, a locale steamship does not know. \
+                 `steamship languages` lists them",
+            ),
+            (
+                "{\"extras\": [\"a\"], \"blocks\": [\
+                 {\"kind\": \"image\", \"image\": \"a\", \"alt\": \"A.\"}, \
+                 {\"kind\": \"image\", \"image\": \"a\", \"alt\": \"B.\"}]}",
+                "block 2 gives a alt text a second time. Give it once",
+            ),
+            (
+                "{\"itemid\": 1, \"title\": \"A\"}",
+                "\"title\" is none of itemid, disclosure, screenshots, extras, blocks, full_audio and \
+                 subtitles",
+            ),
+            (
+                "{\"blocks\": [{\"kind\": \"short\", \"text\": \"A.\", \"alt\": \"B.\"}]}",
+                "block 1 holds \"alt\", which a block of kind short does not take: it takes text",
+            ),
+            (
+                "{\"blocks\": [{\"kind\": \"image\", \"image\": \"a\", \"width\": 1}]}",
+                "block 1 holds \"width\", which a block of kind image does not take: it takes \
+                 image, alt and clip",
+            ),
+            (
+                "{\"screenshots\": \"A.\"}",
+                "\"screenshots\" is not a list of texts",
+            ),
+            (
+                "{\"screenshots\": [\"A.\", \"\"]}",
+                "\"screenshots\" 2, its alt text, is empty",
+            ),
+            (
+                "{\"extras\": [null]}",
+                "\"extras\" 1, its image name, is not a text",
+            ),
+        ] {
+            assert_eq!(store(page), Err(why.to_owned()), "{page}");
+        }
     }
 
     #[test]
@@ -1501,37 +1722,6 @@ msgstr "Die Erlenhexe"
                 "block 2 shows b, which \"extras\" does not list",
             ),
             ("{\"extras\": [\"a\", \"a\"]}", "\"extras\" names a twice"),
-            (
-                "{\"extras\": [\"a\"], \"blocks\": [\
-                 {\"kind\": \"image\", \"image\": \"a\", \"alt\": \"A.\"}, \
-                 {\"kind\": \"image\", \"image\": \"a\", \"alt\": \"B.\"}]}",
-                "block 2 gives a alt text a second time. Give it once",
-            ),
-            (
-                "{\"itemid\": 1, \"title\": \"A\"}",
-                "\"title\" is none of itemid, disclosure, screenshots, extras and blocks",
-            ),
-            (
-                "{\"blocks\": [{\"kind\": \"short\", \"text\": \"A.\", \"alt\": \"B.\"}]}",
-                "block 1 holds \"alt\", which a block of kind short does not take: it takes text",
-            ),
-            (
-                "{\"blocks\": [{\"kind\": \"image\", \"image\": \"a\", \"width\": 1}]}",
-                "block 1 holds \"width\", which a block of kind image does not take: it takes \
-                 image, alt and clip",
-            ),
-            (
-                "{\"screenshots\": \"A.\"}",
-                "\"screenshots\" is not a list of texts",
-            ),
-            (
-                "{\"screenshots\": [\"A.\", \"\"]}",
-                "\"screenshots\" 2, its alt text, is empty",
-            ),
-            (
-                "{\"extras\": [null]}",
-                "\"extras\" 1, its image name, is not a text",
-            ),
         ] {
             assert_eq!(store(page), Err(why.to_owned()), "{page}");
         }

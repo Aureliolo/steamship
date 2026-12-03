@@ -489,7 +489,9 @@ pub enum Command {
     /// `itemid`. The store page's Localization tab uploads these, every language at once.
     ///
     /// `basic_info.json` holds each language's recommended system requirements, by their names on
-    /// the Basic Info form. The Localization tab drops them.
+    /// the Basic Info form, and the supported-languages table under `languages`: per language,
+    /// its `interface`, `full_audio` and `subtitles`. The Localization tab drops them, and Steam
+    /// has no way to set the table from outside. `languages --check` compares Steam's with it.
     ///
     /// `ai_disclosure.json` is the content survey's statement of how AI was used, by language,
     /// from the `disclosure` in `store_english.json`.
@@ -589,12 +591,15 @@ pub enum Command {
     /// List Steam's languages with their locale codes.
     ///
     /// Lists each locale steamship reads a catalogue for with Steam's name for its language, such
-    /// as `pt-BR` and `brazilian`. Steam's name is the API language code that names its files. A locale is matched regardless of case, with `_` read as `-`.
-    Languages {
-        /// Print the list as one JSON object, from each locale to Steam's name for its language.
-        #[arg(long)]
-        json: bool,
-    },
+    /// as `pt-BR` and `brazilian`. Steam's name is the API language code that names its files. A
+    /// locale is matched regardless of case, with `_` read as `-`.
+    ///
+    /// With an app, or `--check`, it asks Steam instead for the app's supported-languages table:
+    /// per language, the interface, the full audio and the subtitles. Steam has no way to set it
+    /// from outside, so `text` writes what to tick into `basic_info.json`, and `--check` then
+    /// compares Steam's table with it. Steam shows the table only once the store page is up,
+    /// Coming Soon or released.
+    Languages(Languages),
     /// Check this steamship binary.
     #[command(name = "self", subcommand)]
     Itself(Itself),
@@ -613,6 +618,33 @@ pub enum Command {
         /// The shell to complete in.
         shell: clap_complete::Shell,
     },
+}
+
+/// The locale list `languages` prints, or an app's supported-languages table it shows or checks.
+#[derive(Debug, Clone, Args)]
+pub struct Languages {
+    /// The app, by its ID or its app build script. In a game's folder with `--check`, the game's
+    /// own. Without an app or `--check`, the locale list is printed instead.
+    pub app: Option<String>,
+    /// The `basic_info.json` to check against, after the app. In a game's folder, the one `text`
+    /// would write from the game's English and catalogues.
+    #[arg(value_name = "FILE", requires = "check")]
+    pub file: Option<PathBuf>,
+    /// In a game's folder, uses the demo. Takes no app or file.
+    #[arg(long, conflicts_with = "app")]
+    pub demo: bool,
+    /// Compare Steam's table with what `text` writes, exiting 2 and naming every language whose
+    /// interface, full audio or subtitles differs, or that is on one side only.
+    #[arg(long)]
+    pub check: bool,
+    /// Without an app, print the locale list as one JSON object, from each locale to Steam's name
+    /// for its language. With an app, print Steam's table as one JSON object, from Steam's name
+    /// for each language to its `interface`, `full_audio` and `subtitles`.
+    #[arg(long, conflicts_with = "check")]
+    pub json: bool,
+    /// The build account, if not the one the last login remembered.
+    #[arg(long, env = ACCOUNT)]
+    pub account: Option<String>,
 }
 
 /// The settings `settings` shows, saves or checks, and against which file.

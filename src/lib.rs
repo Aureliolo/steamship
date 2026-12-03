@@ -55,6 +55,7 @@ pub mod settings;
 pub mod show;
 pub mod steamcmd;
 pub mod storefront;
+pub mod supported;
 pub mod terminal;
 pub mod text;
 pub mod typing;
