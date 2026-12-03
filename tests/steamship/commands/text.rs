@@ -61,7 +61,7 @@ fn a_game_writes_its_text_in_every_language_and_then_finds_it_unchanged() {
         "  wrote     rich_presence_german.vdf\n",
         "  wrote     workshop/german.json\n",
         "  removed   rich_presence_french.vdf\n",
-        " holds the 3 files of the game's text in 2 languages\n",
+        " holds the 4 files of the game's text in 2 languages\n",
         "store_english.json names no itemid, the store page's own, so no store upload is written",
     ] {
         assert!(told.contains(line), "{line:?} in {told}");
@@ -72,6 +72,9 @@ fn a_game_writes_its_text_in_every_language_and_then_finds_it_unchanged() {
             .filter(|line| line.starts_with("  next"))
             .collect::<Vec<_>>(),
         [
+            "  next      tick each language's interface, full audio and subtitles from \
+             basic_info.json in the store page's Basic Info form. Once the page is up, \
+             steamship languages --check finds any missed",
             "  next      enter each file in workshop on the Workshop's Steamworks page, one \
              language to a save",
             "  next      steamship rich-presence sends the rich presence files",
@@ -265,7 +268,11 @@ fn recommended_requirements_leave_the_upload_for_the_basic_info_sheet() {
         "{\n  \"app[content][sysreqs][windows][rec][osversion][english]\": \"Windows 11\",\n  \
          \"app[content][sysreqs][windows][rec][memory][amount][english]\": \"8\",\n  \
          \"app[content][sysreqs][windows][rec][osversion][german]\": \"Windows 11, 64 Bit\",\n  \
-         \"app[content][sysreqs][windows][rec][memory][amount][german]\": \"8\"\n}\n"
+         \"app[content][sysreqs][windows][rec][memory][amount][german]\": \"8\",\n  \
+         \"languages\": {\n    \"english\": {\n      \"full_audio\": false,\n      \
+         \"interface\": true,\n      \"subtitles\": false\n    },\n    \"german\": {\n      \
+         \"full_audio\": false,\n      \"interface\": true,\n      \"subtitles\": false\n    }\n  \
+         }\n}\n"
     );
     let upload = fs::read_to_string(steam.join("store/german.json")).unwrap();
     assert!(
@@ -290,11 +297,62 @@ fn recommended_requirements_leave_the_upload_for_the_basic_info_sheet() {
     fs::write(&english, without).unwrap();
     let (stale, _, left) = in_game(&root, &["text", "--unchanged"]);
     assert_eq!(stale, Some(2_i32), "{left}");
-    assert!(left.contains("basic_info.json is left over"), "{left}");
-    let (removed, said, why) = in_game(&root, &["text"]);
-    assert_eq!(removed, Some(0_i32), "{why}");
-    assert!(said.contains("  removed   basic_info.json\n"), "{said}");
-    assert!(!steam.join("basic_info.json").exists());
+    assert!(
+        left.contains("basic_info.json differs from what the files make"),
+        "{left}"
+    );
+    let (rewritten, said, why) = in_game(&root, &["text"]);
+    assert_eq!(rewritten, Some(0_i32), "{why}");
+    assert!(said.contains("  wrote     basic_info.json\n"), "{said}");
+    let sheet = fs::read_to_string(steam.join("basic_info.json")).unwrap();
+    assert!(
+        sheet.starts_with("{\n  \"languages\": {") && !sheet.contains("app[content]"),
+        "{sheet}"
+    );
+    assert!(
+        !said.contains("recommended system requirements in basic_info.json"),
+        "{said}"
+    );
+}
+
+#[test]
+fn the_languages_table_ticks_audio_and_subtitles_and_refuses_a_language_without_an_interface() {
+    let (_temp, root) = pushed_game(None);
+    let steam = root.join("steam");
+    let english = steam.join("store_english.json");
+    fs::write(
+        &english,
+        r#"{"full_audio": ["en"], "subtitles": ["de", "en"], "blocks": []}"#,
+    )
+    .unwrap();
+    let (code, wrote, why) = in_game(&root, &["text", "--allow-untranslated"]);
+    assert_eq!(code, Some(0_i32), "{wrote}{why}");
+    assert_eq!(
+        fs::read_to_string(steam.join("basic_info.json")).unwrap(),
+        "{\n  \"languages\": {\n    \"english\": {\n      \"full_audio\": true,\n      \
+         \"interface\": true,\n      \"subtitles\": true\n    },\n    \"german\": {\n      \
+         \"full_audio\": false,\n      \"interface\": true,\n      \"subtitles\": true\n    }\n  \
+         }\n}\n"
+    );
+
+    fs::write(&english, r#"{"full_audio": ["fr"], "blocks": []}"#).unwrap();
+    let (refused, _, said) = in_game(&root, &["text", "--allow-untranslated"]);
+    assert_eq!(refused, Some(2_i32), "{said}");
+    assert!(
+        said.contains(
+            "store_english.json: \"full_audio\" names french, which the game has no interface in. \
+             Add its catalogue, or take it out of \"full_audio\""
+        ),
+        "{said}"
+    );
+
+    fs::write(&english, r#"{"subtitles": ["xx"], "blocks": []}"#).unwrap();
+    let (unknown, _, told) = in_game(&root, &["text", "--allow-untranslated"]);
+    assert_eq!(unknown, Some(2_i32), "{told}");
+    assert!(
+        told.contains("\"subtitles\" names xx, a locale steamship does not know"),
+        "{told}"
+    );
 }
 
 #[test]
@@ -320,7 +378,7 @@ fn screenshots_alt_text_goes_to_its_own_sheet_and_an_about_image_s_into_the_uplo
          msgctxt \"store page\"\nmsgid \"A fire in the hearth.\"\nmsgstr \"Das Feuer im Herd.\"\n",
     );
     fs::write(&locale, german).unwrap();
-    let (written, wrote, unwritten) = in_game(&root, &["text"]);
+    let (written, wrote, unwritten) = in_game(&root, &["text", "--allow-untranslated"]);
     assert_eq!(written, Some(0_i32), "{unwritten}");
     assert_eq!(
         fs::read_to_string(steam.join("screenshots.json")).unwrap(),
@@ -348,7 +406,7 @@ fn screenshots_alt_text_goes_to_its_own_sheet_and_an_about_image_s_into_the_uplo
     let (stale, _, left) = in_game(&root, &["text", "--unchanged"]);
     assert_eq!(stale, Some(2_i32), "{left}");
     assert!(left.contains("screenshots.json is left over"), "{left}");
-    let (removed, said, why) = in_game(&root, &["text"]);
+    let (removed, said, why) = in_game(&root, &["text", "--allow-untranslated"]);
     assert_eq!(removed, Some(0_i32), "{why}");
     assert!(said.contains("  removed   screenshots.json\n"), "{said}");
 }
@@ -471,7 +529,7 @@ fn a_store_page_check_of_a_game_giving_no_requirements_is_refused() {
 fn a_file_of_steam_s_text_that_cannot_be_read_is_named() {
     let (_temp, root) = pushed_game(None);
     fs::create_dir_all(root.join("steam/workshop_english.json")).unwrap();
-    let (code, _, why) = in_game(&root, &["text"]);
+    let (code, _, why) = in_game(&root, &["text", "--allow-untranslated"]);
     assert_eq!(code, Some(1_i32), "{why}");
     assert!(why.contains("workshop_english.json: "), "{why}");
 
@@ -483,7 +541,7 @@ fn a_file_of_steam_s_text_that_cannot_be_read_is_named() {
         "a file where the store's folder goes",
     )
     .unwrap();
-    let (kept, _, refusal) = in_game(&root, &["text"]);
+    let (kept, _, refusal) = in_game(&root, &["text", "--allow-untranslated"]);
     assert_eq!(kept, Some(1_i32), "{refusal}");
     assert!(refusal.contains("store: "), "{refusal}");
 }
@@ -508,7 +566,7 @@ fn a_game_with_no_english_for_steam_s_text_is_told_so_and_has_nothing_written_or
     let (same, kept, why_not) = in_game(&root, &["text", "--unchanged"]);
     assert_eq!(same, Some(0_i32), "{kept}{why_not}");
     assert!(!why_not.contains("left over"), "{why_not}");
-    let (code, said, why) = in_game(&root, &["text"]);
+    let (code, said, why) = in_game(&root, &["text", "--allow-untranslated"]);
     assert_eq!(code, Some(0_i32), "{why}");
     let all = format!("{said}{why}");
     for line in [
@@ -603,7 +661,10 @@ fn an_english_catalogue_of_register_twins_is_passed_by_and_the_english_kept() {
          msgstr \"Von Spielern gemacht.\"\n",
     );
     fs::write(&locale, german).unwrap();
-    let writes = [&["text"][..], &["achievements", "--write"]];
+    let writes = [
+        &["text", "--allow-untranslated"][..],
+        &["achievements", "--write"],
+    ];
     for args in writes {
         let (code, said, why) = in_game(&root, args);
         assert_eq!(code, Some(0_i32), "{args:?}: {said}{why}");
@@ -655,7 +716,7 @@ fn an_english_catalogue_of_register_twins_is_passed_by_and_the_english_kept() {
          msgctxt \"rich presence\"\nmsgid \"At the menu\"\nmsgstr \"Dining\"\n",
     )
     .unwrap();
-    let (code, said, why) = in_game(&root, &["text"]);
+    let (code, said, why) = in_game(&root, &["text", "--allow-untranslated"]);
     assert_eq!(code, Some(2_i32), "{said}{why}");
     assert!(
         why.contains("en.po: is in English, the language the game's own files are written in\n"),
@@ -776,7 +837,7 @@ fn a_translation_past_steams_room_is_refused_and_nothing_is_written() {
     german.push_str(&["msgstr \"", &long, "\"\n"].concat());
     fs::write(&locale, german).unwrap();
 
-    let (code, _, told) = in_game(&root, &["text"]);
+    let (code, _, told) = in_game(&root, &["text", "--allow-untranslated"]);
     assert_eq!(code, Some(2_i32), "{told}");
     assert!(
         told.contains(&format!(

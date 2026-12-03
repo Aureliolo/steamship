@@ -59,7 +59,7 @@ use commands::game::app_or_game;
 use commands::init::run_init;
 use commands::install::run_install;
 use commands::itself::try_self_check;
-use commands::languages::run_languages;
+use commands::languages::languages_in;
 use commands::leaderboards::leaderboards_in;
 use commands::login::{try_key_login, try_login};
 use commands::logout::run_logout;
@@ -100,10 +100,7 @@ fn main() -> ExitCode {
         Err(error) => error.exit(),
     };
     // Completion is text for a shell to load, often at every start, so it asks nothing online.
-    let update = if matches!(
-        command,
-        Command::Completions { .. } | Command::Languages { .. }
-    ) {
+    let update = if matches!(command, Command::Completions { .. } | Command::Languages(_)) {
         None
     } else {
         update_check()
@@ -198,7 +195,7 @@ fn run(command: Command) -> ExitCode {
             dry_run,
         } => either(rich_presence_in(app.as_deref(), demo, files, dry_run)),
         Command::Text(request) => either(text_in(request)),
-        Command::Languages { json } => run_languages(json),
+        Command::Languages(request) => languages_in(&request),
         Command::Itself(cli::Itself::Check) => either(try_self_check()),
         Command::Promote(request) => either(promote_in(request)),
         Command::Rollback(request) => either(try_rollback(&request)),

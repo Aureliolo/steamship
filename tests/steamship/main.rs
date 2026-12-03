@@ -233,7 +233,7 @@ fn help_lists_every_command_with_one_short_line() {
         "  logout         Forget the saved login\n",
         "  init           Write starter build scripts for an app\n",
         "  install        Install or verify the pinned steamcmd\n",
-        "  languages      List Steam's languages with their locale codes\n",
+        "  languages      List Steam's languages, or check an app's supported languages\n",
         "  self           Check this steamship binary\n",
         "  completions    Print tab completion for bash, zsh, fish, PowerShell or elvish\n",
     ] {

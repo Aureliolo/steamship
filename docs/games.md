@@ -353,7 +353,7 @@ the translations follow, and the gate before Steam runs without it.
 | English | Written beside the scripts | Where it goes |
 | --- | --- | --- |
 | `store_english.json` | `store/<language>.json` | the store page's Localization tab, every file in one upload |
-| its recommended system requirements | `basic_info.json` | the store page's Basic Info form, one language at a time |
+| its recommended system requirements and its languages | `basic_info.json` | the store page's Basic Info form, one language at a time |
 | its `screenshots` | `screenshots.json` | the screenshots' alt text panel on the Store Page tab, one language at a time |
 | its `disclosure` | `ai_disclosure.json` | the content survey's Generative AI section, one box a language |
 | `workshop_english.json` | `workshop/<language>.json` | the Workshop's Steamworks page, one language to a save |
@@ -367,6 +367,7 @@ the translations follow, and the gate before Steam runs without it.
 - the `disclosure`
 - each screenshot's alt text, in the store's order of them
 - the store's own list of its images, as `extras`
+- the locales with full audio, as `full_audio`, and with subtitles, as `subtitles`
 - the page's text, as `blocks`, each with its `kind`
 
 ```json
@@ -444,6 +445,27 @@ Once the store page is public, Coming Soon included, `steamship text --steam` re
 language. It exits 2 naming every requirement, minimum or recommended, that the page does not
 show as the files give it. Before then Steam shows them only on the Basic Info form.
 
+### Supported languages
+
+Every game sets Steam's supported-languages table before release: per language, whether it has an
+interface, full audio and subtitles. Steam has no way to set it from outside, so it is ticked on
+the store page's Basic Info form.
+
+`text` writes what to tick into `basic_info.json`, under `languages`, one row per Steam language
+name with `interface`, `full_audio` and `subtitles`. The interface is English and every
+language with a catalogue. `full_audio` and `subtitles` in `store_english.json` list locale codes,
+such as `["en", "de"]`, and default to none. A locale steamship does not know is refused, and so
+is one with no interface. `steamship languages` lists the locales.
+
+`steamship languages --check` reads the app's table from Steam with the build account and exits 2
+naming every language whose interface, full audio or subtitles differs, or that is on one side
+only. It compares with what `text` writes for the game, or with a `basic_info.json` given after
+the app. `steamship languages 480 --json` prints Steam's table as one object, from Steam's name
+for each language to its `interface`, `full_audio` and `subtitles`.
+
+Steam shows the table only once the store page is up, Coming Soon or released. Before then both
+refuse, exiting 2 and naming the app.
+
 The store page rewords memory, storage, the DirectX version and VR support, so those are named as
 not compared. The operating system, processor, graphics, sound card and notes are compared word
 for word.
@@ -494,7 +516,8 @@ the template already.
 
 `steamship languages` lists each locale a catalogue may be named by, with Steam's name for its
 language. `--json` prints the same as one object, `{"pt-BR": "brazilian", ...}`, for a tool that
-keeps its own copy to check it against.
+keeps its own copy to check it against. With an app, it shows that app's [supported
+languages](#supported-languages) instead.
 
 An English catalogue is refused, since the game's own files give the English. The exception is a
 register, a second English wording the game offers, such as a period one. Its catalogue holds
