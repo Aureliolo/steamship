@@ -158,8 +158,9 @@ fn asked_languages(
         spinner.failed("no table");
         Err(fail(
             &format!(
-                "Steam shows app {app} no supported languages. It shows the table only once the \
-                 store page is up, Coming Soon or released"
+                "Steam shows app {app} no supported languages. It leaves the table out while \
+                 the app is unavailable, before its store page is made, and while Basic Info ticks no \
+                 language"
             ),
             REFUSED,
         ))

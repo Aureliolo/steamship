@@ -118,8 +118,9 @@ fn an_app_with_no_table_on_steam_is_refused_naming_when_steam_shows_it() {
         assert_eq!(code, Some(2_i32), "{args:?}: {stdout}{stderr}");
         assert_eq!(
             failure(&stderr),
-            "Steam shows app 480 no supported languages. It shows the table only once the \
-             store page is up, Coming Soon or released",
+            "Steam shows app 480 no supported languages. It leaves the table out while \
+             the app is unavailable, before its store page is made, and while Basic Info ticks no \
+             language",
             "{args:?}"
         );
     }

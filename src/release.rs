@@ -37,7 +37,7 @@ impl fmt::Display for Unread {
 }
 
 /// The `ReleaseState` values of an app nobody can buy yet: `unavailable` before its store page,
-/// `prerelease` once the page says coming soon.
+/// `prerelease` once it has one, public or not.
 const UNRELEASED: [&str; 2] = ["unavailable", "prerelease"];
 
 /// # Errors

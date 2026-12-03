@@ -597,8 +597,8 @@ pub enum Command {
     /// With an app, or `--check`, it asks Steam instead for the app's supported-languages table:
     /// per language, the interface, the full audio and the subtitles. Steam has no way to set it
     /// from outside, so `text` writes what to tick into `basic_info.json`, and `--check` then
-    /// compares Steam's table with it. Steam shows the table only once the store page is up,
-    /// Coming Soon or released.
+    /// compares Steam's table with it. Steam shows the table once the app has a store page, public
+    /// or not, and Basic Info ticks a language.
     Languages(Languages),
     /// Check this steamship binary.
     #[command(name = "self", subcommand)]
