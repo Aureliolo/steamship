@@ -588,7 +588,7 @@ pub enum Command {
     ///
     /// `login` and `upload` install it themselves. Run this to do it ahead of time, as in CI.
     Install,
-    /// List Steam's languages with their locale codes.
+    /// List Steam's languages, or check an app's supported languages.
     ///
     /// Lists each locale steamship reads a catalogue for with Steam's name for its language, such
     /// as `pt-BR` and `brazilian`. Steam's name is the API language code that names its files. A
