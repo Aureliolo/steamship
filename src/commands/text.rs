@@ -422,8 +422,8 @@ fn text_next(files: &[(String, String)]) {
             "next",
             &format!(
                 "tick each language's interface, full audio and subtitles from {} in the store \
-                 page's Basic Info form. Once the page is up, steamship languages --check finds \
-                 any missed",
+                 page's Basic Info form. Once the app has a store page, steamship languages --check \
+                 finds any missed",
                 text::BASIC_INFO
             ),
         );

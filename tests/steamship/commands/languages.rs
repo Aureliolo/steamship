@@ -5,7 +5,8 @@ use std::fs;
 use std::path::Path;
 
 use crate::{
-    CUT_OFF, CUT_OFF_SAID, failure, faked_with, pushed_game, saved_login, steamship, steamship_in,
+    CUT_OFF, CUT_OFF_SAID, DEMO_TYPED, failure, faked_with, pushed_game, saved_login, steamship,
+    steamship_in, with_demo,
 };
 
 const QUIET: [(&str, &str); 1] = [("STEAMSHIP_NO_UPDATE_CHECK", "1")];
@@ -118,8 +119,9 @@ fn an_app_with_no_table_on_steam_is_refused_naming_when_steam_shows_it() {
         assert_eq!(code, Some(2_i32), "{args:?}: {stdout}{stderr}");
         assert_eq!(
             failure(&stderr),
-            "Steam shows app 480 no supported languages. It shows the table only once the \
-             store page is up, Coming Soon or released",
+            "Steam shows app 480 no supported languages. It leaves the table out while \
+             the app is unavailable, before its store page is made, and while Basic Info ticks no \
+             language",
             "{args:?}"
         );
     }
@@ -275,6 +277,56 @@ fn a_game_s_check_compares_steam_with_what_text_writes() {
     assert!(
         drift.contains("english: full audio is ticked in the game's table and not on Steam")
             && drift.contains("german: subtitles is not ticked in the game's table and on Steam"),
+        "{drift}"
+    );
+}
+
+#[test]
+fn a_demo_s_check_reads_its_own_store_text_or_else_the_full_game_s() {
+    let (_temp, root) = pushed_game(None);
+    with_demo(&root, "../../export/", DEMO_TYPED);
+    let script = root.join("steam").join("demo").join("app_build.vdf");
+    let built = fs::read_to_string(&script)
+        .unwrap()
+        .replace("1000070", "480");
+    fs::write(&script, built).unwrap();
+    fs::write(
+        root.join("steam").join("store_english.json"),
+        r#"{"subtitles": ["de"], "blocks": []}"#,
+    )
+    .unwrap();
+    let home = steam_with(Some(&[
+        ("english", &["supported"]),
+        ("german", &["supported", "subtitles"]),
+    ]));
+
+    let (code, matched, trouble) = steamship_in(
+        &root,
+        &["languages", "--demo", "--check"],
+        Some(home.path()),
+        &QUIET,
+    );
+    assert_eq!(code, Some(0_i32), "{trouble}");
+    assert!(
+        matched.contains("match the game's table, 2 languages"),
+        "{matched}"
+    );
+    assert!(!trouble.contains("no English"), "{trouble}");
+
+    fs::write(
+        root.join("steam").join("demo").join("store_english.json"),
+        r#"{"blocks": []}"#,
+    )
+    .unwrap();
+    let (own, _, drift) = steamship_in(
+        &root,
+        &["languages", "--demo", "--check"],
+        Some(home.path()),
+        &QUIET,
+    );
+    assert_eq!(own, Some(2_i32), "{drift}");
+    assert!(
+        drift.contains("german: subtitles is not ticked in the game's table and on Steam"),
         "{drift}"
     );
 }

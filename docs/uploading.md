@@ -480,7 +480,7 @@ key as for `promote`.
 
 Before anything is sent, steamship asks steamcmd, logged in as the build account, for the app's
 release state. It goes on only while Steam shows it `unavailable` (no store page yet) or
-`prerelease` (coming soon).
+`prerelease` (a store page, public or not).
 
 With `--json`, `default` says whether the build is live on the default branch. When the app is
 unreleased and Steam did not set it there, the run exits 5.
