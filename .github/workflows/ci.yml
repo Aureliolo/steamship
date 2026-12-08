@@ -268,7 +268,7 @@ jobs:
           STEAMSHIP_TEST_CONPTY: ${{ steps.prerequisites.outputs.conpty }}
         run: cargo test --locked
 
-      # musl-gcc, for the C and assembly in ring.
+      # musl-gcc, for the C and assembly in aws-lc.
       - name: Install musl-gcc
         if: matrix.musl && !cancelled()
         uses: ./.github/actions/apt-packages # zizmor: ignore[self-repository]
@@ -497,7 +497,7 @@ jobs:
           set -euo pipefail
           bash .github/rust-install.sh x86_64-unknown-linux-musl
 
-      # musl-gcc, for the C and assembly in ring.
+      # musl-gcc, for the C and assembly in aws-lc.
       - name: Install musl-gcc
         uses: ./.github/actions/apt-packages # zizmor: ignore[self-repository]
         with:

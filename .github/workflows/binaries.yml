@@ -98,7 +98,7 @@ jobs:
       # not tell a finding from the tool failing. Messages are written out in full, which code
       # scanning requires, and each accepted rule is dropped with its reason given above. So is
       # BA2004, MD5 source checksums in the debug information, while every module it names was
-      # assembled by NASM: ring's assembly is, and NASM writes CodeView with MD5 alone.
+      # assembled by NASM: aws-lc's assembly is, and NASM writes CodeView with MD5 alone.
       - name: Analyse
         env:
           TARGET: ${{ matrix.target }}

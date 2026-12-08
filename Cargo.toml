@@ -33,10 +33,10 @@ csv = "1.4.0"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 sha2 = "0.11.3"
 # Reads the partner Web API's answers, which are JSON.
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 # Reads a game's steamship.toml; parsing alone, into a table steamship reads key by key.
 toml = { version = "1.2.3", default-features = false, features = ["std", "parse", "serde"] }
-ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }
+ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
 # Valve's packages use only stored and deflated entries, so one pure-Rust decoder is all it needs.
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 # Wipes the typed password from memory once it has been passed to steamcmd.
@@ -44,7 +44,7 @@ zeroize = "1.9.2"
 clap_complete = "4.6.12"
 
 [target.'cfg(unix)'.dependencies]
-# Already in the tree through ring and sha2; stopping a process group has no std API.
+# Already in the tree through zip and sha2; stopping a process group has no std API.
 libc = "0.2.191"
 
 [target.'cfg(target_os = "macos")'.dependencies]
