@@ -170,9 +170,12 @@ pub fn failed(label: &str, value: &str) {
 /// # Errors
 ///
 /// When it cannot be shown.
-pub fn prompt(label: &str) -> io::Result<()> {
-    anstream::print!("  {DIM}{label:<LABEL$}{DIM:#}");
-    io::stdout().flush()
+pub fn prompt<Out>(out: &mut Out, label: &str) -> io::Result<()>
+where
+    Out: Write,
+{
+    write!(out, "  {DIM}{label:<LABEL$}{DIM:#}")?;
+    out.flush()
 }
 
 pub fn success(headline: &str, detail: &str) {
@@ -592,6 +595,16 @@ mod tests {
         assert!(
             drawn.ends_with(&format!("\r{}\r", " ".repeat(21))),
             "{drawn:?}"
+        );
+    }
+
+    #[test]
+    fn a_prompt_shows_its_label_padded_and_leaves_the_answer_on_its_line() {
+        let mut shown = AutoStream::never(Vec::new());
+        prompt(&mut shown, "account").unwrap();
+        assert_eq!(
+            String::from_utf8(shown.into_inner()).unwrap(),
+            "  account   "
         );
     }
 
