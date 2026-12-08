@@ -48,7 +48,7 @@
       "rangeStrategy": "bump"
     },
     {
-      "description": "windows-sys stays on the version anstream, under clap, depends on, so Windows' own APIs cost no second copy and cargo-deny's ban on duplicates holds. Raise the bound once anstream has moved.",
+      "description": "windows-sys stays on the version zip and tempfile depend on, so Windows' own APIs cost no third copy. anstream, under clap, has moved to 0.101, which deny.toml allows as a second copy. Raise the bound once zip has moved.",
       "matchManagers": ["cargo"],
       "matchPackageNames": ["windows-sys"],
       "allowedVersions": "<0.62"

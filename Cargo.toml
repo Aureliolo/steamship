@@ -52,7 +52,7 @@ libc = "0.2.191"
 security-framework = "3.7.0"
 
 [target.'cfg(windows)'.dependencies]
-# Already in the tree through clap, so Windows' own APIs cost no crate that was not there.
+# Already in the tree through zip, so Windows' own APIs cost no crate that was not there.
 windows-sys = { version = "0.61.2", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",

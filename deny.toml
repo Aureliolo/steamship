@@ -30,6 +30,14 @@ allow-wildcard-paths = true
 # Each skip names the exact version, and CI runs cargo-deny with warnings as errors, so a skip that
 # stops matching fails until it is removed.
 [[bans.skip]]
+crate = "windows-sys@0.101.0"
+reason = "anstream, under clap, moved to it, while zip and tempfile stay on windows-sys 0.61 as steamship does"
+
+[[bans.skip]]
+crate = "windows-link@0.101.0"
+reason = "windows-sys 0.101 depends on it, while windows-sys 0.61 is on windows-link 0.2"
+
+[[bans.skip]]
 crate = "miniz_oxide@0.8.9"
 reason = "png 0.18, the icon decoder, depends on it; zip's deflate is on a newer miniz_oxide"
 
