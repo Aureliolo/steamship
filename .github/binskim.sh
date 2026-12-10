@@ -27,8 +27,13 @@ if ! echo "${sha256}  ${work}/binskim.nupkg" | sha256sum --check --strict >&2; t
   exit 1
 fi
 
-# Unpacked whole, since Git for Windows' unzip will not let a wildcard cross a folder.
-unzip -q "${work}/binskim.nupkg" -d "${out}"
+# Windows' own tar reads a zip, and unzip is missing from some of GitHub's Windows images.
+mkdir -p "${out}"
+if [[ -n "${SYSTEMROOT:-}" ]]; then
+  "${SYSTEMROOT}/System32/tar.exe" -xf "${work}/binskim.nupkg" -C "${out}"
+else
+  unzip -q "${work}/binskim.nupkg" -d "${out}"
+fi
 # A zip carries no executable bit, which only Linux asks for.
 if [[ "${OSTYPE}" == linux* ]]; then
   chmod +x "${out}"/tools/linux-x64/BinSkim
