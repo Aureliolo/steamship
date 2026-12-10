@@ -31,7 +31,7 @@ fi
 
 # Windows' own tar reads a zip, and unzip is missing from some of GitHub's Windows images.
 mkdir -p "${work}/package"
-"${SYSTEMROOT}/System32/tar.exe" -xf "${work}/conpty.nupkg" -C "${work}/package"
+"${SYSTEMROOT:?}/System32/tar.exe" -xf "${work}/conpty.nupkg" -C "${work}/package"
 mkdir -p "${out}"
 cp "${work}/package/runtimes/win-${arch}/native/conpty.dll" "${out}/conpty.dll"
 cp "${work}/package/build/native/runtimes/${arch}/OpenConsole.exe" "${out}/OpenConsole.exe"

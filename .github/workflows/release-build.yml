@@ -170,7 +170,7 @@ jobs:
           # target's name.
           if [[ "${RUNNER_OS}" == Windows ]]; then
             # Windows' own tar reads a zip, and unzip is missing from some of GitHub's Windows images.
-            "${SYSTEMROOT}/System32/tar.exe" -xf "${RUNNER_TEMP}/${archive}" -C "${tool}"
+            "${SYSTEMROOT:?}/System32/tar.exe" -xf "${RUNNER_TEMP}/${archive}" -C "${tool}"
           else
             tar -xJf "${RUNNER_TEMP}/${archive}" -C "${tool}" --strip-components 1
           fi

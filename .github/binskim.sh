@@ -30,7 +30,7 @@ fi
 # Windows' own tar reads a zip, and unzip is missing from some of GitHub's Windows images.
 mkdir -p "${out}"
 if [[ -n "${SYSTEMROOT:-}" ]]; then
-  "${SYSTEMROOT}/System32/tar.exe" -xf "${work}/binskim.nupkg" -C "${out}"
+  "${SYSTEMROOT:?}/System32/tar.exe" -xf "${work}/binskim.nupkg" -C "${out}"
 else
   unzip -q "${work}/binskim.nupkg" -d "${out}"
 fi
