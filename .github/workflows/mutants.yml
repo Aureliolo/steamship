@@ -176,7 +176,8 @@ jobs:
           archive="cargo-mutants-x86_64-pc-windows-msvc.zip"
           bash .github/tool-download.sh sourcefrog/cargo-mutants "$(bash .github/pin.sh CARGO_MUTANTS_WINDOWS_TAG)" \
             "${archive}" "$(bash .github/pin.sh CARGO_MUTANTS_WINDOWS_SHA256)" "${RUNNER_TEMP}"
-          unzip -q "${RUNNER_TEMP}/${archive}" -d "${RUNNER_TEMP}"
+          # Windows' own tar reads a zip, and unzip is missing from some of GitHub's Windows images.
+          "${SYSTEMROOT:?}/System32/tar.exe" -xf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}"
           echo "${RUNNER_TEMP}" >> "${GITHUB_PATH}"
 
       # No arm64 macOS build is released, so it is built from source at an exact version, every
