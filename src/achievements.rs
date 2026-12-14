@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use crate::po::Catalogue;
+use crate::po::{self, Catalogue};
 use crate::presence;
 use crate::saved::List;
 use crate::show::counted;
@@ -1268,7 +1268,7 @@ pub fn compare_translations(
                     fallback.map(|(_, description)| description),
                 ),
             ] {
-                if on_steam == in_file {
+                if po::for_steam(on_steam) == po::for_steam(in_file) {
                     continue;
                 }
                 drift.push(if language != "english" && Some(on_steam) == english_text {
@@ -1377,7 +1377,7 @@ pub const fn icon_word(locked: bool) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{po, saved};
+    use crate::saved;
 
     fn wanted(api_name: &str, name: &str) -> Wanted {
         Wanted {
@@ -2163,6 +2163,37 @@ mod tests {
         msgctxt \"achievement.description\"\nmsgid \"base:first_anchor\"\n\
         msgstr \"Gib die erste Schleuse eines Mahlwerks frei.\"\n\
         msgctxt \"achievement_set.name\"\nmsgid \"base:cellar\"\nmsgstr \"Der Keller\"\n";
+
+    #[test]
+    fn a_catalogue_s_zero_width_spaces_are_not_translated_into_the_listed_texts() {
+        let mut whole = together(vec![("inn.json".to_owned(), read(INN).unwrap())]).unwrap();
+        let japanese = GERMAN.replace("Pegelstand", "Peg\u{200b}elstand");
+        translate(&mut whole, &[catalogued("ja.po", "japanese", &japanese)]).unwrap();
+        let named = whole.translations.iter().flat_map(|each| &each.texts);
+        assert!(named.clone().any(|text| text.name == "Pegelstand"));
+        assert!(
+            named
+                .into_iter()
+                .all(|text| !text.name.contains('\u{200b}'))
+        );
+    }
+
+    #[test]
+    fn a_line_differing_from_steams_only_by_zero_width_spaces_matches() {
+        let on_steam = [held("A", "\u{30c6}\u{30b9}\u{30c8}")];
+        let translations = [translated(
+            "A",
+            &[(
+                "japanese",
+                "\u{30c6}\u{200b}\u{30b9}\u{30c8}",
+                "\u{30c6}\u{30b9}\u{30c8}, described",
+            )],
+        )];
+        assert_eq!(
+            compare_translations(&translations, "japanese", &on_steam, &on_steam),
+            []
+        );
+    }
 
     #[test]
     fn catalogues_translate_each_achievement_and_set_by_its_id_in_alphabetical_order() {
