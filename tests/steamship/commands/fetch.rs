@@ -1,5 +1,3 @@
-//! `steamship fetch`.
-
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -407,7 +405,6 @@ fn a_fetch_is_refused_before_steamcmd_for_a_branch_it_cannot_fetch_or_a_folder_n
     assert!(entered_said.contains(refusal), "{entered_said}");
     assert!(!home.path().join("args").exists(), "steamcmd was not run");
 
-    // A record that is there but cannot be read is a failure, not a folder of other files.
     let unreadable = files.path().join("unreadable");
     fs::create_dir_all(unreadable.join("steamapps").join("appmanifest_1000.acf")).unwrap();
     let (code, _, stderr) = fetching(
@@ -635,7 +632,6 @@ fn the_password_of_a_branch_goes_on_steamcmds_command_line_only_when_asked() {
         "{said}"
     );
 
-    // Without it, a password the console would split is refused before steamcmd runs.
     fs::remove_file(home.path().join("args")).unwrap();
     let (split, split_said) = fetching_said(
         home.path(),
@@ -652,7 +648,6 @@ fn the_password_of_a_branch_goes_on_steamcmds_command_line_only_when_asked() {
 
 #[test]
 fn a_fetch_in_ci_is_done_as_the_account_handed_over() {
-    // No login saved and no account remembered: only what `steamship ci` packed.
     let home = faked_with(FETCHES);
     let (code, stdout, stderr) = fetching(
         home.path(),
@@ -688,7 +683,6 @@ fn a_fetch_steam_refuses_says_why() {
 
 #[test]
 fn a_fetch_steamcmd_gave_up_on_in_its_content_log_alone_says_why_from_there() {
-    // Where steamcmd keeps its logs, from the home it is given as `HOME`.
     let log = steamcmd::state_folder(Path::new(""), Platform::THIS)
         .join("logs")
         .join("content_log.txt");

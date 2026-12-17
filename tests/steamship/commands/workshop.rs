@@ -10,7 +10,6 @@ use crate::{
     steamship, steamship_in, text_at, workshop_item,
 };
 
-/// Gives the item ID 777 in the script when it had none, as steamcmd does for an item it makes.
 fn publishing(said: &str, code: u8) -> tempfile::TempDir {
     let home = faked_with(&format!(
         "#!/bin/sh\n\
@@ -367,7 +366,6 @@ fn an_item_given_by_its_fields_is_made_kept_by_its_name_and_then_updated_from_ci
         "the item made is updated, keeping the visibility it has: {copy}"
     );
 
-    // Another item uploaded after it keeps its console beside its own copy, and the first's stays.
     let other: Vec<String> = by_fields(folder, &items, &["--visibility", "private"])
         .into_iter()
         .map(|arg| {
@@ -1127,8 +1125,6 @@ fn a_games_workshop_run_gives_its_visibility_only_to_the_items_it_makes() {
     )
     .unwrap();
     pushed(&root, "A second example mod");
-    // As `publishing` does, but it keeps each script as it was sent before giving a new item its
-    // ID.
     let home = faked_with(
         "#!/bin/sh\n\
          while [ $# -gt 0 ]; do [ \"$1\" = +workshop_build_item ] && script=\"$2\"; shift; done\n\

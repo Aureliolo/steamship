@@ -1,5 +1,3 @@
-//! `steamship promote`.
-
 use std::fs;
 use std::time::Duration;
 
@@ -76,7 +74,6 @@ fn promote_sets_the_default_branch_live_only_while_steam_shows_the_app_unrelease
         "{setting}"
     );
 
-    // In CI, Steam is asked as the account the login handed over is for, which no home remembers.
     let handed_over = faked_with(&released_as("unavailable"));
     let (ci_host, ci_requests) = web_api(vec![("200 OK", SET_LIVE)]);
     let (from_ci, ci_said, ci_why) = steamship(
@@ -107,7 +104,6 @@ fn promote_sets_the_default_branch_live_only_while_steam_shows_the_app_unrelease
 
     let released = faked_with(&released_as("released"));
     saved_login(released.path());
-    // A stand-in that answers nothing: a request would fail with 1, not be refused with 2.
     let (silent, _unasked) = web_api::<&str>(vec![]);
     let (refused, said, why) = steamship(
         &["promote", script, "--build", "1234", "--branch", "default"],

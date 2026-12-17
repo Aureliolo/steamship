@@ -1,6 +1,3 @@
-//! What each release archive carries beside the program: a man page for every command and tab
-//! completion for every shell clap knows, made from the same definitions as `--help`.
-
 use std::fs;
 use std::path::Path;
 
@@ -10,7 +7,6 @@ use clap_complete::Shell;
 use steamship::cli::Cli;
 
 /// # Errors
-///
 /// When either folder or any file in them cannot be written.
 pub fn write(out: &Path) -> Result<(), String> {
     let man = out.join("man");

@@ -1,8 +1,3 @@
-//! The system's credential store, which keeps the Web API key and beta branch passwords.
-//!
-//! That is Credential Manager, Keychain or the Linux Secret Service. A key is kept per steamship
-//! home, as the Steam login is, so `logout` forgets both and a test home never meets a real key.
-
 #[cfg(feature = "fake-steamcmd")]
 use std::env;
 use std::error;
@@ -28,9 +23,6 @@ pub const STORE: &str = "the macOS Keychain";
 #[cfg(target_os = "linux")]
 pub const STORE: &str = "the Secret Service";
 
-/// What to know about the store once a key is kept in it, a line at a time. The Keychain trusts
-/// only the binary that kept the key, and an ad-hoc signed steamship is another binary after each
-/// upgrade.
 #[cfg(target_os = "macos")]
 pub const KEPT_NOTE: &[&str] = &[
     "after each steamship upgrade, macOS asks once whether it may use the key, and Always Allow",
@@ -76,8 +68,6 @@ impl Item {
         }
     }
 
-    /// Only a branch password whose `app` and `branch` texts are exactly what [`Item::branch`]
-    /// writes, since forgetting anything else would take another home's item.
     #[must_use]
     pub fn listed_branch(home: &Path, app: &str, branch: &str) -> Option<Self> {
         let number: u32 = app.parse().ok()?;
@@ -85,14 +75,11 @@ impl Item {
             .then(|| Self::branch(home, number, branch))
     }
 
-    /// A home that only starts the same, such as `/a` beside `/a b`, has none.
     #[must_use]
     pub fn branch_in_account(home: &Path, account: &str) -> Option<Self> {
         Self::listed(BRANCH_KIND, account).filter(|item| same_home(&item.home, home))
     }
 
-    /// The home is whatever the account names: a branch ends in an app and a branch that hold no
-    /// colon, and a home may hold some.
     #[must_use]
     pub fn listed(kind: &str, account: &str) -> Option<Self> {
         match kind {
@@ -119,11 +106,8 @@ impl Item {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
-    /// There is no store to reach, as on a machine with no desktop session.
     Unavailable(String),
     Failed(String),
-    /// The store took a change but had not shown it after a while, so whether it holds is not
-    /// known.
     Unsettled(String),
     NotAKey,
 }
@@ -143,19 +127,13 @@ impl fmt::Display for Error {
 
 impl error::Error for Error {}
 
-/// Never asks to unlock anything.
-///
 /// # Errors
-///
 /// When the store cannot be reached or read.
 pub fn has(home: &Path) -> Result<bool, Error> {
     platform::has_secret(&Item::key(home))
 }
 
-/// The store may ask to be unlocked first.
-///
 /// # Errors
-///
 /// When the store cannot be reached or read, or keeps something that is not a key.
 pub fn kept(home: &Path) -> Result<Option<Key>, Error> {
     let Some(secret) = platform::kept_secret(&Item::key(home))? else {
@@ -165,26 +143,19 @@ pub fn kept(home: &Path) -> Result<Option<Key>, Error> {
     Key::parse(text).ok().ok_or(Error::NotAKey).map(Some)
 }
 
-/// Replaces any key kept before.
-///
 /// # Errors
-///
 /// When the store cannot be reached, or refuses.
 pub fn keep(home: &Path, key: &Key) -> Result<(), Error> {
     platform::keep_secret(&Item::key(home), key.text().as_bytes())
 }
 
-/// Says whether there was one.
-///
 /// # Errors
-///
 /// When the store cannot be reached, or refuses.
 pub fn forget(home: &Path) -> Result<bool, Error> {
     platform::forget_secret(&Item::key(home))
 }
 
 /// # Errors
-///
 /// When the store cannot be reached or read, or keeps something that is not text there.
 pub fn branch_password(
     home: &Path,
@@ -200,10 +171,7 @@ pub fn branch_password(
     Ok(Some(Zeroizing::new(text.to_owned())))
 }
 
-/// Replaces any password kept before.
-///
 /// # Errors
-///
 /// When the store cannot be reached, or refuses.
 pub fn keep_branch_password(
     home: &Path,
@@ -214,10 +182,7 @@ pub fn keep_branch_password(
     platform::keep_secret(&Item::branch(home, app, branch), password.as_bytes())
 }
 
-/// Says whether there was one.
-///
 /// # Errors
-///
 /// When the store cannot be reached, or refuses.
 pub fn forget_branch_password(home: &Path, app: u32, branch: &str) -> Result<bool, Error> {
     platform::forget_secret(&Item::branch(home, app, branch))
@@ -226,33 +191,24 @@ pub fn forget_branch_password(home: &Path, app: u32, branch: &str) -> Result<boo
 #[cfg(windows)]
 use crate::windows::same_home;
 
-/// Letter for letter, as the Keychain and the Secret Service match it.
 #[cfg(not(windows))]
 #[must_use]
 pub fn same_home(listed: &str, home: &Path) -> bool {
     listed == home.display().to_string()
 }
 
-/// Never asks to unlock anything.
-///
 /// # Errors
-///
 /// When the store cannot be reached or read.
 pub fn branch_passwords(home: &Path) -> Result<Vec<Item>, Error> {
     platform::branch_items(home)
 }
 
-/// One the store refuses does not stop the others.
-///
 /// # Errors
-///
 /// When the store fails, naming the first refusal.
 pub fn forget_branch_passwords(home: &Path) -> Result<usize, Error> {
     forget_each(branch_passwords(home)?, forget_listed)
 }
 
-/// A test build refuses each while `STEAMSHIP_TEST_REFUSE_PASSWORDS` is set, since the real
-/// store refuses only along with the key.
 fn forget_listed(item: &Item) -> Result<bool, Error> {
     #[cfg(feature = "fake-steamcmd")]
     if env::var_os("STEAMSHIP_TEST_REFUSE_PASSWORDS").is_some() {
@@ -264,7 +220,6 @@ fn forget_listed(item: &Item) -> Result<bool, Error> {
     platform::forget_secret(item)
 }
 
-/// A refusal does not stop the rest.
 fn forget_each(
     items: Vec<Item>,
     mut forget: impl FnMut(&Item) -> Result<bool, Error>,

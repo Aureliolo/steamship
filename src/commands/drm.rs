@@ -1,5 +1,3 @@
-//! `steamship drm-wrap`: a Windows program wrapped by Steam's DRM.
-
 use std::fmt::Display;
 use std::fs;
 use std::io;
@@ -51,7 +49,6 @@ pub(crate) fn try_drm_wrap(
             REFUSED,
         ));
     };
-    // Beside where it goes, so that it is moved into place whole, and never copied half-written.
     let wrapped = folder.join(format!(".{}.steamship-drm", name.to_string_lossy()));
     let (packed, account) = run_as(named)?;
     let (held, home, manifest) = ready()?;

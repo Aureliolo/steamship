@@ -1,9 +1,3 @@
-//! The credential store as the tests use it: a lock on it, and on Linux a Secret Service of their own.
-//!
-//! Windows' Credential Manager loses changes made by different processes at once, so every test
-//! that keeps or forgets a key holds [`lock`]. On Linux each test process starts its own session
-//! bus and unlocked gnome-keyring, ended with it.
-
 use std::env;
 #[cfg(target_os = "linux")]
 use std::ffi::OsString;
@@ -34,9 +28,6 @@ use steamship::secret_service;
 #[cfg(windows)]
 use steamship::windows as platform;
 
-/// The bus starts nothing itself: a session bus would start a locked gnome-keyring of its own for
-/// any call that came before the tests' own, and every test after would fail as if a prompt had
-/// been dismissed.
 #[cfg(target_os = "linux")]
 const SCRIPT: &str = r#"
 set -eu
@@ -70,7 +61,6 @@ cat >/dev/null
 "#;
 
 /// # Panics
-///
 /// Fails the test.
 #[must_use]
 pub fn lock() -> File {
@@ -84,10 +74,6 @@ pub fn lock() -> File {
     file
 }
 
-/// Forgets its key and branch passwords on drop.
-///
-/// Pass or fail, since a secret kept for a folder no longer there would stay in the person's own
-/// store for good. A test that passed then fails if the store still keeps anything for the home.
 #[derive(Debug)]
 pub struct Home {
     folder: tempfile::TempDir,
@@ -97,7 +83,6 @@ pub struct Home {
 
 impl Home {
     /// # Panics
-    ///
     /// Fails the test.
     #[must_use]
     pub fn new(forget: fn(&Path)) -> Self {
@@ -124,7 +109,6 @@ impl Home {
 impl Drop for Home {
     fn drop(&mut self) {
         (self.forget)(self.folder.path());
-        // A test that already failed has more to say than a leak it may itself have caused.
         if thread::panicking() {
             return;
         }
@@ -145,14 +129,7 @@ impl Drop for Home {
     }
 }
 
-/// Forgets what runs that were killed left behind.
-///
-/// Runs that were killed, or built without a forget, leave secrets behind that no later run would
-/// meet. A home outside `temp`, or one still there, is left alone: it may be a person's own, or
-/// another test's.
-///
 /// # Panics
-///
 /// Fails the test.
 pub fn sweep(temp: &Path) {
     for item in all_kept().unwrap() {
@@ -193,7 +170,6 @@ fn own_bus(name: &str) -> Option<OsString> {
 }
 
 /// # Errors
-///
 /// When the store cannot be read.
 #[cfg(not(target_os = "linux"))]
 pub fn kept_for(home: &Path) -> Result<Vec<Item>, keychain::Error> {
@@ -204,10 +180,7 @@ pub fn kept_for(home: &Path) -> Result<Vec<Item>, keychain::Error> {
     Ok(items)
 }
 
-/// Looked up in this process's own Secret Service, which no environment variable names.
-///
 /// # Errors
-///
 /// When the store cannot be read.
 #[cfg(target_os = "linux")]
 pub fn kept_for(home: &Path) -> Result<Vec<Item>, keychain::Error> {
@@ -229,12 +202,10 @@ pub const fn environment() -> [(&'static str, &'static str); 0] {
 #[cfg(target_os = "linux")]
 struct Held {
     address: String,
-    /// Open for as long as the process runs. Its end is the script's cue to stop.
     _running: ChildStdin,
 }
 
 /// # Panics
-///
 /// When dbus-daemon or gnome-keyring-daemon cannot be started.
 #[cfg(target_os = "linux")]
 #[expect(
@@ -272,9 +243,6 @@ pub fn secret_service() -> &'static str {
         .address
 }
 
-/// Waits for gnome-keyring to own the Secret Service's name, so nothing asks first and has the bus
-/// start another, then for its default keyring. The name is taken before that keyring is made and
-/// unlocked, and a key kept in between would ask for a prompt, which has no display to open on.
 #[cfg(target_os = "linux")]
 fn wait_for_keyring(address: &str) {
     let deadline = Instant::now().checked_add(Duration::from_secs(20)).unwrap();

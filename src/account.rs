@@ -1,5 +1,3 @@
-//! The build account's name: what steamcmd logs in as, and all of a login steamship ever holds.
-
 use std::error;
 use std::fmt;
 use std::fs;
@@ -27,11 +25,7 @@ impl fmt::Display for Invalid {
 impl error::Error for Invalid {}
 
 impl Account {
-    /// The account called `name`. It goes on steamcmd's command line, where `+` starts a command,
-    /// so only what Steam allows in a name passes.
-    ///
     /// # Errors
-    ///
     /// When `name` is not a Steam account name.
     pub fn parse(name: &str) -> Result<Self, Invalid> {
         let allowed = (3..=64).contains(&name.len())
@@ -51,7 +45,6 @@ impl Account {
     }
 
     /// # Errors
-    ///
     /// When the file cannot be read or is not an account name.
     pub fn remembered(home: &Path) -> io::Result<Option<Self>> {
         match fs::read_to_string(home.join(REMEMBERED)) {
@@ -64,7 +57,6 @@ impl Account {
     }
 
     /// # Errors
-    ///
     /// When the file cannot be removed.
     pub fn forget(home: &Path) -> io::Result<bool> {
         match fs::remove_file(home.join(REMEMBERED)) {
@@ -75,7 +67,6 @@ impl Account {
     }
 
     /// # Errors
-    ///
     /// When the file cannot be written.
     pub fn remember(&self, home: &Path) -> io::Result<()> {
         fs::write(home.join(REMEMBERED), format!("{}\n", self.0))

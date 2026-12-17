@@ -1,5 +1,3 @@
-//! `steamship rollback`: a branch set back to the build before the current one.
-
 use std::process::ExitCode;
 
 use steamship::cli::{self, FAILED, REFUSED};

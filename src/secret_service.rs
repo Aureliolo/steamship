@@ -1,8 +1,3 @@
-//! What only Linux does: the Secret Service, which keeps the Web API key there.
-//!
-//! GNOME Keyring and `KWallet` provide it on the session bus. Kept in a module of its own so that
-//! everything here is compiled, tested and mutation-tested on the system where it runs.
-
 use std::env;
 use std::ffi::OsString;
 use std::path::Path;
@@ -25,13 +20,10 @@ const PROMPT: &str = "org.freedesktop.Secret.Prompt";
 const BUS: &str = "org.freedesktop.DBus";
 const BUS_PATH: &str = "/org/freedesktop/DBus";
 
-/// The path that stands for none, as when no prompt is needed.
 const NONE: &str = "/";
 
-/// Long enough for someone to type the password that unlocks their keyring.
 const UNLOCKING: Duration = Duration::from_secs(300);
 
-/// Errors that mean nothing provides the Secret Service on this bus.
 const ABSENT: [&str; 3] = [
     "org.freedesktop.DBus.Error.ServiceUnknown",
     "org.freedesktop.DBus.Error.NameHasNoOwner",
@@ -54,8 +46,6 @@ fn failed(error: &dbus::Error) -> Error {
     }
 }
 
-/// The attributes `item` is found by: steamship's, its kind, its home, and what tells it apart
-/// within the home.
 fn attributes(item: &Item) -> Value {
     let mut pairs = vec![
         ("application", "steamship"),
@@ -70,15 +60,10 @@ fn attributes(item: &Item) -> Value {
     Value::texts(&pairs)
 }
 
-/// The attributes every item of `kind` kept for `home` is found by, whatever tells it apart
-/// within the home. The Secret Service matches each attribute exactly, so another home whose
-/// path starts the same is not found.
 fn of_kind(kind: &str, home: &str) -> Value {
     Value::texts(&[("application", "steamship"), ("kind", kind), ("home", home)])
 }
 
-/// The item of steamship an entry's `attributes` describe, when they are what [`attributes`]
-/// writes for one. Each entry tells its own kind and home.
 fn listed(attributes: &Value) -> Option<Item> {
     if attribute(attributes, "application") != Some("steamship") {
         return None;
@@ -111,8 +96,6 @@ fn attribute<'attributes>(attributes: &'attributes Value, name: &str) -> Option<
     })
 }
 
-/// The Secret Service, with a session open to carry secrets in. The session is "plain": the
-/// secret crosses only the local socket to the bus, which the kernel keeps to this user.
 struct Service {
     bus: Connection,
     session: String,
@@ -124,9 +107,8 @@ impl Service {
         Lookup: Fn(&str) -> Option<OsString>,
     {
         let mut bus = Connection::session(lookup).map_err(|error| failed(&error))?;
-        // GNOME Keyring records a caller only after its first message, and a session asked for
-        // before then ends the daemon and leaves every keyring locked.
-        // Waiting for the answer to a `ReadAlias`, which needs no record, makes the record first.
+        // GNOME Keyring ends and locks every keyring if a session is asked for before it has
+        // recorded the caller, which its answer to a `ReadAlias` does first.
         drop(
             bus.call(
                 SERVICE,
@@ -189,8 +171,6 @@ impl Service {
         self.prompt(answer.get(1).and_then(Value::path).unwrap_or(NONE))
     }
 
-    /// Has the Secret Service ask its question, as to unlock a keyring, and waits for the answer.
-    /// The question is its own, shown by the desktop.
     fn prompt(&mut self, prompt: &str) -> Result<(), Error> {
         if prompt == NONE {
             return Ok(());
@@ -287,9 +267,6 @@ impl Service {
         self.items_by(Value::texts(&[("application", "steamship")]))
     }
 
-    /// The items of the entries that have the attributes `wanted`, found by what each entry says of
-    /// itself.
-    /// Reading an entry's attributes needs no unlocking.
     fn items_by(&mut self, wanted: Value) -> Result<Vec<Item>, Error> {
         let (unlocked, locked) = self.search_by(wanted)?;
         let mut items = Vec::new();
@@ -326,54 +303,37 @@ fn service() -> Result<Service, Error> {
     Service::open(|name| env::var_os(name))
 }
 
-/// Found out without unlocking anything.
-///
 /// # Errors
-///
 /// When the Secret Service cannot be reached or searched.
 pub fn has_secret(item: &Item) -> Result<bool, Error> {
     service()?.has(item)
 }
 
-/// It is unlocked first if need be.
-///
 /// # Errors
-///
 /// When the Secret Service cannot be reached or read, or unlocking it was refused.
 pub fn kept_secret(item: &Item) -> Result<Option<Zeroizing<Vec<u8>>>, Error> {
     service()?.kept(item)
 }
 
-/// Kept in the default keyring, in place of any kept before.
-///
 /// # Errors
-///
 /// When the Secret Service cannot be reached, has no default keyring, or refuses.
 pub fn keep_secret(item: &Item, secret: &[u8]) -> Result<(), Error> {
     service()?.keep(item, secret)
 }
 
-/// Says whether there was one.
-///
 /// # Errors
-///
 /// When the Secret Service cannot be reached, or refuses.
 pub fn forget_secret(item: &Item) -> Result<bool, Error> {
     service()?.forget(item)
 }
 
 /// # Errors
-///
 /// When the Secret Service cannot be reached or read.
 pub fn branch_items(home: &Path) -> Result<Vec<Item>, Error> {
     service()?.branch_items(home)
 }
 
-/// On the bus `lookup` names in `DBUS_SESSION_BUS_ADDRESS`, for a test process whose own environment
-/// is not that of the `steamship` it runs.
-///
 /// # Errors
-///
 /// When the Secret Service cannot be reached or read.
 pub fn all_items_on<Lookup>(lookup: Lookup) -> Result<Vec<Item>, Error>
 where
@@ -382,11 +342,7 @@ where
     Service::open(lookup)?.all_items()
 }
 
-/// On the bus `lookup` names in `DBUS_SESSION_BUS_ADDRESS`, for a test process whose own environment
-/// is not that of the `steamship` it runs. Says whether it was kept.
-///
 /// # Errors
-///
 /// When the Secret Service cannot be reached, or refuses.
 pub fn forget_on<Lookup>(item: &Item, lookup: Lookup) -> Result<bool, Error>
 where
@@ -395,11 +351,7 @@ where
     Service::open(lookup)?.forget(item)
 }
 
-/// On the bus `lookup` names in `DBUS_SESSION_BUS_ADDRESS`, for a test process whose own environment
-/// is not that of the `steamship` it runs.
-///
 /// # Errors
-///
 /// When the Secret Service cannot be reached or read.
 pub fn kept_for<Lookup>(home: &Path, lookup: Lookup) -> Result<Vec<Item>, Error>
 where
@@ -469,8 +421,6 @@ mod tests {
         AfterCall(Vec<Value>),
     }
 
-    /// How long the stand-in waits for steamship to say something before hanging up, as a bus
-    /// drops a peer that has stalled. steamship waiting for what never comes then fails at once.
     const STALLED: Duration = Duration::from_secs(10);
 
     fn read_line(stream: &mut UnixStream) -> Vec<u8> {
@@ -520,7 +470,6 @@ mod tests {
         }
     }
 
-    /// Gives back the address, and the calls it was sent once the connection has ended.
     fn standing_in<Answering>(
         greeting: &'static [u8],
         answer: Answering,
@@ -543,7 +492,6 @@ mod tests {
                 let why = vec![Value::Str("the stand-in says no".to_owned())];
                 vec![reply(call, Kind::Error, Some(name), why)]
             }
-            // Another prompt completes while this one is waited for.
             Answer::ThenCompleted(body, prompt, signal) => {
                 vec![returned(body), elsewhere(), completed(prompt, signal)]
             }
@@ -589,7 +537,6 @@ mod tests {
             assert!(login.starts_with(b"\0AUTH EXTERNAL "), "{login:?}");
             stream.write_all(greeting).unwrap();
             let mut calls = Vec::new();
-            // steamship hangs up on a refusal, and on an answer longer than it reads.
             if !greeting.starts_with(b"OK ") || greeting.len() > LOGIN_LINE {
                 return calls;
             }
@@ -716,7 +663,6 @@ mod tests {
         assert_eq!(call(7).path.as_deref(), Some("/item/1"));
     }
 
-    /// Even after more signals than the connection holds, 64, came while nothing waited.
     #[test]
     fn a_prompt_that_completes_before_its_call_returns_is_still_seen() {
         let (_folder, address, serving) = standing_in(b"OK 0123\r\n", |call| {
@@ -750,7 +696,6 @@ mod tests {
             match call.member.as_deref().unwrap_or_default() {
                 "OpenSession" => session(),
                 "ReadAlias" => Answer::Return(vec![Value::Path("/collection/login".to_owned())]),
-                // Another prompt completing first, which must not be taken for this one.
                 "Unlock" => Answer::AfterNoise(
                     1,
                     vec![Value::paths(&[]), Value::Path("/prompt/3".to_owned())],

@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# A stand-in for gh that winget-submit-test.sh puts first on PATH. It records every call and
-# answers from canned data, so the test never reaches GitHub. The scenario comes from FAKE_*
-# variables, each of which the test sets for the case it runs.
-#
 #   FAKE_LOG        file that every call is appended to
 #   FAKE_WRITES     file that every call that would change GitHub is appended to
 #   FAKE_TEMPLATE   file served as winget-pkgs' pull request template
@@ -19,7 +15,6 @@ FAKE_LOG="${FAKE_LOG:?}" FAKE_WRITES="${FAKE_WRITES:?}" FAKE_TEMPLATE="${FAKE_TE
 FAKE_FORK="${FAKE_FORK:?}" FAKE_UPSTREAM="${FAKE_UPSTREAM:?}" FAKE_OPEN="${FAKE_OPEN:?}"
 FAKE_DECOY="${FAKE_DECOY:?}" FAKE_BRANCH="${FAKE_BRANCH:?}" FAKE_VERSION="${FAKE_VERSION:?}"
 
-# Ids of forty digits, which the script's own checks accept as commit and tree ids.
 printf -v head_id '%040d' 1
 printf -v base_tree_id '%040d' 2
 printf -v tree_id '%040d' 3

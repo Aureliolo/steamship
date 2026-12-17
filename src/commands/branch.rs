@@ -1,5 +1,3 @@
-//! `steamship branch`: a branch's description set on Steam.
-
 use std::process::ExitCode;
 
 use steamship::cli::REFUSED;
@@ -11,7 +9,6 @@ use super::game::{app_named, app_or_game};
 use super::key::{offer_to_keep, web_api, web_api_failed, why_unanswered};
 use super::ready::home;
 
-/// `branch` of the app given, or else of the game's own.
 pub(crate) fn branch_in(
     app: Option<String>,
     branch: &str,

@@ -1,9 +1,5 @@
 name: Packages
 
-# The Homebrew formula and the Scoop manifest, installed the way a user installs them, on the
-# systems they are for. On a pull request that touches them, the committed files, checked first
-# against what the release they name is signed over. Called by the release, the files it wrote
-# for itself, before they reach main.
 on:
   pull_request:
     paths:
@@ -14,7 +10,6 @@ on:
       - .github/workflows/packages.yml
       - .github/workflows/release.yml
       - .github/workflows/release-build.yml
-      # Where release-build's cargo-auditable and syft pins live, so a raise of them is built here.
       - .github/tools.env
   workflow_call:
     inputs:
@@ -36,16 +31,12 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Scoop's own code, pinned by commit; its installer always fetches the tip of master, so it is
-  # not used. The pin is raised by Renovate from the tag.
+  # Scoop's installer always fetches master's tip, so its code is pinned by commit here.
   # renovate: datasource=github-tags depName=ScoopInstaller/Scoop
   SCOOP_TAG: v0.6.0
   SCOOP_COMMIT: e6aa3b366bdee8ed138c1e0f7b85192ebdd35d0f
 
 jobs:
-  # A pull request can change the files by hand; what reaches users has to be exactly what the
-  # release's own signed checksums say, written by the script as it was at that release's tag. A
-  # change to the script shows in the next release, which installs what it wrote before merging.
   signed:
     name: packages (signed)
     if: github.event_name == 'pull_request'
@@ -84,9 +75,6 @@ jobs:
 
   homebrew:
     name: packages (homebrew ${{ matrix.platform }})
-    # The release's own pull request, opened by the packaging app, carries the very files the
-    # release installed through this workflow a minute before opening it; signed above still
-    # checks they are those files. The same holds for scoop and winget.
     if: >-
       ${{ !(github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository
@@ -107,8 +95,6 @@ jobs:
     permissions:
       contents: read # Reads the formula.
     env:
-      # Homebrew as the runner image ships it: it has no version to pin, and an update would
-      # change it between runs.
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_ANALYTICS: 1
       HOMEBREW_NO_ENV_HINTS: 1
@@ -125,8 +111,7 @@ jobs:
         with:
           name: ${{ inputs.files }}
 
-      # Homebrew clones a tap, so the formula has to be committed, on a branch the clone checks
-      # out; a user's tap is the same repository at its default branch.
+      # Homebrew clones a tap, so the formula has to be committed on a branch.
       - name: Tap this repository and install from it
         run: |
           set -euo pipefail
@@ -142,8 +127,6 @@ jobs:
           brew tap aureliolo/steamship "${GITHUB_WORKSPACE}"
           brew install aureliolo/steamship/steamship
           test "$(steamship --version)" = "steamship ${version}"
-          # A glob that matches nothing installs nothing without a word, so what the formula says
-          # it installs is looked for where Homebrew puts it.
           if grep -q 'man1.install' Formula/steamship.rb; then
             prefix="$(brew --prefix)"
             test -f "${prefix}/share/man/man1/steamship.1"
@@ -154,8 +137,6 @@ jobs:
           fi
           brew test aureliolo/steamship/steamship
           brew audit --strict aureliolo/steamship/steamship
-          # The other systems' archives, downloaded and checked against their SHA-256 here, since
-          # no runner is each of them.
           brew fetch --force --os=macos --arch=intel aureliolo/steamship/steamship
           brew fetch --force --os=macos --arch=arm aureliolo/steamship/steamship
           brew fetch --force --os=linux --arch=intel aureliolo/steamship/steamship
@@ -164,7 +145,6 @@ jobs:
 
   scoop:
     name: packages (scoop ${{ matrix.architecture }})
-    # As homebrew: not again on the release's own pull request.
     if: >-
       ${{ !(github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository
@@ -210,11 +190,8 @@ jobs:
           git -C $core fetch --quiet --depth 1 https://github.com/ScoopInstaller/Scoop.git $env:SCOOP_COMMIT
           git -C $core checkout --quiet FETCH_HEAD
           if ((git -C $core rev-parse HEAD) -ne $env:SCOOP_COMMIT) { throw 'Scoop is not at its pinned commit.' }
-          # The folders Scoop's installer makes that Scoop itself expects to find.
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\scoop\shims", "$env:RUNNER_TEMP\scoop\buckets" | Out-Null
 
-      # By address first, as the README gives it: from the release itself when there is one, the
-      # file when there is not. Then as a bucket, this repository added the way a user adds it.
       - name: Install by address, then from this repository as a bucket
         env:
           TAG: ${{ inputs.tag }}
@@ -227,7 +204,6 @@ jobs:
           $scoop = "$env:SCOOP\apps\scoop\current\bin\scoop.ps1"
           $manifest = Get-Content bucket/steamship.json -Raw | ConvertFrom-Json
           $version = $manifest.version
-          # A manifest with no arm64 build installs the x64 one on Arm, which Windows emulates.
           $machine = if ($manifest.architecture.$env:ARCHITECTURE) { [int]$env:MACHINE } else { 0x8664 }
           # scoop.ps1 is a script, not a program, so a failure shows only in its exit code.
           function Scoop {
@@ -240,13 +216,10 @@ jobs:
             $program = [IO.File]::ReadAllBytes("$env:SCOOP\apps\steamship\current\steamship.exe")
             $found = [BitConverter]::ToUInt16($program, [BitConverter]::ToInt32($program, 0x3C) + 4)
             if ($found -ne $machine) { throw ('Scoop installed a build for machine 0x{0:X4}, not 0x{1:X4}.' -f $found, $machine) }
-            # A pull request installs the release the committed files name, which a change to the
-            # packing has not reached.
             if ($env:TAG) {
               foreach ($file in 'conpty.dll', 'OpenConsole.exe', 'LICENSE-CONPTY') {
                 if (-not (Test-Path -PathType Leaf "$env:SCOOP\apps\steamship\current\$file")) { throw "Scoop installed no $file beside steamship.exe." }
               }
-              # Status in a new home exits 3, since nothing is saved there.
               $env:STEAMSHIP_HOME = Join-Path $env:RUNNER_TEMP "console-$([guid]::NewGuid())"
               $PSNativeCommandUseErrorActionPreference = $false
               $status = (& "$env:SCOOP\shims\steamship.exe" status) -join "`n"
@@ -277,12 +250,10 @@ jobs:
           Check
           Scoop uninstall steamship
 
-  # winget's own validation installs a new package and starts its program with no arguments,
-  # failing one that exits otherwise than 0 within 10 seconds; this does the same before the
-  # manifests reach winget-pkgs.
+  # winget's validation starts the program with no arguments and fails one that does not exit 0
+  # within 10 seconds.
   winget:
     name: packages (winget ${{ matrix.architecture }})
-    # As homebrew: not again on the release's own pull request.
     if: >-
       ${{ !(github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository
@@ -317,8 +288,6 @@ jobs:
         with:
           name: ${{ inputs.files }}
 
-      # On a pull request no manifests are committed, so they are written as the next release
-      # writes them, from the signed checksums of the release the bucket names.
       - name: Write the manifests for the release the bucket names
         if: inputs.files == ''
         shell: bash
@@ -358,14 +327,11 @@ jobs:
           $steamship = "$env:LOCALAPPDATA\Microsoft\WinGet\Links\steamship.exe"
           $said = & $steamship --version
           if ($said -ne "steamship $version") { throw "steamship said '$said' rather than version $version." }
-          # A pull request installs the release the committed files name, which a change to the
-          # packing has not reached.
           if ($env:TAG) {
             $folder = Split-Path -Parent (Get-Item $steamship).ResolveLinkTarget($true).FullName
             foreach ($file in 'conpty.dll', 'OpenConsole.exe', 'LICENSE-CONPTY') {
               if (-not (Test-Path -PathType Leaf "$folder\$file")) { throw "winget installed no $file beside steamship.exe." }
             }
-            # Status in a new home exits 3, since nothing is saved there.
             $env:STEAMSHIP_HOME = Join-Path $env:RUNNER_TEMP "console-$([guid]::NewGuid())"
             $PSNativeCommandUseErrorActionPreference = $false
             $status = (& $steamship status) -join "`n"

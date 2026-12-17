@@ -1,11 +1,5 @@
 name: Docs
 
-# The site at https://aureliolo.github.io/steamship, built from docs/ and the command line itself
-# by docs-site/. Every pull request builds it, which refuses a page nothing publishes and any
-# link or anchor that goes nowhere, and checks every page against WCAG 2.2 AA with axe-core, in
-# the light scheme and the dark. Only a release publishes it, from its tag, so the site never
-# describes a version whose archives are not out; the github-pages environment admits v* tags and
-# nothing else.
 on:
   pull_request:
   workflow_call:
@@ -26,9 +20,6 @@ concurrency:
 jobs:
   site:
     name: site
-    # A release's own pull requests, opened by the packaging app on a branch of this repository,
-    # change nothing the site shows but the version, and the release builds the site again from
-    # its tag. A skipped job counts as passed for a required check.
     if: >-
       ${{ !(github.event.pull_request.head.repo.full_name == github.repository
       && (startsWith(github.head_ref, 'packages/v') || startsWith(github.head_ref, 'release/v'))
@@ -44,8 +35,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # The toolchain rust-toolchain.toml pins, fetched by the runner's rustup, which checks every
-      # component against the hashes in Rust's release manifest.
       - name: Install Rust
         run: bash .github/rust-install.sh
 
@@ -55,8 +44,6 @@ jobs:
       - name: Build the site
         run: cargo run --locked -p steamship-docs-site
 
-      # axe-core and the code that drives the browser, at the versions and hashes in the lock file,
-      # with no package's install scripts run. The browser and Node are the runner image's own.
       - name: Install the accessibility check
         run: npm ci --prefix .github/accessibility --ignore-scripts --no-audit --no-fund
 
@@ -78,14 +65,10 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
 
-    # One deployment at a time, and never a cancelled one: a half-published site is worse than an
-    # old one, so a superseded run waits rather than being killed.
     concurrency:
       group: pages
       cancel-in-progress: false
 
-    # Only this job can publish, and only through the OIDC token Pages mints for it: nothing
-    # here holds a credential that outlives the run.
     permissions:
       pages: write # Publishes the built site.
       id-token: write # Pages verifies the deployment against this token.

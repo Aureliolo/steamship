@@ -1,9 +1,3 @@
-//! Just enough of the ELF header to tell a Linux program from a Linux library.
-//!
-//! A program needs its executable bit, a shared library does not. Both can be `ET_DYN`, so the
-//! test is whether the file names an interpreter or, for a static-pie program, is marked
-//! `DF_1_PIE`.
-
 use std::io::{self, Read, Seek, SeekFrom};
 
 const MAGIC: [u8; 4] = [0x7f, b'E', b'L', b'F'];
@@ -16,7 +10,6 @@ const DF_1_PIE: u64 = 0x0800_0000;
 const DYNAMIC_LIMIT: u64 = 64 * 1024;
 
 /// # Errors
-///
 /// Only when reading fails. A file that is not ELF, or is cut short, is simply not a program.
 pub fn is_program<File>(file: &mut File) -> io::Result<bool>
 where
@@ -71,8 +64,6 @@ where
         else {
             return Ok(false);
         };
-        // An absolute seek lands at `at` by definition, even past the end, where the short read
-        // below is what says the table is not there.
         let _: u64 = file.seek(SeekFrom::Start(at))?;
         let segment = read_up_to(file, u64::from(entry_size))?;
         let Some(segment_kind) = order.u32(&segment, 0) else {
@@ -92,15 +83,12 @@ where
             };
         }
     }
-    // A program linked static-pie names no interpreter, as a library does not. It is told from
-    // one by the flag the linker sets on programs alone.
     match dynamic {
         Some((offset, size)) => says_pie(file, order, wide, offset, size),
         None => Ok(false),
     }
 }
 
-/// Only the first 64 KiB is read, far more than any linker writes there.
 fn says_pie<File>(
     file: &mut File,
     order: Order,
@@ -188,7 +176,6 @@ mod tests {
     use super::*;
     use std::io::Cursor;
 
-    /// Fields are written in ascending order.
     fn put(bytes: &mut Vec<u8>, at: usize, value: &[u8]) {
         bytes.resize(at, 0);
         bytes.extend_from_slice(value);
@@ -226,8 +213,6 @@ mod tests {
         assert!(!program(elf64(ET_DYN, 1)));
     }
 
-    /// A 64-bit little-endian `ET_DYN` file whose one segment is a dynamic section `size` bytes
-    /// long at 120. The section holds `DT_FLAGS_1` of `flags` at `flags_at`.
     fn with_dynamic(flags: u64, flags_at: usize, size: u64) -> Vec<u8> {
         let mut bytes = elf64(ET_DYN, PT_DYNAMIC);
         let mut header = bytes.split_off(64);
@@ -256,7 +241,6 @@ mod tests {
         );
     }
 
-    /// Written out rather than taken from the constant, so that the limit itself is under test.
     #[test]
     fn only_the_first_64_kib_of_a_dynamic_section_is_read() {
         assert!(

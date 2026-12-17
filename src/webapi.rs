@@ -1,8 +1,3 @@
-//! Steam's partner Web API: an app's branches and builds, and setting a build live after upload.
-//!
-//! The key travels in the `x-webapi-key` header, never in an address. Valve does not document what
-//! methods answer, so a list or map of entries and numbers as numbers or text are both accepted.
-
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
@@ -31,7 +26,6 @@ impl fmt::Debug for Key {
 
 impl Key {
     /// # Errors
-    ///
     /// When `text` is not one. Nothing of it is repeated.
     pub fn parse(text: &str) -> Result<Self, Error> {
         let text = text.trim();
@@ -50,29 +44,19 @@ impl Key {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
-    /// Nothing of the key is repeated.
     NotAKey,
-    /// Steam refused the key.
     Refused,
-    /// The reason Steam gave, if any.
     Status(u16, String),
-    /// Why the second try failed.
     Unreachable(Unreached),
-    /// What Steam answered was not what the method answers.
     Unreadable(&'static str),
-    /// Steam answered that the call failed. `own` is steamship's words for it and `said` the text
-    /// Steam sent, if it sent any.
     Failed { own: Own, said: Option<String> },
 }
 
-/// Only fixed phrases and parsed numbers can be built, so no text from Steam's answer can end up
-/// here. That text goes into [`Error::Failed`]'s `said`, shown only through [`Error::said_with`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Own {
     Nothing,
     Result(u64),
     EResult(u64),
-    /// Steam answered a request to make a leaderboard with the ID 0.
     NoLeaderboard,
 }
 
@@ -96,8 +80,6 @@ impl fmt::Display for Error {
 impl error::Error for Error {}
 
 impl Error {
-    /// The error as a person reads it, with the words Steam gave passed through `steam`. The rest
-    /// is steamship's own and is never changed.
     #[must_use]
     pub fn said_with(&self, steam: &dyn Fn(&str) -> String) -> String {
         match self {
@@ -183,8 +165,6 @@ impl fmt::Display for Unreached {
     }
 }
 
-/// ureq's own message can hold a proxy's address with the credentials in it, so no message that
-/// a person reads takes ureq's text.
 #[must_use]
 pub fn unanswered(error: &ureq::Error) -> String {
     #[expect(
@@ -226,8 +206,6 @@ fn image_unread(error: &ureq::Error) -> String {
     )
 }
 
-/// What a connection that failed with `error` came to: the system's error code, or the reason
-/// carried with it, which is how TLS says why it refused a certificate.
 fn failed(error: &io::Error) -> String {
     let kind = error.kind().to_string();
     if let Some(code) = error.raw_os_error() {
@@ -251,7 +229,6 @@ pub struct Branch {
 pub struct Build {
     pub build_id: u64,
     pub description: String,
-    /// When it was uploaded, in seconds since 1970.
     pub created: u64,
 }
 
@@ -261,7 +238,6 @@ pub struct Achievement {
     pub name: String,
     pub description: String,
     pub hidden: bool,
-    /// The address of its icon, and of the one shown while it is locked. Empty when none.
     pub icon: String,
     pub icon_locked: String,
 }
@@ -269,7 +245,6 @@ pub struct Achievement {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stat {
     pub api_name: String,
-    /// The name players see. Empty when none was given.
     pub name: String,
     pub default: f64,
 }
@@ -280,11 +255,7 @@ pub struct Schema {
     pub stats: Vec<Stat>,
 }
 
-/// An app with none is answered with an empty `game`, which is none of either, not an unreadable
-/// answer.
-///
 /// # Errors
-///
 /// When an achievement or a stat has no API name.
 pub fn schema_from(answer: &Value) -> Result<Schema, Error> {
     let listed = |which: &str| {
@@ -339,13 +310,11 @@ pub fn schema_from(answer: &Value) -> Result<Schema, Error> {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Global {
     pub shares: BTreeMap<String, f64>,
-    /// None for one no player has set.
     pub totals: BTreeMap<String, Option<String>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Totalled {
-    /// None for one no player has set.
     pub totals: BTreeMap<String, Option<String>>,
     pub unaggregated: BTreeSet<String>,
     pub withheld: Option<String>,
@@ -365,7 +334,6 @@ impl Totalled {
 }
 
 /// # Errors
-///
 /// When an achievement in it has no API name or no share.
 pub fn shares_from(answer: &Value) -> Result<BTreeMap<String, f64>, Error> {
     answer
@@ -390,14 +358,12 @@ pub fn shares_from(answer: &Value) -> Result<BTreeMap<String, f64>, Error> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Totals {
-    /// None for one no player has set.
     Given(BTreeMap<String, Option<String>>),
     NotAggregated(String),
     Withheld(String),
 }
 
 /// # Errors
-///
 /// When the answer is not one.
 pub fn totals_from(answer: &Value) -> Result<Totals, Error> {
     let response = field(answer, &["response"]).ok_or(Error::Unreadable("global stats"))?;
@@ -433,9 +399,7 @@ pub fn totals_from(answer: &Value) -> Result<Totals, Error> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Leaderboard {
     pub name: String,
-    /// `Ascending` or `Descending`, Steam's words.
     pub sort: String,
-    /// `Numeric`, `Seconds` or `MilliSeconds`, how a score is shown. Empty when none was set.
     pub display: String,
     pub trusted_writes: bool,
     pub friends_only: bool,
@@ -443,7 +407,6 @@ pub struct Leaderboard {
 }
 
 /// # Errors
-///
 /// When the answer is not one, says the call failed, or names no leaderboard.
 pub fn leaderboards_from(answer: &Value) -> Result<Vec<Leaderboard>, Error> {
     entries(answer, "leaderboards")?
@@ -452,10 +415,7 @@ pub fn leaderboards_from(answer: &Value) -> Result<Vec<Leaderboard>, Error> {
         .collect()
 }
 
-/// Steam's answer is the leaderboard whether it was just made or was already there.
-///
 /// # Errors
-///
 /// When the answer is not one, says the call failed, or holds no leaderboard.
 pub fn created_from(answer: &Value) -> Result<Leaderboard, Error> {
     let result = field(answer, &["result"]).ok_or(Error::Unreadable("result"))?;
@@ -468,8 +428,6 @@ pub fn created_from(answer: &Value) -> Result<Leaderboard, Error> {
     leaderboard(entry)
 }
 
-/// A leaderboard in either of Steam's shapes: `GetLeaderboardsForGame`'s, or the prefixed one of
-/// `FindOrCreateLeaderboard`.
 fn leaderboard(entry: &Value) -> Result<Leaderboard, Error> {
     let name = text(entry, &["name", "leaderboardName"]);
     if name.is_empty() {
@@ -500,7 +458,6 @@ fn number(value: Option<&Value>) -> Option<u64> {
     }
 }
 
-/// The first of `keys` present in `entry`, for fields whose capitals Valve does not document.
 fn field<'entry>(entry: &'entry Value, keys: &[&str]) -> Option<&'entry Value> {
     let object = entry.as_object()?;
     keys.iter().find_map(|key| {
@@ -535,8 +492,6 @@ fn entries<'answer>(
     }
 }
 
-/// Only a number in the header is steamship's to word. Anything else is Steam's text, as is the
-/// message.
 fn eresult_failure(result: &str, message: Option<String>) -> Error {
     match result.trim().parse::<u64>() {
         Ok(number) => Error::Failed {
@@ -550,7 +505,6 @@ fn eresult_failure(result: &str, message: Option<String>) -> Error {
     }
 }
 
-/// Steam's 1 is success.
 fn succeeded(response: &Value) -> Result<(), Error> {
     match number(field(response, &["result"])) {
         None | Some(1) => Ok(()),
@@ -561,7 +515,6 @@ fn succeeded(response: &Value) -> Result<(), Error> {
 }
 
 /// # Errors
-///
 /// When the answer is not one, or says the call failed.
 pub fn branches_from(answer: &Value) -> Result<Vec<Branch>, Error> {
     let mut branches: Vec<Branch> = entries(answer, "betas")?
@@ -585,7 +538,6 @@ pub fn branches_from(answer: &Value) -> Result<Vec<Branch>, Error> {
 }
 
 /// # Errors
-///
 /// When the answer is not one, or says the call failed.
 pub fn builds_from(answer: &Value) -> Result<Vec<Build>, Error> {
     let mut builds: Vec<Build> = entries(answer, "builds")?
@@ -607,7 +559,6 @@ pub fn builds_from(answer: &Value) -> Result<Vec<Build>, Error> {
 }
 
 /// # Errors
-///
 /// When the answer is not one, or says the call failed.
 pub fn changed_from(answer: &Value) -> Result<(), Error> {
     let response = field(answer, &["response"]).ok_or(Error::Unreadable("response"))?;
@@ -621,7 +572,6 @@ pub struct App {
 }
 
 /// # Errors
-///
 /// When the answer is not one.
 pub fn apps_from(answer: &Value) -> Result<Vec<App>, Error> {
     let apps = field(answer, &["applist"])
@@ -651,8 +601,6 @@ pub fn apps_from(answer: &Value) -> Result<Vec<App>, Error> {
     Ok(found)
 }
 
-/// Why Steam gave `error` about `app`, when it is the one Steam gives while an app has no build
-/// live on its default branch: an HTTP 500 about an app the key holds, among `apps`.
 #[must_use]
 pub fn no_build_yet(error: &Error, app: u32, apps: &[App]) -> Option<String> {
     (matches!(error, Error::Status(500, _))
@@ -672,8 +620,6 @@ pub struct Overview {
     pub builds: Vec<Build>,
 }
 
-/// It names a stand-in on this machine, so that what follows a key Steam takes can be tested
-/// without one. A release build has no such place and can reach Steam alone.
 pub const STAND_IN: &str = "STEAMSHIP_WEB_API_STAND_IN";
 
 fn host<Lookup>(lookup: Lookup) -> String
@@ -685,8 +631,6 @@ where
         .unwrap_or_else(|| HOST.to_owned())
 }
 
-///
-/// A port and nothing after it: `127.0.0.1:80@example.com` names example.com.
 pub(crate) fn is_stand_in(host: &str) -> bool {
     cfg!(debug_assertions)
         && host
@@ -700,12 +644,8 @@ pub fn host_or_stand_in(real: &str) -> String {
     if host == HOST { real.to_owned() } else { host }
 }
 
-/// Where Steam serves the images it makes of each app's achievement icons, by name, whether the
-/// app is released or not. The `icon` addresses the Web API gives serve nothing until it is.
 const IMAGES: &str = "https://shared.akamai.steamstatic.com/community_assets/images/apps";
 
-/// The most an image of an icon may hold to be read. Steam serves them at 256 pixels
-/// in a few kilobytes.
 const IMAGE_LIMIT: u64 = 4 * 1024 * 1024;
 
 #[derive(Debug)]
@@ -717,9 +657,6 @@ pub struct Api {
     pause: Duration,
 }
 
-/// How long a Web API request that had no answer waits before it is made again. Each method
-/// steamship calls does the same when called twice, and a moment without a connection would
-/// otherwise cost a step whose work is done, such as setting a build live once it is uploaded.
 const PAUSE: Duration = Duration::from_secs(10);
 
 impl Api {
@@ -748,10 +685,7 @@ impl Api {
         }
     }
 
-    /// The image is public, so the key is not sent with the request.
-    ///
     /// # Errors
-    ///
     /// When `name` is not one Steam gives an image, or the image cannot be fetched.
     pub fn icon_image(&self, app: u32, name: &str) -> Result<Vec<u8>, String> {
         let named = name.strip_suffix(".jpg").is_some_and(|hash| {
@@ -787,24 +721,19 @@ impl Api {
     }
 
     /// # Errors
-    ///
     /// When Steam cannot be reached, refuses the key, or answers with something else.
     pub fn apps(&self) -> Result<Vec<App>, Error> {
         apps_from(&self.get("GetPartnerAppListForWebAPIKey/v2", &[])?)
     }
 
     /// # Errors
-    ///
     /// When Steam cannot be reached, refuses the key, or answers with something else.
     pub fn branches(&self, app: u32) -> Result<Vec<Branch>, Error> {
         let answer = self.get("GetAppBetas/v1", &[("appid", app.to_string())])?;
         branches_from(&answer)
     }
 
-    /// `language` is as Steam names it, such as `english` or `schinese`.
-    ///
     /// # Errors
-    ///
     /// As [`Api::branches`].
     pub fn schema(&self, app: u32, language: &str) -> Result<Schema, Error> {
         let answer = self.get_from(
@@ -815,10 +744,7 @@ impl Api {
         schema_from(&answer)
     }
 
-    /// Nothing of either where Steam gives none, as for an app no player has yet.
-    ///
     /// # Errors
-    ///
     /// As [`Api::branches`], but for Steam refusing the shares, which is their being withheld.
     pub fn global(&self, app: u32, stats: &[String]) -> Result<Global, Error> {
         let shares = match self.get_from(
@@ -834,11 +760,7 @@ impl Api {
         Ok(Global { shares, totals })
     }
 
-    /// Steam refuses a request for totals at the first stat it does not add up, naming it, so it
-    /// is asked again without each it names.
-    ///
     /// # Errors
-    ///
     /// As [`Api::branches`].
     pub fn totalled(&self, app: u32, stats: &[String]) -> Result<Totalled, Error> {
         let mut totalled = Totalled::default();
@@ -866,7 +788,6 @@ impl Api {
                     totalled.totals = totals;
                     break;
                 }
-                // Asked again, Steam would only name it again.
                 Totals::NotAggregated(named) => {
                     totalled.withheld = Some(format!("Stat '{named}' is not an aggregated stat"));
                     break;
@@ -881,7 +802,6 @@ impl Api {
     }
 
     /// # Errors
-    ///
     /// As [`Api::branches`].
     pub fn builds(&self, app: u32, count: u32) -> Result<Vec<Build>, Error> {
         let answer = self.get(
@@ -895,7 +815,6 @@ impl Api {
     }
 
     /// # Errors
-    ///
     /// As [`Api::branches`].
     pub fn overview(&self, app: u32, count: u32) -> Result<Overview, Error> {
         Ok(Overview {
@@ -904,10 +823,7 @@ impl Api {
         })
     }
 
-    /// `input_json` is that of `IProductInfoService/SetRichPresenceLocalization`.
-    ///
     /// # Errors
-    ///
     /// As [`Api::branches`], and when Steam's result says the call failed.
     pub fn set_rich_presence(&self, input: &Value) -> Result<(), Error> {
         self.post(
@@ -918,7 +834,6 @@ impl Api {
     }
 
     /// # Errors
-    ///
     /// As [`Api::branches`].
     pub fn leaderboards(&self, app: u32) -> Result<Vec<Leaderboard>, Error> {
         leaderboards_from(&self.get_from(
@@ -928,10 +843,7 @@ impl Api {
         )?)
     }
 
-    /// One that is already there is answered as it is: Steam never changes its settings.
-    ///
     /// # Errors
-    ///
     /// As [`Api::branches`], and when Steam's result says the call failed.
     pub fn create_leaderboard(&self, app: u32, wanted: &Leaderboard) -> Result<Leaderboard, Error> {
         let yes_no = |on: bool| if on { "true" } else { "false" }.to_owned();
@@ -950,7 +862,6 @@ impl Api {
     }
 
     /// # Errors
-    ///
     /// As [`Api::branches`], and when Steam's result says the call failed.
     pub fn delete_leaderboard(&self, app: u32, name: &str) -> Result<(), Error> {
         let answer = self.post(
@@ -984,9 +895,7 @@ impl Api {
     }
 
     /// # Errors
-    ///
-    /// As [`Api::branches`], and when Steam refuses the change, as it does for the default
-    /// branch.
+    /// As [`Api::branches`], and when Steam refuses the change.
     pub fn describe_branch(&self, app: u32, branch: &str, description: &str) -> Result<(), Error> {
         changed_from(&self.post(
             "ISteamApps/UpdateAppBranchDescription/v1",
@@ -999,7 +908,6 @@ impl Api {
     }
 
     /// # Errors
-    ///
     /// As [`Api::branches`], and when Steam refuses the change.
     pub fn set_live(&self, app: u32, build: u64, branch: &str) -> Result<(), Error> {
         changed_from(&self.post(
@@ -1022,9 +930,8 @@ impl Api {
         method: &str,
         query: &[(&str, String)],
     ) -> Result<Value, Error> {
-        // Steam's cache in front of some methods keeps an answer for up to an hour, heeds no
-        // request to skip it, and its nodes hold different ones, so a leaderboard deleted minutes
-        // earlier can still be listed. A query it has not seen is answered from Steam itself.
+        // Steam's cache keeps some answers for up to an hour and ignores requests to skip it,
+        // so a leaderboard deleted minutes earlier can still be listed.
         let now = SystemTime::now().duration_since(UNIX_EPOCH);
         let unseen = now.map_or(0, |since| since.as_nanos()).to_string();
         read(self.answered(|| {
@@ -1070,8 +977,6 @@ fn read(response: Result<Response<Body>, Error>) -> Result<Value, Error> {
     answer.ok_or(Error::Unreadable("JSON"))
 }
 
-/// The reason Steam gave in an answer, such as "Unable to find specificed betakey x" with a 404.
-/// Empty when it gave none.
 fn said(answer: &Value) -> String {
     field(answer, &["response", "result"]).map_or_default(|inner| text(inner, &["message"]))
 }
@@ -1284,8 +1189,6 @@ mod tests {
 
     #[test]
     fn a_schema_is_read_as_steam_answers_it_and_none_is_none() {
-        // As Steam answered for Spacewar, trimmed to two achievements. Its stats are as Steam
-        // shaped them.
         let schema = schema_from(&answer(
             r#"{"game": {"gameName": "Spacewar", "availableGameStats": {"achievements": [
                 {"name": "ACH_WIN_ONE_GAME", "defaultvalue": 0, "displayName": "Winner",
@@ -1333,7 +1236,6 @@ mod tests {
                 },
             ]
         );
-        // As Steam answered for an app before its achievements were entered.
         assert_eq!(
             schema_from(&answer(r#"{"game": {}}"#)).unwrap(),
             Schema::default()
@@ -1367,7 +1269,6 @@ mod tests {
 
     #[test]
     fn leaderboards_are_read_in_both_of_steams_shapes() {
-        // As Steam answered for an app, with one leaderboard made for a trial.
         let listed = leaderboards_from(&answer(
             r#"{"response": {"result": 1, "leaderboards": [
                 {"id": 21153543, "name": "steamship_probe", "entries": 3,
@@ -1471,8 +1372,6 @@ mod tests {
         (format!("http://{address}"), requests)
     }
 
-    /// The next request the server read. The server thread keeps the sender while it waits to
-    /// accept, so a call that never reaches it would otherwise leave the test waiting forever.
     fn received(requests: &mpsc::Receiver<String>) -> String {
         requests
             .recv_timeout(Duration::from_secs(10))
@@ -1482,7 +1381,6 @@ mod tests {
     fn serve(listener: &TcpListener, status: &str, body: &str, sender: &mpsc::Sender<String>) {
         {
             let (mut stream, _) = listener.accept().unwrap();
-            // The head first, then as much body as it says there is, which can come later.
             let mut received = Vec::new();
             let mut chunk = [0_u8; 8192];
             let request = loop {
@@ -1750,14 +1648,12 @@ mod tests {
     fn a_refused_key_a_failed_status_and_an_answer_that_is_not_json_are_errors() {
         for (status, body, expected) in [
             ("403 Forbidden", "", Error::Refused),
-            // Only the code is read. The phrase after it is the server's to choose.
             ("401 Refused", "", Error::Refused),
             (
                 "500 Internal Server Error",
                 "",
                 Error::Status(500, String::new()),
             ),
-            // As Steam answered UpdateAppBranchDescription for a branch the app lacks.
             (
                 "404 Not Found",
                 r#"{"response":{"result":2,"message":"Unable to find specificed betakey x"}}"#,
@@ -1897,7 +1793,6 @@ mod tests {
 
     #[test]
     fn the_share_of_players_with_each_achievement_is_read_as_steam_gives_it() {
-        // As Steam answered for Team Fortress 2, cut to two.
         let answer = json!({"achievementpercentages": {"achievements": [
             {"name": "TF_SCOUT_LONG_DISTANCE_RUNNER", "percent": "49.6"},
             {"name": "TF_HEAVY_DAMAGE_TAKEN", "percent": 40.0_f64}
@@ -1922,7 +1817,6 @@ mod tests {
 
     #[test]
     fn global_totals_are_read_with_the_stat_steam_does_not_add_up_named() {
-        // Each as Steam answered for Spacewar.
         assert_eq!(
             totals_from(&json!({"response": {"globalstats": {
                 "NumGames": {"total": "211140488449"}, "FeetTraveled": {"total": null}
@@ -1946,7 +1840,6 @@ mod tests {
                 "error": "Stat 'AverageSpeed' is not an aggregated stat"}})),
             Ok(Totals::NotAggregated("AverageSpeed".to_owned()))
         );
-        // As Steam answered for an app before its release.
         assert_eq!(
             totals_from(
                 &json!({"response": {"result": 24_i32, "error": "Insufficient Privilege"}})

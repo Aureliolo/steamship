@@ -3,31 +3,22 @@
 exclude_re = [
   # Every `|` in this crate joins flags that share no bit, where `^` gives the same value.
   'replace \| with \^',
-  # With no search flags Windows still loads conpty.dll by its full path, and every library it
-  # imports is an API set, which Windows maps without searching any folder. The flags guard
-  # against a later ConPTY that imports a library by name.
+  # Windows loads conpty.dll by its full path and maps its API-set imports without searching.
   'src[/\\]windows\.rs.*replace \| with & in shipped',
-  # DeleteProcThreadAttributeList releases what the list refers to, and a handle list refers to
-  # nothing it owns; the list's own storage is freed either way.
+  # A handle list owns nothing, and the list's storage is freed either way.
   'replace <impl Drop for AttributeList>::drop with \(\)',
-  # LocalFree gives back the memory a security descriptor was read into, and nothing else; a leak
-  # changes no behaviour a test could see.
+  # LocalFree only returns memory, so a leak changes nothing a test could see.
   'replace <impl Drop for Security>::drop with \(\)',
-  # CredFree likewise gives back only the memory a credential, or a list of them, was read into,
-  # which steamship has already copied out of and wiped; a leak changes nothing a test could see.
+  # CredFree only returns memory steamship has already copied out and wiped.
   'replace <impl Drop for (Credential|Enumerated)>::drop with \(\)',
-  # Windows gives each program the console's input mode as it was before any other program
-  # changed it, so a mode left unrestored never reaches the shell; and within steamship nothing
-  # reads the keyboard after a prompt but the next prompt, which sets its own. On Unix the
-  # terminal keeps what it was last set to, and a test sees it.
+  # Windows gives each program the console mode from before any other changed it, and steamship
+  # reads the keyboard after a prompt only in the next prompt, which sets its own.
   'src[/\\]windows\.rs.*replace <impl Drop for Keys>::drop with \(\)',
-  # The mark of the running process group is cleared so that a signal after the group has ended
-  # cannot reach another given the same number since; no test can make the system reuse one.
+  # No test can make the system reuse a process group's number.
   'src[/\\]unix\.rs.*replace <impl Drop for Running>::drop with \(\)',
   # Revocation checking shows only with a revoked certificate, and asking for no window only
   # when Windows would otherwise wait on someone to answer one.
   'replace quietly_to_the_root with \(\)',
-  # Reached only when Steam's partner Web API fails, which no test may call; CI's install job
-  # has the real API refuse a key that is not one, and checks the exit code there.
+  # Reached only when Steam's partner Web API fails, which no test may call.
   'replace web_api_failed -> ExitCode with Default::default\(\)',
 ]

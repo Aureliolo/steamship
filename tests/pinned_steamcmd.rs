@@ -1,6 +1,3 @@
-//! The steamcmd `steamship install` put into `STEAMSHIP_HOME`, started for real. `cargo test`
-//! leaves these out. CI runs them with `--ignored` once it has installed the pinned steamcmd.
-
 use std::env;
 use std::ffi::OsString;
 use std::fs;
@@ -17,11 +14,8 @@ use steamship::steamcmd;
 
 const HOLD: Duration = Duration::from_secs(15);
 
-/// A sixth of the minute steamship gives it.
 const START: Duration = Duration::from_secs(10);
 
-/// How long the first of two steamcmd in one home is held: past the ten seconds its log may take
-/// to come to rest and the hold of the second.
 const FIRST: Duration = Duration::from_secs(30);
 
 const LOGIN: [&str; 6] = [
@@ -33,12 +27,8 @@ const LOGIN: [&str; 6] = [
     "anonymous",
 ];
 
-/// Both tests start steamcmd in the one home, so they take turns.
 static HOME: Mutex<()> = Mutex::new(());
 
-/// The program and arguments that hold `file`, steamcmd, at its prompt after [`LOGIN`]. On Unix
-/// its input is the pipe at `input`, made anew, which a `sleep` outlasting every hold keeps open
-/// and never writes to. The shell becomes steamcmd, so what ends is steamcmd itself.
 #[cfg(unix)]
 fn held(file: &Path, input: &Path) -> (PathBuf, Vec<OsString>) {
     let line = "fifo=$1; shift; rm -f \"$fifo\"; mkfifo \"$fifo\"; sleep 60 > \"$fifo\" & exec \"$0\" \"$@\" < \"$fifo\"";
@@ -50,15 +40,11 @@ fn held(file: &Path, input: &Path) -> (PathBuf, Vec<OsString>) {
     (PathBuf::from("/bin/sh"), args)
 }
 
-/// The program and arguments that hold `file`, steamcmd, at its prompt after [`LOGIN`]. On
-/// Windows steamcmd waits there with no input at all.
 #[cfg(windows)]
 fn held(file: &Path, _input: &Path) -> (PathBuf, Vec<OsString>) {
     (file.to_path_buf(), LOGIN.map(OsString::from).into())
 }
 
-/// The home CI installed steamcmd into. Never `Platform::home`, whose fallback is the user's
-/// own home and its saved login.
 fn home() -> Option<PathBuf> {
     env::var_os(platform::HOME).map(PathBuf::from)
 }
@@ -93,8 +79,6 @@ fn shown((finished, took): &(Finished, Duration)) -> String {
     )
 }
 
-/// steamship stops a steamcmd that adds nothing to its connection log within a minute, as one that
-/// never started. Here the start-up limit stops such a steamcmd before the hold is over.
 #[test]
 #[ignore = "starts the steamcmd in STEAMSHIP_HOME, which CI installs from Valve"]
 fn the_pinned_steamcmd_adds_to_its_connection_log_while_it_still_runs() {
@@ -119,9 +103,6 @@ fn the_pinned_steamcmd_adds_to_its_connection_log_while_it_still_runs() {
     );
 }
 
-/// A steamcmd still running in a home keeps its logs to itself on Windows, and a second one there
-/// works on without a line in them, which steamship would take for one that never started. So
-/// either steamship turns the second away before it starts, or the second adds to the log too.
 #[test]
 #[ignore = "starts the steamcmd in STEAMSHIP_HOME, which CI installs from Valve"]
 fn a_second_steamcmd_in_a_home_is_turned_away_or_adds_to_the_connection_log_too() {
@@ -138,7 +119,6 @@ fn a_second_steamcmd_in_a_home_is_turned_away_or_adds_to_the_connection_log_too(
             let (home, input) = (home.clone(), folder.path().join("first"));
             thread::spawn(move || round(&home, &input, FIRST, None))
         };
-        // The first has settled once its log has grown and then stood still for two seconds.
         let began = Instant::now();
         let (mut last, mut still) = (before, Instant::now());
         while began.elapsed() < Duration::from_secs(10)

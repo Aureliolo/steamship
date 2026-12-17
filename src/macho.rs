@@ -1,21 +1,11 @@
-//! Just enough of the Mach-O header to tell a macOS program from a macOS library.
-//!
-//! A universal file holds one slice per architecture, and its first slice speaks for the rest.
-//! It shares its opening bytes with a Java class file, whose version stands where the slice count
-//! would and is far larger than any real count.
-
 use std::io::{self, Read, Seek, SeekFrom};
 
 const MH_EXECUTE: u32 = 2;
 const FAT_MAGIC: [u8; 4] = [0xCA, 0xFE, 0xBA, 0xBE];
 const FAT_MAGIC_64: [u8; 4] = [0xCA, 0xFE, 0xBA, 0xBF];
-/// More slices than this is a Java class file, and `file(1)` draws the same line.
 const MOST_SLICES: u32 = 20;
 
-/// A program is started rather than loaded.
-///
 /// # Errors
-///
 /// Only when reading fails. A file that is not Mach-O is not a program.
 pub fn is_program<File>(file: &mut File) -> io::Result<bool>
 where
@@ -33,8 +23,6 @@ where
     if slices == 0 || slices > MOST_SLICES {
         return Ok(false);
     }
-    // The first slice's entry follows the eight-byte header: its CPU type and subtype, then
-    // where the slice starts.
     let start = if wide {
         bytes::<8>(&header, 16).map(u64::from_be_bytes)
     } else {
@@ -72,7 +60,6 @@ fn le_u32(from: &[u8], at: usize) -> Option<u32> {
     bytes::<4>(from, at).map(u32::from_le_bytes)
 }
 
-/// Up to `limit` bytes from where `file` stands, fewer only at its end.
 fn read_up_to<File>(file: &mut File, limit: u64) -> io::Result<Vec<u8>>
 where
     File: Read,
@@ -152,7 +139,6 @@ mod tests {
 
     #[test]
     fn a_java_class_file_is_not_a_program() {
-        // A class file's minor and major version, 0 and 52, stand where the slice count would.
         assert!(!program(&universal(FAT_MAGIC, 52, &thin(MH_EXECUTE))));
         assert!(program(&universal(
             FAT_MAGIC,

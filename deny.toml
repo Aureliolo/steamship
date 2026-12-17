@@ -9,9 +9,8 @@ unsound = "all"
 
 [licenses]
 version = 2
-# Permissive, OSI-approved licences only. ISC, BSD-3-Clause and CDLA-Permissive-2.0 come with the
-# TLS stack: aws-lc and webpki are ISC, subtle is BSD-3-Clause, and webpki-roots carries Mozilla's
-# root certificates under CDLA-Permissive-2.0. Zlib is zlib-rs, the deflate decoder.
+# Permissive, OSI-approved licences only. ISC, BSD-3-Clause and CDLA-Permissive-2.0 come with
+# the TLS stack, and Zlib with zlib-rs.
 allow = ["Apache-2.0", "BSD-3-Clause", "CDLA-Permissive-2.0", "ISC", "MIT", "Unicode-3.0", "Zlib"]
 confidence-threshold = 0.93
 
@@ -27,8 +26,6 @@ wildcards = "deny"
 # The fuzz harness reaches the crate by path, which carries no version; it is never published.
 allow-wildcard-paths = true
 
-# Each skip names the exact version, and CI runs cargo-deny with warnings as errors, so a skip that
-# stops matching fails until it is removed.
 [[bans.skip]]
 crate = "windows-sys@0.101.0"
 reason = "anstream, under clap, moved to it, while zip and tempfile stay on windows-sys 0.61 as steamship does"

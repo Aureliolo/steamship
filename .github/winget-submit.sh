@@ -1,13 +1,5 @@
 #!/usr/bin/env bash
-# Opens the pull request that submits a release's winget manifests to microsoft/winget-pkgs, for
-# winget.yml's submit job.
-#
 #   GH_TOKEN=<classic token, public_repo> .github/winget-submit.sh <version> <manifest folder>
-#
-# wingetcreate is not used: its newest release cannot read the manifest schema packages.sh writes.
-# The token's own fork of winget-pkgs carries the branch. A re-run finds what an earlier run
-# made and never opens a second pull request. Text read from GitHub is checked against a pattern
-# before it is used and is never printed, since the repositories it comes from are not ours.
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then
@@ -28,8 +20,6 @@ fail() {
 
 [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "${version} is not a release version."
 
-# Sets found to 1 when the API path exists and to 0 on a 404. Any other failure ends the run,
-# since a rate limit read as "absent" would open a duplicate pull request.
 found=0
 probe() {
   local path="$1" what="$2" answer
@@ -82,9 +72,8 @@ fi
 
 base="$(gh api "repos/${upstream}" --jq .default_branch)"
 [[ "${base}" =~ ^[A-Za-z0-9._-]+$ ]] || fail "${upstream}'s default branch has a name this script does not accept."
-# The commit builds on the fork's own newest commit. One on upstream's would bring the fork the
-# workflow files upstream changed since, and GitHub refuses that branch to a token without the
-# workflow scope. The pull request still shows only the manifests.
+# Built on the fork's own newest commit: one on upstream's brings workflow files GitHub refuses
+# to a token without the workflow scope.
 head="$(gh api "repos/${fork}/commits/HEAD" --jq '.sha + " " + .commit.tree.sha')"
 tree_base="${head#* }"
 head="${head%% *}"
@@ -105,7 +94,6 @@ tree="$(gh api "repos/${fork}/git/trees" --input "${request}" --jq .sha)"
 commit="$(gh api "repos/${fork}/git/commits" -f "message=${title}" -f "tree=${tree}" -f "parents[]=${head}" --jq .sha)"
 [[ "${commit}" =~ ^[0-9a-f]{40}$ ]] || fail "GitHub made a commit with an id this script does not accept."
 
-# A branch an earlier failed run left is moved to the new commit, so the pull request carries one.
 probe "repos/${fork}/git/ref/heads/${branch}" "the branch ${branch}"
 if [[ "${found}" == 1 ]]; then
   gh api --method PATCH "repos/${fork}/git/refs/heads/${branch}" -f "sha=${commit}" -F force=true > /dev/null
@@ -113,8 +101,6 @@ else
   gh api "repos/${fork}/git/refs" -f "ref=refs/heads/${branch}" -f "sha=${commit}" > /dev/null
 fi
 
-# The boxes ticked are the two this job proves: winget.yml ran winget validate on these files,
-# and the pull request holds one manifest. The rest stay the author's to tick.
 template="$(gh api -H 'Accept: application/vnd.github.raw+json' "repos/${upstream}/contents/.github/PULL_REQUEST_TEMPLATE.md")"
 body="$(sed -E \
   -e 's/^- \[ \] (This PR only modifies one \(1\) manifest)/- [x] \1/' \

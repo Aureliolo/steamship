@@ -1,5 +1,3 @@
-//! `check` against real script and content trees, in a folder whose name has spaces and brackets
-//! the way a Steam library's or a build worktree's can.
 use std::fmt::Write as _;
 use std::fs;
 use std::io;
@@ -1133,7 +1131,6 @@ fn a_mapping_descends_into_folders_only_when_recursive() {
     let flat = project.file("scripts/flat.vdf", script("0", "none").as_bytes());
     assert_eq!(names(&check(&flat), 1), ["game.exe"]);
     let deep = project.file("scripts/deep.vdf", script("1", "bin/tools*").as_bytes());
-    // In path order: bin/tool.exe sorts before game.exe.
     assert_eq!(names(&check(&deep), 1), ["tool.exe", "game.exe"]);
 }
 
@@ -1475,8 +1472,6 @@ fn a_build_folder_matches_an_option_for_linux_and_another_system_in_any_case() {
     );
 }
 
-/// A folder with its permissions taken away, given back when this drops so that its parent can be
-/// removed.
 #[cfg(unix)]
 struct Locked(PathBuf);
 
@@ -1571,8 +1566,6 @@ const LOOPING: i32 = 62;
 #[cfg(all(unix, not(target_os = "macos")))]
 const LOOPING: i32 = 40;
 
-/// The system's own words for the error `code`. They differ between systems and between C
-/// libraries, so the system gives them here and no test spells them out.
 fn system_says(code: i32) -> String {
     io::Error::from_raw_os_error(code).to_string()
 }

@@ -1,5 +1,3 @@
-//! `steamship login`.
-
 use std::fs;
 use std::iter;
 use std::path::Path;
@@ -89,8 +87,6 @@ fn login_that_steamcmd_ends_badly_exits_1_and_remembers_nothing() {
     assert!(!home.path().join("account").exists());
 }
 
-/// `STEAMSHIP_FAKE_GUARD` set to `code` asks for a Steam Guard code, `app` waits for approval in
-/// the Steam Mobile app. `STEAMSHIP_FAKE_DENY` withholds the approval.
 fn asking() -> tempfile::TempDir {
     faked_with(
         "#!/bin/sh\n\
@@ -250,8 +246,6 @@ fn login_never_approved_says_so_and_exits_1() {
     assert!(!home.path().join("account").exists());
 }
 
-/// Shows how the terminal was left: on Unix its settings, on Windows whether a line typed at the
-/// shell's own prompt is echoed.
 fn login_then_look() -> String {
     let steamship = env!("CARGO_BIN_EXE_steamship");
     // A line reaches `cmd` with its quotes escaped as other programs read them, which `cmd` does
@@ -341,8 +335,6 @@ fn login_on_a_terminal_hides_the_password_and_waits_for_approval_with_a_spinner(
     session.type_in("build_bot\r");
     session.wait_for("password");
     session.type_in("hunter2\r");
-    // Drawn over and over on a terminal, with how long it has been, where elsewhere it would be
-    // written once, ending in "...".
     session.wait_for(" waiting for you in the Steam Mobile app ");
     session.wait_for("Enter skips it");
     session.type_in("\r");

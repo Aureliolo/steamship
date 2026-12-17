@@ -1,20 +1,5 @@
 #!/usr/bin/env bash
-# Finishes the SHA-256 of each release-attachment pin in .github/tools.env whose tag a branch
-# raised. Renovate hashes the checksum file a release ships when that file holds only a bare
-# hash, which is not the archive's digest. GitHub lists the archive's own digest on the release,
-# so the asset the base's pin names is found by its digest, renamed for the new tag and read from
-# the new release.
-#
-# A pin is matched to the base's by its name, which is unique in the file. It is left as it is
-# when anything is missing: no digest, no single matching asset, no such pin on the base, or a
-# release GitHub or jq cannot read. The download's own checksum check still refuses a wrong
-# digest. Nothing from the branch runs: the pins are read as text, and each value is checked
-# before it reaches an address or a file.
-#
 #   .github/attachment-digests.sh <base-ref>
-#
-# Needs gh, jq and git. Prints the changed file to $GITHUB_OUTPUT as `files=` when it is set,
-# whatever way the script ends.
 set -euo pipefail
 
 file=.github/tools.env
@@ -31,8 +16,6 @@ fi
 # A commit id rather than a ref name: git for Windows' shell rewrites `origin/main:path` as a path.
 base="$(git rev-parse --verify "$1^{commit}")"
 
-# Prints one line per pin: <line of the SHA-256> <name> <repository> <tag> <digest>. The name is
-# the key without its _TAG or _SHA256.
 pins() {
   awk '
     /^# renovate: datasource=github-release-attachments depName=[^[:space:]]+ versioning=[^[:space:]]+$/ {
@@ -60,9 +43,6 @@ pins() {
   '
 }
 
-# Prints the text with the one whole-token occurrence of $2 swapped for $3, and nothing unless
-# there is exactly one. A token is not preceded by a letter, digit or dot, and not followed by a letter,
-# digit or a dot and digit, so a version inside a longer one never matches.
 replace_token() {
   local rest="$1" needle="$2" replacement="$3" head="" before after prefix last next next_two
   local count=0 result=""
@@ -86,8 +66,6 @@ replace_token() {
   fi
 }
 
-# Each list is made into a variable before it is read into an array, so that a command failing in
-# it stops the script under `set -e`. An empty text gives an empty array.
 current="$(pins < "${file}")"
 pinned=()
 [[ -z "${current}" ]] || mapfile -t pinned <<< "${current}"
@@ -164,8 +142,6 @@ for pin in "${pinned[@]}"; do
     continue
   fi
 
-  # Asset names carry the tag as written, without its v, or not at all. The first form the old
-  # name holds is the one swapped.
   name_old="${names[0]}"
   name_new="${name_old}"
   for form in "${old_tag}" "${old_tag#v}"; do

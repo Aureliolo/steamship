@@ -1,13 +1,5 @@
 #!/usr/bin/env bash
-# Runs the action's steps as action.yml gives them, against a fake steamship, and checks what the
-# step refuses, what it starts steamship with and what the files around it say. Nothing reaches
-# Steam.
-#
 #   .github/action-run-test.sh
-#
-# ACTION_YML, ACTION_RUN_SH, RELEASE_YML and CI_DOC name other copies of those files to test, such
-# as one with a rule left out. ACTION_COMMANDS_DIR names another copy of src/commands.
-# ACTION_CASE names the one case to run.
 # shellcheck disable=SC2016 # Expected text holds literal ${...} of a workflow.
 # shellcheck disable=SC2034 # The IN_ variables are read by name in evaluate.
 # shellcheck disable=SC2310,SC2312 # A failed check is reported by fail, never by set -e.
@@ -24,7 +16,6 @@ commands="${ACTION_COMMANDS_DIR:-${root}/src/commands}"
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
 
-# The action's own folder, with the script the step runs from it, and the program the step starts.
 mkdir -p "${work}/action/.github" "${work}/bin" "${work}/empty" "${work}/temp"
 cp "${script}" "${work}/action/.github/action-run.sh"
 cp "${here}/action-run-fake-steamship.sh" "${work}/bin/steamship"
@@ -40,7 +31,6 @@ fail() {
   failures=$((failures + 1))
 }
 
-# The inputs of a run, one variable each, with their defaults.
 reset_inputs() {
   IN_command=upload IN_app='' IN_dry_run=false IN_account='' IN_login="${want_login}"
   IN_web_api_key="${want_key}" IN_home='' IN_version='' IN_default=false IN_demo=false
@@ -48,7 +38,6 @@ reset_inputs() {
   IN_content='' IN_preview_image='' IN_title='' IN_description='' IN_change_note=''
 }
 
-# What an expression of action.yml's env gives in the run being tested.
 evaluate() {
   local expression="${1}" name fallback
   local plain='^\$\{\{ inputs\.([a-z-]+) \}\}$'
@@ -69,13 +58,10 @@ evaluate() {
   fi
 }
 
-# The lines of the step called $1.
 step_block() {
   awk -v want="    - name: ${1}" '/^    - name: / { on = ($0 == want) } on' "${yml}"
 }
 
-# Runs the step called $1 in an empty folder with its env as action.yml gives it, leaving its exit
-# status in status, what it printed in ${work}/out and what it said in ${work}/err.
 run_step() {
   local block line run
   local -a pairs=()
@@ -103,7 +89,6 @@ upload() {
   run_step Upload
 }
 
-# The input a variable of reset_inputs holds.
 input_name() {
   local name="${1#IN_}"
   echo "${name//_/-}"
@@ -124,7 +109,6 @@ ${2}"
   [[ ! -s "${work}/out" ]] || fail "${1}: steamship started"
 }
 
-# The arguments steamship got, in order, against $2 and on.
 expect_args() {
   local name="${1}" have want
   shift
@@ -136,8 +120,6 @@ but should have been
 ${want}"
 }
 
-# The lines of the file's block under the key $2, which is at the indent of $3 spaces, of the
-# section $1 at the top. The key's own line and the lines indented deeper.
 block_of() {
   awk -v section="${1}:" -v key="${2}:" -v indent="${3}" '
     /^[a-z]/ { in_section = ($0 == section); in_key = 0; next }
@@ -147,9 +129,6 @@ block_of() {
       if (in_key) { print }
     }' "${yml}"
 }
-
-# Cases. Each is a function named after what it shows. Part of the description of each is the
-# wrong build it exists to catch.
 
 a_boolean_is_true_or_false() {
   local value
@@ -329,7 +308,6 @@ but should have been
 ${want}"
 }
 
-# The lines of the step of release.yml that uses the action of this repository.
 release_step() {
   awk '/^      - / { if (step ~ /uses: \.\/ / ) { printf "%s", step } step = "" } { step = step $0 "\n" }
     END { if (step ~ /uses: \.\/ /) { printf "%s", step } }' "${release}"

@@ -1,17 +1,11 @@
 name: Tag release
 
-# The second half of the button. A merged release pull request leaves main carrying a version
-# that has no tag; this creates it, which is what the release workflow waits for. Keyed on the
-# version in Cargo.toml rather than on the pull request, so a version that arrives some other way
-# still gets tagged exactly once.
 on:
   push:
     branches:
       - main
     paths:
       - Cargo.toml
-  # The way back when a tag was made and the release behind it did not happen: run by hand, it
-  # starts the release on the existing tag if that tag is at this commit.
   workflow_dispatch:
 
 permissions: {}
@@ -46,8 +40,6 @@ jobs:
           version="$(version_of < Cargo.toml)"
           test -n "${version}"
 
-          # Cargo.toml changes for all sorts of reasons: a dependency, a lint. Only a change to the
-          # version is a release. Skipped when run by hand, which is the recovery case.
           if [[ "${EVENT_NAME}" != "workflow_dispatch" ]]; then
             previous="$(git show "${GITHUB_SHA}^:Cargo.toml" 2> /dev/null | version_of || true)"
             if [[ "${previous}" == "${version}" ]]; then
@@ -70,8 +62,6 @@ jobs:
               echo "v${version} already points at this commit; nothing to do."
               exit 0
             fi
-            # By hand with the tag already made: the tag is not what was missing, so the release
-            # is started below, which is the whole point of pressing the button in this state.
             echo "v${version} is already tagged at this commit."
           else
             gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/tags/v${version}" -f "sha=${GITHUB_SHA}" > /dev/null

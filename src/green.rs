@@ -1,6 +1,3 @@
-//! A game that names a branch as `green` in its `steamship.toml` ships only a commit on that
-//! branch on origin, which the game's tests move to each commit they pass.
-
 use std::path::Path;
 
 use crate::project::{git, git_held, git_run, short};
@@ -13,9 +10,7 @@ pub struct Shipped {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Standing {
-    /// The commit is the branch's tip or one of its ancestors.
     On,
-    /// The commit is not on the branch. `tip` is where it is, when origin has the branch.
     Off { tip: Option<String> },
 }
 
@@ -36,10 +31,7 @@ impl Policy {
     }
 }
 
-/// Under `Allowed` a commit off the branch is let through, and `green` says which it was.
-///
 /// # Errors
-///
 /// When Git fails, or the commit is off `branch` under `Required`.
 pub fn require(root: &Path, branch: &str, policy: Policy) -> Result<Shipped, String> {
     let commit = git(root, &["rev-parse", "HEAD"])?;
@@ -59,7 +51,6 @@ pub fn require(root: &Path, branch: &str, policy: Policy) -> Result<Shipped, Str
 }
 
 /// # Errors
-///
 /// When Git fails or origin cannot be asked.
 pub fn standing(root: &Path, branch: &str, commit: &str) -> Result<Standing, String> {
     let Some(tip) = tip(root, branch)? else {
@@ -69,7 +60,6 @@ pub fn standing(root: &Path, branch: &str, commit: &str) -> Result<Standing, Str
     if tip == commit {
         return Ok(Standing::On);
     }
-    // Fetched into FETCH_HEAD alone, so no branch of the game's own moves.
     drop(git(root, &["fetch", "--quiet", "origin", &reference])?);
     let ancestry = git_run(root, &["merge-base", "--is-ancestor", commit, "FETCH_HEAD"])?;
     match ancestry.status.code() {
@@ -84,16 +74,10 @@ pub fn standing(root: &Path, branch: &str, commit: &str) -> Result<Standing, Str
     }
 }
 
-/// Reads the checkout alone, whose history [`crate::project::pushed`] fetches whole for green's
-/// tip. Missing history, as in a shallow clone, can only make a commit look absent, never present.
-///
 /// # Errors
-///
 /// When Git cannot compare the two.
 pub fn in_history(root: &Path, commit: &str) -> Result<bool, String> {
     let named = format!("{commit}^{{commit}}");
-    // A partial clone holds every commit of HEAD's history, so one it lacks is outside it, and is
-    // not fetched.
     let resolved = git_held(root, &["rev-parse", "--verify", "--quiet", &named])?;
     if !resolved.status.success() {
         return Ok(false);
@@ -112,7 +96,6 @@ pub fn in_history(root: &Path, commit: &str) -> Result<bool, String> {
 }
 
 /// # Errors
-///
 /// When Git fails or origin cannot be asked.
 pub fn tip(root: &Path, branch: &str) -> Result<Option<String>, String> {
     let reference = format!("refs/heads/{branch}");

@@ -1,10 +1,5 @@
-//! Whether a file `--save` is to write over holds only what `--save` writes, so that nothing kept
-//! in it by hand is lost.
-
 use serde_json::Value;
 
-/// A list `--save` writes: its key in the file, what one entry in it is called, and the keys an
-/// entry has.
 #[derive(Debug, Clone, Copy)]
 pub struct List {
     pub key: &'static str,
@@ -13,9 +8,7 @@ pub struct List {
 }
 
 /// # Errors
-///
-/// When it holds anything else, as a clause such as
-/// `holds "icon" in achievement 3, which --save would lose`.
+/// When it holds anything `--save` would lose.
 pub fn replaceable(text: &str, lists: &[List]) -> Result<(), String> {
     let lost = |what: String| Err(format!("holds {what}, which --save would lose"));
     let file: Value = serde_json::from_str(text)

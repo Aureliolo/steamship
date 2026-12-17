@@ -1,5 +1,3 @@
-//! Any bytes from the session bus are a message or refused, never a panic or a runaway: its
-//! length is bounded before anything is read, and a message read is one steamship could send.
 #![no_main]
 #![expect(
     clippy::panic,

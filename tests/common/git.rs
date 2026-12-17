@@ -1,11 +1,8 @@
-//! git as the tests run it: in a folder of their own, cut off from the machine's own config.
-
 use std::path::Path;
 
 use steamship::run;
 
 /// # Panics
-///
 /// Fails the test.
 pub fn git(folder: &Path, args: &[&str]) {
     let status = run::spawn(
@@ -58,7 +55,6 @@ pub fn commit(folder: &Path, message: &str) {
 }
 
 /// # Panics
-///
 /// Fails the test.
 #[must_use]
 pub fn head(folder: &Path) -> String {

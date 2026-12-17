@@ -1,6 +1,3 @@
-//! The exploit mitigations each system's loader enforces, read from the steamship program as
-//! built, the way that loader reads them: a mitigation lost from the build fails here, in CI and
-//! in every release build, rather than shipping unnoticed.
 use std::fs;
 
 struct Program(Vec<u8>);
@@ -171,7 +168,6 @@ fn the_linux_program_is_position_independent_with_full_relro_and_no_executable_s
     );
 }
 
-/// Apple silicon requires anything it runs to be signed.
 #[cfg(target_os = "macos")]
 #[test]
 fn the_macos_program_is_position_independent_signed_and_has_no_executable_stack() {

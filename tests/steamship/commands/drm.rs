@@ -1,5 +1,3 @@
-//! `steamship drm-wrap`.
-
 use std::fs;
 
 use steamship::platform::Platform;
@@ -133,7 +131,6 @@ fn an_executable_is_wrapped_in_place_or_into_the_output_keeping_its_permissions(
 
 #[test]
 fn a_wrap_in_ci_is_done_as_the_account_handed_over() {
-    // No login saved and no account remembered: only what `steamship ci` packed.
     let home = faked_with(WRAPS);
     let files = tempfile::tempdir().unwrap();
     let game = files.path().join("game.exe");

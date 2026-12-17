@@ -1,13 +1,9 @@
-//! The builds each upload set live, kept in the steamship home so that a rollback knows which
-//! build a branch had before.
-
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-/// The folder of the home holding one file per app.
 pub const FOLDER: &str = "recorded-builds";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,12 +11,8 @@ pub struct Entry {
     pub app: u32,
     pub branch: String,
     pub build_id: u64,
-    /// The full commit the build was made from.
     pub commit: String,
-    /// Whether the commit was on the branch the game names as `green` when it went up. Without one,
-    /// it is not.
     pub green: bool,
-    /// Whether the entry is a rollback setting an earlier build live, not an upload.
     pub rollback: bool,
 }
 
@@ -29,10 +21,7 @@ pub fn file(home: &Path, app: u32) -> PathBuf {
     home.join(FOLDER).join(format!("{app}.json"))
 }
 
-/// Oldest first.
-///
 /// # Errors
-///
 /// When the text is not a JSON list of entries.
 pub fn parse(text: &str) -> Result<Vec<Entry>, String> {
     let value: Value = serde_json::from_str(text).map_err(|error| error.to_string())?;
@@ -83,10 +72,7 @@ pub fn render(entries: &[Entry]) -> String {
     text
 }
 
-/// Oldest first, and empty when none are recorded yet.
-///
 /// # Errors
-///
 /// When the file cannot be read or is not a list of builds.
 pub fn load(home: &Path, app: u32) -> Result<Vec<Entry>, String> {
     let path = file(home, app);
@@ -103,7 +89,6 @@ pub fn load(home: &Path, app: u32) -> Result<Vec<Entry>, String> {
 }
 
 /// # Errors
-///
 /// When the file cannot be read, is not a list of builds, or cannot be written.
 pub fn record(home: &Path, added: Entry) -> Result<(), String> {
     let path = file(home, added.app);
@@ -111,16 +96,12 @@ pub fn record(home: &Path, added: Entry) -> Result<(), String> {
     entries.push(added);
     let folder = path.parent().unwrap_or(home);
     fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
-    // Written whole beside the file and moved over it, so a stopped run never leaves half a list.
     let part = path.with_extension("json.part");
     fs::write(&part, render(&entries)).map_err(|error| format!("{}: {error}", part.display()))?;
     fs::rename(&part, &path).map_err(|error| format!("{}: {error}", path.display()))
 }
 
-/// The build live on `branch` now by the record, and the different one before it.
-///
 /// # Errors
-///
 /// When `branch` has no recorded build, or only one build.
 pub fn previous<'entries>(
     entries: &'entries [Entry],
@@ -137,7 +118,6 @@ pub fn previous<'entries>(
              the machine that uploaded from the game"
         )
     })?;
-    // Rollbacks are stepped over, so that going back twice goes back twice.
     let uploads: Vec<&Entry> = on_branch
         .iter()
         .copied()

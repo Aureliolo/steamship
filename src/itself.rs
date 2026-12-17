@@ -1,9 +1,3 @@
-//! Whether this steamship is its release's own binary, by the SBOM published with the release.
-//!
-//! The SBOM lists every file of every archive with its SHA-256, the binary among them, so the
-//! release's own word on what was built needs no signature check here: a published release
-//! cannot be changed, and it is fetched over HTTPS from GitHub.
-
 use serde_json::Value as Json;
 
 use crate::{digest, download, webapi};
@@ -12,8 +6,6 @@ const RELEASES: &str = "https://github.com/Aureliolo/steamship/releases/download
 const REPOSITORY: &str = "/repos/Aureliolo/steamship";
 const API: &str = "https://api.github.com/repos/Aureliolo/steamship";
 
-/// The system a release builds a binary for, as its archives are named, when it builds one for
-/// the system this steamship was built for.
 #[must_use]
 pub const fn target() -> Option<&'static str> {
     if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
@@ -31,12 +23,8 @@ pub const fn target() -> Option<&'static str> {
     }
 }
 
-/// Where a debug build, as the tests run, may read releases from instead of GitHub: a stand-in
-/// on this machine. A release build has no such place.
 pub const STAND_IN: &str = "STEAMSHIP_RELEASES_STAND_IN";
 
-/// Where the SBOM of a release is published: its download address, and the API's listing of its
-/// release, which must serve it from under `assets`.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Sbom {
     pub download: String,
@@ -79,7 +67,6 @@ where
 }
 
 /// # Errors
-///
 /// When `text` is not an SPDX SBOM, or lists no such binary, or its SHA-256 is not one.
 pub fn listed(text: &str, version: &str, target: &str) -> Result<[u8; 32], String> {
     let document: Json =

@@ -1,5 +1,3 @@
-//! `steamship rich-presence`.
-
 use std::fs;
 use std::path::Path;
 use std::time::Duration;
@@ -88,7 +86,6 @@ fn rich_presence_is_sent_whole_for_every_file_and_a_result_steam_refuses_is_a_fa
 fn rich_presence_files_are_checked_before_steam_and_a_dry_run_sends_nothing() {
     let home = tempfile::tempdir().unwrap();
     let files = tempfile::tempdir().unwrap();
-    // No stand-in is given: asking Steam would be a failure to reach it, exit 1, not 0 or 2.
     let set = [
         ("STEAMSHIP_WEB_API_KEY", KEY),
         ("STEAMSHIP_NO_UPDATE_CHECK", "1"),

@@ -1,5 +1,3 @@
-//! `steamship rollback`.
-
 use std::fs;
 use std::time::Duration;
 
@@ -69,7 +67,6 @@ fn rollback_refuses_a_branch_with_no_earlier_recorded_build_and_asks_steam_nothi
         },
     )
     .unwrap();
-    // A stand-in that answers nothing: a request would fail with 1, not be refused with 2.
     let (silent, _unasked) = web_api::<&str>(vec![]);
     for (branch, said) in [
         (

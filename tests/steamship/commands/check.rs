@@ -1,5 +1,3 @@
-//! `steamship check`.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -19,7 +17,6 @@ use crate::{
     steamship_in, web_api, web_api_variables, with_demo,
 };
 
-/// An app script for Spacewar's content that sets `branch` live, in a folder of its own.
 fn setting_live(branch: &str) -> (tempfile::TempDir, PathBuf) {
     let folder = tempfile::tempdir().unwrap();
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -109,8 +106,6 @@ fn check_goes_on_when_steam_cannot_say_or_no_key_is_at_hand() {
     assert_eq!(unanswered, Some(0_i32), "{said}");
     assert!(said.contains("\u{2717} not checked"), "{said}");
 
-    // An app the key holds with no build live on its default branch, such as a new demo's: Steam
-    // cannot say yet, which is no fault of the script's.
     let held = r#"{"applist": {"apps": {"app": [
         {"appid": 480, "app_type": "game", "app_name": "Spacewar"}
     ]}}}"#;
@@ -135,8 +130,6 @@ fn check_goes_on_when_steam_cannot_say_or_no_key_is_at_hand() {
         "{new}"
     );
 
-    // No key set or kept: nothing is asked of Steam, and the branch is said to be unchecked, with
-    // what that risks and how to have it checked.
     let (unasked, _never) = web_api::<&str>(vec![]);
     let (keyless, warned, _) = steamship(
         &["check", &script],
@@ -212,9 +205,6 @@ fn check_reads_which_redistributables_the_app_ticks_from_the_snapshot_beside_the
     assert!(broken.contains("settings.vdf: "), "{broken}");
 }
 
-/// `steamship check` on the build folder of a game whose `game.dll` needs Visual C++ and whose
-/// snapshot is `snapshot`, run in `folder`, or else in the game's own. The folder's path comes
-/// with it.
 fn folder_checked(
     snapshot: &str,
     folder: Option<&Path>,
@@ -436,21 +426,16 @@ fn a_game_check_compares_what_the_game_holds_with_steam_and_lists_its_builds() {
     }
 }
 
-/// The apps a key holds, the game and its demo among them.
 const INN_APPS: &str = r#"{"applist": {"apps": {"app": [
     {"appid": 1000010, "app_type": "game", "app_name": "Falcon Ridge Overseer"},
     {"appid": 1000050, "app_type": "game", "app_name": "Inn"},
     {"appid": 1000070, "app_type": "demo", "app_name": "Inn Demo"}
 ]}}}"#;
 
-/// The apps a key holds, neither the game nor its demo among them.
 const APPS_WITHOUT_THE_GAME: &str = r#"{"applist": {"apps": {"app": [
     {"appid": 1000010, "app_type": "game", "app_name": "Falcon Ridge Overseer"}
 ]}}}"#;
 
-/// `check` with `args` in a game with nothing to compare and `toml` as its steamship.toml, against
-/// a Web API that answers HTTP 500 to each question about the app, as Steam does while no build is
-/// live on its default branch, and `apps` to the list of the apps its key holds.
 fn check_with_unbuilt_app(
     toml: Option<&str>,
     args: &[&str],
@@ -759,8 +744,6 @@ fn a_demos_build_folder_is_judged_against_the_demos_own_settings() {
     );
 }
 
-/// Writes `path` as a program a launch option could start: a script, executable where the system
-/// asks for it.
 fn put_program(path: &Path) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     #[cfg(unix)]
@@ -769,8 +752,6 @@ fn put_program(path: &Path) {
     fs::write(path, "#!/bin/sh\n").unwrap();
 }
 
-/// The game's settings snapshot with these launch options, each its program, the systems it
-/// runs on, and the beta branch it is offered on alone, if any.
 fn launching(root: &Path, options: &[(&str, &str, Option<&str>)]) {
     let launch: Vec<String> = options
         .iter()
@@ -804,7 +785,6 @@ fn a_build_without_the_program_its_launch_option_starts_is_refused() {
     launching(&root, &[("inn.exe", "windows", None)]);
     let export = root.join("export");
     put_program(&export.join("old-inn.exe"));
-    // A library starts as a program does, and a folder of data is no macOS app: neither is named.
     put_program(&export.join("steam_api64.dll"));
     fs::create_dir_all(export.join("data")).unwrap();
     fs::write(export.join("data").join("level.pck"), "pack").unwrap();
@@ -832,7 +812,6 @@ fn a_build_without_the_program_its_launch_option_starts_is_refused() {
         "{reason}"
     );
 
-    // Windows finds a program by its name in any case.
     fs::rename(export.join("old-inn.exe"), export.join("INN.EXE")).unwrap();
     let (passed, checked, told) = in_game(&root, &["check", script]);
     assert_eq!(passed, Some(0_i32), "{checked}{told}");
@@ -1011,13 +990,10 @@ fn a_games_script_may_set_only_the_games_branch_live() {
     assert!(stdout.contains("  build     "), "past the script: {stdout}");
 }
 
-/// `steamship check` on `script`, in a home of its own and with no key set: a key kept for the
-/// home of whoever runs the tests would otherwise have `check` ask Steam about the test's app.
 fn run(script: &Path) -> (Option<i32>, String, String) {
     run_with(script, &[])
 }
 
-/// [`run`], with `extra` arguments after the script.
 fn run_with(script: &Path, extra: &[&str]) -> (Option<i32>, String, String) {
     let home = tempfile::tempdir().unwrap();
     let output = run::output(
@@ -1121,7 +1097,6 @@ fn the_command_lists_every_refusal_and_exits_2() {
     assert!(stderr.contains("\"Preview\" is set in the script. Pass --dry-run"));
 }
 
-/// A folder holding two files of a build, outside any game.
 fn two_files() -> tempfile::TempDir {
     let folder = tempfile::tempdir().unwrap();
     fs::write(folder.path().join("game.pck"), "pack").unwrap();

@@ -1,11 +1,5 @@
 #!/usr/bin/env bash
-# Runs rerun.sh against a fake gh and checks the calls it makes and what it prints, for the logs
-# and runs a re-run decision meets. No call reaches GitHub.
-#
 #   .github/rerun-test.sh
-#
-# RERUN_SH names another copy of the script to test, such as one with a rule left out.
-# RERUN_CASE names the one case to run, RERUN_YML another copy of the workflow.
 # shellcheck disable=SC2016 # Log lines hold literal ${...} and backtick text from real logs.
 set -euo pipefail
 export LC_ALL=C
@@ -18,7 +12,6 @@ trap 'rm -rf "${work}"' EXIT
 mkdir "${work}/bin"
 cp "${here}/rerun-fake-gh.sh" "${work}/bin/gh"
 chmod +x "${work}/bin/gh"
-# A sleep that records its argument among the calls, so a wait is seen in order and never taken.
 printf '#!/usr/bin/env bash\necho "sleep $*" >> "${FAKE_CALLS}"\n' > "${work}/bin/sleep"
 chmod +x "${work}/bin/sleep"
 export PATH="${work}/bin:${PATH}"
@@ -38,7 +31,6 @@ fail() {
   failures=$((failures + 1))
 }
 
-# Fixtures. A log line is "job<TAB>step<TAB>stamp text", as gh run view --log-failed prints it.
 write_run() {
   jq -n --arg name "${2}" --arg event "${3}" --arg branch "${4}" --arg attempt "${5}" \
     --arg conclusion "${6}" --arg repository "${7}" \
@@ -51,7 +43,6 @@ write_newest() {
   jq -n --argjson id "${2}" '{total_count: 1, workflow_runs: [{id: $id, run_attempt: 1}]}' > "${1}"
 }
 
-# write_jobs <file> <total count> <name=conclusion>...
 write_jobs() {
   local file="${1}" total="${2}"
   shift 2
@@ -64,7 +55,6 @@ log_line() {
   printf '%s\t%s\t%s %s\n' "${1}" "${2}" "${stamp}" "${3}" >> "${dir}/failed.log"
 }
 
-# A step of the older form: the failed step alone, named.
 scoop_lines() {
   local line
   log_line "${scoop_job}" "${scoop_step}" "##[group]Run \$ErrorActionPreference = 'Stop'"
@@ -81,8 +71,6 @@ machete_lines() {
   log_line "${job}" "${step}" '##[error]Process completed with exit code 101.'
 }
 
-# Fixture P: Packages run 1001, a pull request, attempt 1, failed, newest of its branch, with the
-# Scoop job failed on the given line.
 fixture_p() {
   dir="${work}/${1}"
   mkdir -p "${dir}"
@@ -93,8 +81,6 @@ fixture_p() {
   scoop_lines "${2:-curl: (22) The requested URL returned error: 504}"
 }
 
-# Runs rerun.sh with the arguments and leaves its exit status in status, its output in
-# ${dir}/out and the calls the fake gh saw in ${dir}/calls.
 run_rerun() {
   export FAKE_DIR="${dir}" FAKE_CALLS="${dir}/calls"
   : > "${FAKE_CALLS}"
@@ -114,7 +100,6 @@ expect_status() {
   [[ "${status}" == "${2}" ]] || fail "${1}: exit status ${status}, not ${2}"
 }
 
-# Every output checked is of a run that ended well, a left run included, so it exits 0.
 expect_out() {
   local have
   expect_status "${1}" 0
@@ -133,9 +118,6 @@ expect_posts() {
 
 scoop_ended="${scoop_job}: ended at a network step."
 scoop_not="${scoop_job}: did not end at a network step."
-
-# Each case below is a function named after what it shows. Part of the description of each is
-# the wrong build it exists to catch.
 
 each_recorded_line_re_runs_its_run() {
   local line

@@ -1,5 +1,3 @@
-//! `steamship assets`: store artwork checked against Valve's sizes.
-
 use std::io;
 use std::path::Path;
 use std::process::ExitCode;

@@ -1,8 +1,3 @@
-//! What a build's Windows programs load that Windows and the build do not give them.
-//!
-//! Steam runs a ticked Common Redistributable's installer before the game starts, and an app shows
-//! each as a depot of app 228980 in `app_info_print` and its snapshot.
-
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -12,9 +7,6 @@ use crate::settings::{self, REDISTRIBUTABLES};
 use crate::show;
 use crate::vdf::{Block, Value};
 
-/// The DLLs every edition of Windows 10 and later has, so that a game needs no installer for them,
-/// and `vulkan-1.dll` and `opencl.dll`, which every graphics driver installs. Media Foundation is
-/// left out, as the N editions lack it.
 const WINDOWS_DLLS: [&str; 87] = [
     "advapi32.dll",
     "avrt.dll",
@@ -105,7 +97,6 @@ const WINDOWS_DLLS: [&str; 87] = [
     "xinput9_1_0.dll",
 ];
 
-/// Windows' API sets, which name no file: Windows itself says which DLL answers each.
 const API_SETS: [&str; 2] = ["api-ms-win-", "ext-ms-win-"];
 
 const NAMES: [(u32, &str); 15] = [
@@ -126,8 +117,6 @@ const NAMES: [(u32, &str); 15] = [
     (229_033, "PhysX System Software 9.14.0702"),
 ];
 
-/// The DirectX DLLs of the June 2010 redistributable, which Windows never had: D3DX, the shader
-/// compilers before 47, `XInput` before 1.4, and the SDK's audio libraries.
 const DIRECTX: [(&str, u8, u8); 11] = [
     ("d3dx9_", 24, 43),
     ("d3dx10_", 33, 43),
@@ -142,8 +131,6 @@ const DIRECTX: [(&str, u8, u8); 11] = [
     ("xactengine3_", 0, 7),
 ];
 
-/// Visual C++ 2015 to 2022 share one runtime, each release adding to it, so a DLL a later one
-/// added is installed only by it and those after it.
 #[must_use]
 pub fn installed_by(dll: &str) -> Option<&'static [u32]> {
     let stem = dll.strip_suffix(".dll")?;
@@ -177,18 +164,11 @@ pub fn installed_by(dll: &str) -> Option<&'static [u32]> {
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Judged {
-    /// Each DLL nothing gives the file that loads it, which Windows would refuse to start, or
-    /// would stop when it first calls into a delay-loaded one.
     pub refused: Vec<Problem>,
-    /// Each DLL a redistributable installs, when which the app ticks is not known, one an install
-    /// script of the build may install, and one delay-loaded that nothing installs, which a file
-    /// may be written to do without.
     pub unchecked: Vec<Problem>,
     pub ticked: BTreeSet<&'static str>,
 }
 
-/// `settings` are the app's as Steam shows them or a snapshot keeps them. Without them, every depot
-/// counts as installing on Windows, and which are ticked is not known.
 #[must_use]
 pub fn judged(report: &Report, settings: Option<&Block>) -> Judged {
     let depots = settings.and_then(|settings| settings.block("depots"));
@@ -241,7 +221,6 @@ pub fn judged(report: &Report, settings: Option<&Block>) -> Judged {
     judged
 }
 
-/// The depots of app 228980 among `depots`: the redistributables the app ticks.
 fn ticked(depots: &Block) -> BTreeSet<u32> {
     depots
         .pairs
@@ -256,7 +235,6 @@ fn ticked(depots: &Block) -> BTreeSet<u32> {
 
 struct Loading<'names> {
     file: &'names Path,
-    /// As the file spells it, and in lower case with its extension.
     dll: &'names str,
     name: &'names str,
     delayed: bool,
@@ -330,7 +308,6 @@ fn judge(
     }
 }
 
-/// `depots` by their names, the last two joined by "or".
 fn named(depots: &[u32]) -> String {
     let names: Vec<&str> = NAMES
         .iter()

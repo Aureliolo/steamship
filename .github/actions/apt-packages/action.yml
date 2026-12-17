@@ -13,8 +13,6 @@ inputs:
 runs:
   using: composite
   steps:
-    # The image's version is in the key because the files downloaded are what its own installed
-    # packages lack. A newer image gets a cache of its own on its first job.
     - name: Name the cache of the packages' files
       id: key
       shell: bash
@@ -42,10 +40,8 @@ runs:
       run: |
         set -euo pipefail
         read -ra names <<< "${PACKAGES}"
-        # Every archive name the image lists is under ubuntu.com, whose name servers have stopped
-        # answering for over an hour. apt then waits out each name in turn for over 17 minutes,
-        # so when the first mirror's name does not resolve, kernel.org's mirror is left alone in
-        # the list. apt checks it against the archive's signature as it does any mirror.
+        # ubuntu.com's name servers have stopped answering for over an hour, and apt waits out each name
+        # in turn, so kernel.org's mirror is left alone when the first name does not resolve.
         mirrors=/etc/apt/apt-mirrors.txt
         kernel=https://mirrors.edge.kernel.org/ubuntu/
         if [[ -f "${mirrors}" ]]; then
@@ -57,19 +53,15 @@ runs:
           fi
         fi
         sudo apt-get -o Acquire::Retries=3 update
-        # An empty apt cache first, so that the files kept are these packages' alone.
         sudo apt-get clean
         sudo apt-get -o Acquire::Retries=3 install --yes --no-install-recommends --download-only \
           "${names[@]}"
         mkdir -p "${FOLDER}"
-        # The list keeps the folder from being empty when the image has every package already,
-        # since the cache refuses to keep an empty folder.
+        # The cache refuses to keep an empty folder, so the list keeps a file in it.
         printf '%s\n' "${names[@]}" > "${FOLDER}/packages.txt"
         find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec cp -t "${FOLDER}" {} +
 
-    # dpkg installs the files themselves and runs each package's own install scripts. apt would
-    # download the same version from the archive again, which a cache is there to spare. The
-    # files hold everything the image lacks, so dpkg finds every dependency among them.
+    # dpkg rather than apt, which would download the same version from the archive again.
     - name: Install the packages from their files
       shell: bash
       env:

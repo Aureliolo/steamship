@@ -1,5 +1,3 @@
-//! Steam's supported-languages table: per language, whether the game has an interface, full audio and subtitles.
-
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value as Json, json};
@@ -13,7 +11,6 @@ pub struct Row {
     pub subtitles: bool,
 }
 
-/// By Steam's name for the language, such as `brazilian`.
 pub type Table = BTreeMap<String, Row>;
 
 impl Row {
@@ -30,10 +27,6 @@ impl Row {
     }
 }
 
-/// The table in an app's `app_info_print`, or None when Steam shows none.
-///
-/// `supported` is the interface and a key left out is false. A language with nothing ticked is no
-/// row, as Steam leaves it out.
 #[must_use]
 pub fn from_info(info: &Block) -> Option<Table> {
     let block = info.block("common")?.block("supported_languages")?;
@@ -79,10 +72,7 @@ pub fn json(table: &Table) -> Json {
     )
 }
 
-/// The `languages` of a `basic_info.json`. A column left out is false.
-///
 /// # Errors
-///
 /// When it is not JSON, holds no `languages` object, or a row is not made of the three booleans.
 pub fn read(text: &str) -> Result<Table, String> {
     let sheet: Json = serde_json::from_str(text).map_err(|error| error.to_string())?;
@@ -121,7 +111,6 @@ pub fn read(text: &str) -> Result<Table, String> {
     Ok(table)
 }
 
-/// Every language whose row differs, or that is on one side only, named by column.
 #[must_use]
 pub fn differences(wanted: &Table, shown: &Table) -> Vec<String> {
     let mut found = Vec::new();

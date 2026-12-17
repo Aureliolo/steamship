@@ -1,9 +1,3 @@
-//! Just enough of D-Bus to reach the Secret Service that keeps the Web API key.
-//!
-//! The wire format, and on Linux a session bus connection. Messages are written little-endian and
-//! read in either byte order, as the bus keeps its sender's. Reads are bounded by [`LARGEST`] and
-//! `DEEPEST`, so a peer cannot exhaust memory or the stack.
-
 use std::error;
 use std::fmt;
 use std::io;
@@ -13,21 +7,17 @@ use zeroize::Zeroizing;
 
 pub const LARGEST: usize = 1 << 20;
 
-/// D-Bus allows no more than 32 arrays and 32 structures nested.
 const DEEPEST: usize = 64;
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum Value {
     Byte(u8),
     Bool(bool),
-    /// Any other fixed-width number, by its type code, as the bits it was sent as.
     Number(u8, u64),
     Str(String),
     Path(String),
     Signature(String),
-    /// An array of bytes, which is how a secret travels, so wiped once dropped.
     Bytes(Zeroizing<Vec<u8>>),
-    /// An array, with the signature of its elements, which an empty one cannot show.
     Array(String, Vec<Self>),
     Struct(Vec<Self>),
     Entry(Box<Self>, Box<Self>),
@@ -162,15 +152,11 @@ impl Value {
 
 #[derive(Debug)]
 pub enum Error {
-    /// No session bus: the environment names none, or none answers where it is named.
     NoBus,
     Io(io::Error),
     Refused,
     Malformed(&'static str),
-    Failed {
-        name: String,
-        message: String,
-    },
+    Failed { name: String, message: String },
     Dismissed,
 }
 
@@ -196,8 +182,6 @@ impl From<io::Error> for Error {
     }
 }
 
-/// The boundary an array's first element of the type starting with `code` begins on. The
-/// elements follow the array's 4-byte length, so only the types on 8 can need padding there.
 const fn element_alignment(code: u8) -> usize {
     match code {
         b'x' | b't' | b'd' | b'(' | b'{' => 8,
@@ -215,7 +199,6 @@ const fn width(code: u8) -> Option<usize> {
 }
 
 /// # Errors
-///
 /// When there is no complete type there, or it nests deeper than D-Bus allows.
 fn complete(signature: &[u8], at: usize, depth: usize) -> Result<usize, Error> {
     let bad = Error::Malformed("a signature");
@@ -256,9 +239,6 @@ fn complete(signature: &[u8], at: usize, depth: usize) -> Result<usize, Error> {
     }
 }
 
-/// Whether `path` is an object path as D-Bus allows one: `/`, or `/` before each of one or more
-/// non-empty elements of ASCII letters, digits and `_`. A bus drops a connection that sends any
-/// other, so none is sent or taken.
 fn is_object_path(path: &str) -> bool {
     path == "/"
         || path.strip_prefix('/').is_some_and(|elements| {
@@ -368,7 +348,6 @@ impl Writer {
 }
 
 /// # Errors
-///
 /// When a value cannot be sent as D-Bus allows, such as text holding a NUL.
 pub fn call(
     serial: u32,
@@ -392,7 +371,6 @@ pub fn call(
 }
 
 /// # Errors
-///
 /// When a value cannot be sent as D-Bus allows, such as text holding a NUL.
 pub fn encode(message: &Message, destination: Option<&str>) -> Result<Zeroizing<Vec<u8>>, Error> {
     let mut content = Writer::default();
@@ -644,7 +622,6 @@ pub struct Message {
 }
 
 /// # Errors
-///
 /// When `head` is not the start of a message, or the message is longer than [`LARGEST`].
 pub fn length(head: &[u8]) -> Result<usize, Error> {
     let mut reader = Reader {
@@ -673,7 +650,6 @@ const fn order(byte: Option<u8>) -> Result<bool, Error> {
 }
 
 /// # Errors
-///
 /// When they are not exactly one message as D-Bus allows.
 pub fn message(bytes: &[u8]) -> Result<Message, Error> {
     let mut reader = Reader {
@@ -708,7 +684,6 @@ pub fn message(bytes: &[u8]) -> Result<Message, Error> {
         body: Vec::new(),
     };
     let mut signature = String::new();
-    // The header fields, `a(yv)`: each a code and a variant, read as they come.
     let fields_length = reader.length()?;
     reader.pad(8)?;
     let fields_end = reader
@@ -725,7 +700,6 @@ pub fn message(bytes: &[u8]) -> Result<Message, Error> {
             (4, Value::Str(error)) => message.error = Some(error),
             (5, Value::Number(b'u', answered)) => message.reply_to = u32::try_from(answered).ok(),
             (8, Value::Signature(named)) => signature = named,
-            // The destination, the sender and a count of file descriptors: nothing steamship uses.
             (6 | 7, Value::Str(_)) | (9, Value::Number(b'u', _)) => {}
             (1..=9, _) => return Err(Error::Malformed("a header field of the wrong type")),
             _ => {}
@@ -752,12 +726,9 @@ pub fn message(bytes: &[u8]) -> Result<Message, Error> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Place {
     Path(PathBuf),
-    /// A socket in Linux's abstract namespace, which has a name but no file.
     Abstract(Vec<u8>),
 }
 
-/// The places a bus address such as `unix:path=/run/user/1000/bus` names, in the order to try
-/// them. Those steamship cannot reach, such as TCP, are left out.
 #[must_use]
 pub fn addresses(address: &str) -> Vec<Place> {
     address
@@ -806,13 +777,10 @@ pub mod session {
     use super::{Error, Kind, Message, Place, Value, addresses, call, length, message};
     use crate::{digest, unix};
 
-    /// The bus and the Secret Service answer at once.
     const ANSWER: Duration = Duration::from_secs(30);
 
-    /// Signals held while a call is answered, in case one is waited for next.
     const HELD: usize = 64;
 
-    /// The longest answer to the login read, its line end included. A bus's is under 50 bytes.
     pub const LOGIN_LINE: usize = 512;
 
     #[derive(Debug)]
@@ -824,7 +792,6 @@ pub mod session {
 
     impl Connection {
         /// # Errors
-        ///
         /// [`Error::NoBus`] when there is no bus to reach, another error when it cannot be talked to.
         pub fn session<Lookup>(lookup: Lookup) -> Result<Self, Error>
         where
@@ -865,7 +832,6 @@ pub mod session {
             Ok(connection)
         }
 
-        /// Logs in as the user steamship runs as, which the bus checks against the socket's peer.
         fn authenticate(&mut self) -> Result<(), Error> {
             let user = digest::hex(unix::user_id().to_string().as_bytes());
             self.stream
@@ -887,7 +853,6 @@ pub mod session {
         }
 
         /// # Errors
-        ///
         /// When the call cannot be made, or answers with an error.
         pub fn call(
             &mut self,
@@ -907,8 +872,6 @@ pub mod session {
             loop {
                 let answer = self.read()?;
                 match answer.kind {
-                    // steamship makes one call at a time, so any other answer is the bus gone
-                    // wrong, and waiting on would only wait for nothing.
                     Kind::Return | Kind::Error if answer.reply_to != Some(serial) => {
                         return Err(Error::Malformed("an answer to another call"));
                     }
@@ -930,14 +893,12 @@ pub mod session {
                         }
                         self.held.push(answer);
                     }
-                    // steamship offers nothing to call, and a caller given no answer gives up.
                     Kind::Call => {}
                 }
             }
         }
 
         /// # Errors
-        ///
         /// When it does not come in time, or the bus cannot be read.
         pub fn signal(
             &mut self,
@@ -1002,8 +963,6 @@ pub mod session {
         }
 
         proptest! {
-            // A case that fails waits out the stand-in bus's read limit, and shrinking would wait
-            // it out again for each smaller case.
             #![proptest_config(ProptestConfig {
                 max_shrink_time: 5_000,
                 ..ProptestConfig::default()
@@ -1015,8 +974,6 @@ pub mod session {
                 wanted in prop::collection::vec(0_u8..3, 1..6),
             ) {
                 let (ours, mut bus) = UnixStream::pair().unwrap();
-                // A call written wrongly can leave both ends waiting on each other for good. The
-                // stand-in bus gives up instead, which closes its end and fails the call.
                 bus.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
                 let sent = before.clone();
                 let peer = thread::spawn(move || {
@@ -1108,8 +1065,6 @@ mod tests {
         assert_eq!(read.body, Vec::<Value>::new());
     }
 
-    /// Worked out by hand from the specification, so that a mistake the writer and the reader
-    /// share, which a round trip cannot see, shows here.
     #[test]
     fn a_call_is_exactly_the_bytes_the_specification_gives() {
         let bytes = call(
@@ -1122,13 +1077,11 @@ mod tests {
         )
         .unwrap();
         let expected: &[u8] = &[
-            b'l', 1, 0, 1, 12, 0, 0, 0, 1, 0, 0, 0, 72, 0, 0, 0, // head, fields 72 long
-            1, 1, b'o', 0, 2, 0, 0, 0, b'/', b'p', 0, 0, 0, 0, 0, 0, // path, padded to 8
-            2, 1, b's', 0, 3, 0, 0, 0, b'i', b'.', b'f', 0, 0, 0, 0, 0, // interface
-            3, 1, b's', 0, 1, 0, 0, 0, b'M', 0, 0, 0, 0, 0, 0, 0, // member
-            6, 1, b's', 0, 1, 0, 0, 0, b'd', 0, 0, 0, 0, 0, 0, 0, // destination
-            8, 1, b'g', 0, 2, b's', b'u', 0, // signature, ending on 8
-            2, 0, 0, 0, b'a', b'b', 0, 0, 7, 0, 0, 0, // "ab", then 7 on 4
+            b'l', 1, 0, 1, 12, 0, 0, 0, 1, 0, 0, 0, 72, 0, 0, 0, 1, 1, b'o', 0, 2, 0, 0, 0, b'/',
+            b'p', 0, 0, 0, 0, 0, 0, 2, 1, b's', 0, 3, 0, 0, 0, b'i', b'.', b'f', 0, 0, 0, 0, 0, 3,
+            1, b's', 0, 1, 0, 0, 0, b'M', 0, 0, 0, 0, 0, 0, 0, 6, 1, b's', 0, 1, 0, 0, 0, b'd', 0,
+            0, 0, 0, 0, 0, 0, 8, 1, b'g', 0, 2, b's', b'u', 0, 2, 0, 0, 0, b'a', b'b', 0, 0, 7, 0,
+            0, 0,
         ];
         assert_eq!(bytes.as_slice(), expected);
     }
@@ -1216,7 +1169,6 @@ mod tests {
         }
     }
 
-    /// A message as a big-endian sender would write it.
     fn big_endian_signal() -> Vec<u8> {
         let mut bytes = vec![b'B', 4, 0, 1];
         let body = [0, 0, 0, 1, 1, b'o', 0, 0, 0, 0, 0, 1, b'/', 0];

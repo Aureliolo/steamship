@@ -1,13 +1,5 @@
-//! Reading what a program writes to a terminal as plain text.
-//!
-//! The escape sequences that colour it or move the cursor are left out. What remains comes as
-//! whole lines, and as the line it has started but not ended, which is where a program leaves a
-//! prompt it waits at.
-
 use std::{mem, str};
 
-/// How many columns the screen of a program's terminal has: wide enough that steamcmd's longest
-/// line is never broken across two.
 pub const COLUMNS: u16 = 240;
 
 pub const ROWS: u16 = 50;
@@ -15,14 +7,8 @@ pub const ROWS: u16 = 50;
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Reader {
     pending: Vec<char>,
-    /// Where in the line the next character goes: a backspace moves it back, and what is
-    /// written there then takes the place of what was.
     cursor: usize,
-    /// The screen row the line starts on, counted from 0, the top row of a new screen. Lines
-    /// that scroll the screen count it on past the last row, which a move to a row takes off.
     row: usize,
-    /// A carriage return was read and nothing written since. What is written next is the line
-    /// again, and a line feed ends the line as it was.
     returned: bool,
     carried: Vec<u8>,
 }
@@ -56,7 +42,6 @@ impl Reader {
                         Move::To { row, column } => self.move_to(row, column, &mut events),
                         Move::Nowhere => {}
                     }
-                    // Every turn moves on by a byte at least, which is what ends the loop.
                     at = at.saturating_add(length.max(1));
                 }
                 b'\n' => {
@@ -64,8 +49,6 @@ impl Reader {
                     events.push(Event::Line(self.take()));
                     at = at.saturating_add(1);
                 }
-                // A carriage return moves back over the line. What is written next is the line
-                // again, so the part before is dropped then. A line feed ends it as it was.
                 b'\r' => {
                     self.returned = true;
                     at = at.saturating_add(1);
@@ -105,14 +88,9 @@ impl Reader {
         self.cursor = self.cursor.saturating_add(1);
     }
 
-    /// A pseudo console writes an empty line as a move down past it: a move below the line ends it and
-    /// leaves a blank one per row passed. A move onto a row of the line goes on writing it, and one
-    /// above it only ends it.
     fn move_to(&mut self, row: usize, column: usize, events: &mut Vec<Event>) {
         self.returned = false;
         let span = self.span();
-        // The screen has scrolled until it shows the whole line, so the line's last row is
-        // never below the screen's.
         let lowest = usize::from(ROWS).saturating_sub(1).saturating_sub(span);
         let first = self.row.min(lowest);
         let last = first.saturating_add(span);
@@ -164,8 +142,6 @@ impl Reader {
     }
 }
 
-/// How many bytes a character starting with `lead` takes in UTF-8. A byte that starts none is
-/// taken alone, and replaced when shown.
 const fn utf8_length(lead: u8) -> usize {
     match lead {
         0xc0..=0xdf => 2,
@@ -175,9 +151,6 @@ const fn utf8_length(lead: u8) -> usize {
     }
 }
 
-/// How many bytes of `bytes` the character at their start takes, or none when it is cut off. A
-/// character is its lead byte and the continuation bytes that follow it, as many as the lead
-/// calls for: anything else after the lead, a line feed above all, is not part of it.
 fn character_length(bytes: &[u8]) -> Option<usize> {
     let wanted = utf8_length(*bytes.first()?);
     let continuing = bytes
@@ -196,13 +169,8 @@ fn character_length(bytes: &[u8]) -> Option<usize> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Move {
-    /// Along the line by this many columns. A pseudo console writes the spaces at the end of
-    /// what it shows, such as the one after a prompt, as such a move.
     Forward(usize),
-    To {
-        row: usize,
-        column: usize,
-    },
+    To { row: usize, column: usize },
     Nowhere,
 }
 
@@ -231,7 +199,6 @@ fn movement(sequence: &[u8]) -> Move {
     }
 }
 
-/// A count in an escape sequence, which left out or 0 means 1, as the standard has it.
 fn count_of(digits: &[u8]) -> Option<usize> {
     if !digits.iter().all(u8::is_ascii_digit) {
         return None;
@@ -239,7 +206,6 @@ fn count_of(digits: &[u8]) -> Option<usize> {
     if digits.is_empty() {
         return Some(1);
     }
-    // A console is never larger than this. A larger count is not a screen's worth of anything.
     let count = str::from_utf8(digits)
         .ok()
         .and_then(|digits| digits.parse::<usize>().ok())
@@ -249,9 +215,6 @@ fn count_of(digits: &[u8]) -> Option<usize> {
 
 const LARGEST: usize = 512;
 
-/// The length of the escape sequence at the start of `bytes`, or none when it is cut off.
-/// Control sequences (`ESC [` ... a final byte), operating system commands (`ESC ]` ... BEL or
-/// `ESC \`) and the two-byte escapes are all a terminal program like steamcmd writes.
 fn escape_length(bytes: &[u8]) -> Option<usize> {
     match bytes.get(1)? {
         b'[' => bytes
@@ -445,8 +408,6 @@ mod tests {
         chunks.iter().flat_map(|chunk| reader.read(chunk)).collect()
     }
 
-    /// What Microsoft's console writes before a program's first line, from a trial. It moves
-    /// the cursor nowhere.
     const OPENING: [&[u8]; 4] = [
         b"\x1b[1t",
         b"\x1b[c\x1b[?1004h\x1b[?9001h",

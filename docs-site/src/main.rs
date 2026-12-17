@@ -1,8 +1,3 @@
-//! Builds the documentation site into `target/site`: the pages in `docs/`, a command reference
-//! and front page from the same clap definitions `--help` prints, a markdown copy of every page,
-//! and `llms.txt`. The build refuses a page nothing links to, a dead link or anchor, and code
-//! too wide to read.
-
 pub mod check;
 pub mod commands;
 pub mod home;
@@ -33,7 +28,6 @@ enum Source {
 #[derive(Debug, Clone, Copy)]
 struct Page {
     source: Source,
-    /// Where the page lands, which is also its link. Its markdown copy has the same name.
     name: &'static str,
     title: &'static str,
     nav: &'static str,
@@ -45,7 +39,6 @@ const PAGES: [Page; 6] = [
         source: Source::Home,
         name: "index",
         title: "steamship",
-        // The wordmark beside it already says steamship.
         nav: "Overview",
         summary: "What steamship does, what it guarantees, and how to install it.",
     },
@@ -119,7 +112,6 @@ fn main() -> ExitCode {
     }
 }
 
-/// Renders every page from `docs` into `out`, which is emptied first.
 fn build(docs: &Path, out: &Path) -> Result<PathBuf, String> {
     refuse_orphans(docs)?;
     let template = read(&docs.join("theme").join("page.html"))?;
@@ -208,7 +200,6 @@ fn llms() -> String {
     index
 }
 
-/// A page in `docs` that no entry publishes would sit there with nothing linking to it.
 fn refuse_orphans(docs: &Path) -> Result<(), String> {
     let entries = fs::read_dir(docs).map_err(|error| format!("{}: {error}", docs.display()))?;
     for entry in entries {

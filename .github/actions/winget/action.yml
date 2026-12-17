@@ -11,9 +11,7 @@ outputs:
 runs:
   using: composite
   steps:
-    # winget.yml's weekly run fails once winget-cli publishes a newer release, and prints these
-    # five lines for it. Renovate cannot raise three files' hashes and a licence named anew by
-    # each release.
+    # Renovate cannot raise three files' hashes and a licence named anew by each winget-cli release.
     - name: Install winget at its pinned release
       id: install
       shell: pwsh

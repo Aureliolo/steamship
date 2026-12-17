@@ -1,4 +1,3 @@
-//! Any text either fails to parse or survives a write and a second parse unchanged.
 #![no_main]
 #![expect(
     clippy::panic,

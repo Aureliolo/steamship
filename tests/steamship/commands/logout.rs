@@ -1,5 +1,3 @@
-//! `steamship logout`.
-
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -11,8 +9,6 @@ use crate::{
     steamship, web_api,
 };
 
-/// Unix does it with permissions, for a user who is not root. Windows holds the file open and
-/// shares it with nobody, as a virus scanner or an open editor does.
 struct Kept {
     #[cfg(unix)]
     path: PathBuf,
@@ -47,7 +43,6 @@ impl Drop for Kept {
     fn drop(&mut self) {
         use std::os::unix::fs::PermissionsExt as _;
 
-        // Put back, so the temporary folder can be cleaned up after the test.
         let folder = self.path.parent().unwrap();
         fs::set_permissions(folder, fs::Permissions::from_mode(0o700)).unwrap();
         fs::set_permissions(&self.path, fs::Permissions::from_mode(0o600)).unwrap();
@@ -272,7 +267,6 @@ fn a_working_folder_that_cannot_be_cleared_fails_logout_once_the_login_is_gone()
 fn logout_beside_a_stuck_file(folder: &str, file: &str) -> (bool, Option<i32>, String, String) {
     let home = forgetting_home();
     let carried = write(home.path(), &format!("{folder}/{file}"), TOKEN);
-    // Named to sort after the login, so a clear that ran first would still reach the login.
     let held = stuck_in(&home.path().join(folder), "zz_held");
     let (code, stdout, stderr) = steamship(&["logout"], Some(home.path()), &[]);
     drop(held);

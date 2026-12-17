@@ -1,5 +1,3 @@
-//! `steamship text`.
-
 use std::fs;
 use std::path::{MAIN_SEPARATOR_STR, PathBuf};
 
@@ -210,8 +208,6 @@ fn a_game_s_rich_presence_names_each_of_its_records_of_a_type_in_every_language(
     assert!(refusal.contains("bishops.json: "), "{refusal}");
 }
 
-/// App details for app 1000050 showing `minimum` and `recommended` as its Windows operating
-/// system, as Steam's store marks them up.
 fn store_details(minimum: &str, recommended: &str) -> String {
     let list = |title: &str, line: &str| {
         format!(
@@ -226,8 +222,6 @@ fn store_details(minimum: &str, recommended: &str) -> String {
     )
 }
 
-/// [`pushed_game`] giving a minimum and a recommended Windows operating system and a recommended
-/// amount of memory, each translated into German.
 fn game_with_requirements() -> (tempfile::TempDir, PathBuf) {
     let (temp, root) = pushed_game(None);
     let steam = root.join("steam");
@@ -411,7 +405,6 @@ fn screenshots_alt_text_goes_to_its_own_sheet_and_an_about_image_s_into_the_uplo
     assert!(said.contains("  removed   screenshots.json\n"), "{said}");
 }
 
-/// [`store_details`] with `padding` bytes before the requirements.
 fn padded_details(recommended: &str, padding: usize) -> String {
     store_details("Windows 10", recommended).replacen(
         "\"data\":{",
@@ -588,8 +581,6 @@ fn a_game_with_no_english_for_steam_s_text_is_told_so_and_has_nothing_written_or
     }
 }
 
-/// The template `text --template` prints for [`TEMPLATED_STORE`], [`TEMPLATED_WORKSHOP`] and
-/// [`TEMPLATED_PRESENCE`]: every entry once, by context and English.
 const TEMPLATE: &str = concat!(
     "# The Steam text of a game, for its translation template, by steamship: the store page ",
     "under \"store page\",\n",
@@ -682,7 +673,6 @@ fn an_english_catalogue_of_register_twins_is_passed_by_and_the_english_kept() {
         "{}, English (period), passed by\n",
         spelt(&root, &["game", "locale", "en.po"].join(MAIN_SEPARATOR_STR))
     );
-    // Unchanged: what each writes, the English included, is what it wrote without the twins.
     for args in [
         &["text", "--unchanged"][..],
         &["achievements", "--write", "--unchanged"],

@@ -1,5 +1,3 @@
-//! The receipt of an icon import: what Steam took of each icon, kept beside the files.
-
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
@@ -8,11 +6,8 @@ use crate::achievements::{Drift, icon_word};
 use crate::editor::Icon;
 use crate::webapi::Achievement;
 
-/// The editor imports nothing of this name, so `--write` leaves it alone.
 pub const RECEIPT: &str = "steam-icons.json";
 
-/// The image Steam made of an icon, by the name it serves it under at the end of its `address`.
-/// Steam serves one image from more than one host, so the name alone tells one from another.
 #[must_use]
 pub fn steam_image(address: &str) -> &str {
     address.rsplit_once('/').map_or(address, |(_, name)| name)
@@ -62,8 +57,6 @@ impl Receipt {
         }
     }
 
-    /// The receipt as it is kept: JSON, a key to a line in a set order, so that a change to one
-    /// icon changes its lines alone.
     #[must_use]
     pub fn text(&self) -> String {
         let icons: Map<String, Value> = self
@@ -82,7 +75,6 @@ impl Receipt {
     }
 
     /// # Errors
-    ///
     /// When it is not one.
     pub fn read(text: &str) -> Result<Self, String> {
         let kept: Value =
@@ -117,7 +109,6 @@ impl Receipt {
         Ok(Self { app, icons })
     }
 
-    /// An icon Steam has none of is left to the check that names it so.
     #[must_use]
     pub fn drift(&self, icons: &[Icon], held: &[Achievement]) -> Vec<Drift> {
         icons

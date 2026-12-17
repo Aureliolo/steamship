@@ -1,13 +1,5 @@
 #!/usr/bin/env bash
-# Writes the Homebrew formula, the Scoop manifest and the winget manifests for one release, from
-# the .sha256 files its build wrote beside the archives. Whoever calls this has already checked
-# those files against the release's attestation, so every hash below is one the release is signed
-# over.
-#
 #   .github/packages.sh <version> <folder with the .sha256 files> <folder to write into>
-#
-# It writes <folder>/Formula/steamship.rb, <folder>/bucket/steamship.json, and the three
-# manifests winget takes in <folder>/winget.
 set -euo pipefail
 
 if [[ $# -ne 3 ]]; then
@@ -26,8 +18,6 @@ fi
 repository="https://github.com/Aureliolo/steamship"
 download="${repository}/releases/download/v${version}"
 
-# The one archive of this version whose name ends in $1, as the release's checksums name it: the
-# names are the release's to choose, and an older release named its Linux archive differently.
 archive_of() {
   local found=("${sums}/steamship-${version}-"*"$1.sha256")
   if [[ ${#found[@]} -ne 1 || ! -f "${found[0]}" ]]; then
@@ -37,8 +27,6 @@ archive_of() {
   basename "${found[0]}" .sha256
 }
 
-# The hash in an archive's .sha256, refused unless the file names that archive: a sidecar for
-# another archive, renamed, would otherwise pass for this one.
 hash_of() {
   local file="${sums}/$1.sha256"
   local hash name
@@ -102,8 +90,6 @@ class Steamship < Formula
 end
 FORMULA
 
-# The autoupdate block is what `checkver.ps1 -Update` in a Scoop bucket reads to raise the
-# manifest by itself; the hash comes from the .sha256 beside the archive rather than a download.
 jq -n \
   --arg version "${version}" \
   --arg homepage "${repository}" \

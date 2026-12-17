@@ -1,5 +1,3 @@
-//! What only Unix does. Kept in a module of its own so that everything here is compiled, tested
-//! and mutation-tested on the systems where it runs.
 #![expect(
     unsafe_code,
     reason = "libc calls: stopping a process group, catching the signals that end steamship, putting SIGCHLD back to its default, opening a pseudo terminal, changing terminal modes and asking which user steamship runs as"
@@ -26,12 +24,8 @@ use std::{ptr, slice, str};
 use crate::run::{self, Finished, Startup};
 use crate::{elf, macho, magic};
 
-/// A program in a group of its own is out of reach of the terminal's Ctrl+C, so a signal that ends
-/// steamship ends this group first.
 static RUNNING: AtomicI32 = AtomicI32::new(0);
 
-/// Shown for one run to its end and not for one on a terminal, whose conversation may be waiting
-/// on what is typed.
 static SHOWN: AtomicBool = AtomicBool::new(false);
 
 static TOLD: AtomicI32 = AtomicI32::new(0);
@@ -94,8 +88,6 @@ enum Ends {
     Steamship,
 }
 
-/// The first signal during a shown run stops only the program, so that what it said is shown: a
-/// job cancelled in CI would otherwise end with nothing to tell why it hung.
 fn ends(group: i32, shown: bool, told: &AtomicI32, signal: libc::c_int) -> Ends {
     if group != 0_i32
         && shown
@@ -133,17 +125,12 @@ pub fn end_as_told() {
     }
 }
 
-/// With SIGCHLD ignored, as Linux keeps it from the program that started steamship, every wait for
-/// a program fails with ECHILD, and whatever it left running in its group is never stopped.
 pub fn default_sigchld() {
     // SAFETY: sets the disposition of a signal steamship catches nowhere, and starts no handler.
     let _: libc::sighandler_t = unsafe { libc::signal(libc::SIGCHLD, libc::SIG_DFL) };
 }
 
-/// The program leads a process group of its own, so that stopping it stops whatever it started too.
-///
 /// # Errors
-///
 /// When the program cannot be started or read.
 pub fn run(
     program: &Path,
@@ -173,8 +160,6 @@ pub fn run(
     let status = run::waited(limit, &seen, startup, |pause| {
         ended_within(&mut child, pause)
     })?;
-    // Whatever the program left running goes too, which is also what lets the reading end: a
-    // straggler would hold the output open.
     stop_group(group);
     if status.is_none() {
         let _: ExitStatus = child.wait()?;
@@ -186,28 +171,23 @@ pub fn run(
     Ok(Finished { code, output })
 }
 
-/// The standard library has no wait on a child that takes a limit.
 fn ended_within(child: &mut Child, pause: Duration) -> io::Result<Option<ExitStatus>> {
     thread::sleep(pause);
     child.try_wait()
 }
 
-/// A program ended by a signal has no exit code. The shell's convention stands in for one.
 fn exit_code(status: ExitStatus) -> Option<i32> {
     status
         .code()
         .or_else(|| status.signal().map(|signal| signal.saturating_add(128)))
 }
 
-/// Dropped before it is waited for, it ends the program and everything the program started.
 #[derive(Debug)]
 pub struct Terminal {
     group: i32,
-    /// Whatever the program left running would otherwise hold the terminal, and so its output, open.
     watching: Option<JoinHandle<io::Result<ExitStatus>>>,
 }
 
-/// Once everything has closed the terminal, reading fails with `EIO`: that is the end of the output.
 #[derive(Debug)]
 pub struct Output(File);
 
@@ -222,7 +202,6 @@ impl io::Read for Output {
 
 impl Terminal {
     /// # Errors
-    ///
     /// When the terminal or the process cannot be made.
     pub fn start(
         program: &Path,
@@ -250,8 +229,6 @@ impl Terminal {
         let main = unsafe { OwnedFd::from_raw_fd(main) };
         // SAFETY: as above.
         let replica = unsafe { OwnedFd::from_raw_fd(replica) };
-        // What is typed must never come back in the output, where it would be read, so the
-        // terminal does not echo it, whatever the program itself asks for.
         quiet(replica.as_raw_fd())?;
         let mut child = run::spawn(
             run::command(program)
@@ -280,7 +257,6 @@ impl Terminal {
     }
 
     /// # Errors
-    ///
     /// When waiting fails.
     pub fn wait(mut self) -> io::Result<Option<i32>> {
         let status = self
@@ -300,13 +276,11 @@ impl Drop for Terminal {
     fn drop(&mut self) {
         if let Some(watching) = self.watching.take() {
             stop_group(self.group);
-            // Joined, so that the program is reaped rather than left a zombie while steamship runs.
             drop(watching.join());
         }
     }
 }
 
-/// The terminal's echo, line editing and signal keys are off until this is dropped.
 #[derive(Debug)]
 pub struct Keys {
     saved: libc::termios,
@@ -314,7 +288,6 @@ pub struct Keys {
 
 impl Keys {
     /// # Errors
-    ///
     /// When the terminal will not change modes.
     pub fn open() -> io::Result<Option<Self>> {
         // SAFETY: asks about a descriptor. Nothing is changed.
@@ -337,7 +310,6 @@ impl Keys {
     }
 
     /// # Errors
-    ///
     /// When the terminal cannot be read.
     pub fn read_key(&mut self) -> io::Result<Option<char>> {
         let mut bytes = [0_u8; 4];
@@ -408,7 +380,6 @@ fn stop_group(group: i32) {
     let _: i32 = unsafe { libc::killpg(group, libc::SIGKILL) };
 }
 
-/// A Linux or macOS program or a script is started by the system only with its executable bit set.
 #[must_use]
 pub fn missing_executable_bit(file: &Path) -> Option<String> {
     match unstartable(file) {
@@ -438,11 +409,7 @@ fn unstartable(file: &Path) -> io::Result<Option<&'static str>> {
     Ok((start == b"#!").then_some("a script (it starts with #!)"))
 }
 
-/// Valve's zips carry no permissions, so a program is made executable here, as steamcmd's own
-/// installer does.
-///
 /// # Errors
-///
 /// When the file cannot be read or changed.
 pub fn mark_if_program(path: &Path) -> io::Result<()> {
     let mode = if magic::looks_like_program(path)? {
@@ -454,7 +421,6 @@ pub fn mark_if_program(path: &Path) -> io::Result<()> {
 }
 
 /// # Errors
-///
 /// When the folder's permissions cannot be read or set.
 pub fn restrict(folder: &Path) -> io::Result<bool> {
     let mode = fs::metadata(folder)?.permissions().mode() & 0o7777;
@@ -466,7 +432,6 @@ pub fn restrict(folder: &Path) -> io::Result<bool> {
 }
 
 /// # Errors
-///
 /// When the file cannot be opened, or its permissions cannot be set.
 pub fn create_private(path: &Path) -> io::Result<File> {
     let file = OpenOptions::new()
@@ -481,13 +446,11 @@ pub fn create_private(path: &Path) -> io::Result<File> {
 }
 
 /// # Errors
-///
 /// When the file system refuses, or `link` exists.
 pub fn make_link(target: &str, link: &Path) -> io::Result<()> {
     make_symlink(target, link)
 }
 
-/// The number is how the session bus knows its users.
 #[must_use]
 pub fn user_id() -> u32 {
     // SAFETY: geteuid reads the process's own credentials. It takes nothing and cannot fail.
@@ -495,7 +458,6 @@ pub fn user_id() -> u32 {
 }
 
 /// # Errors
-///
 /// When the processors cannot be read or set.
 #[cfg(target_os = "linux")]
 pub fn hold_to(cores: usize) -> io::Result<(usize, usize)> {
@@ -534,10 +496,7 @@ pub const fn held_elsewhere(_error: &io::Error) -> bool {
     false
 }
 
-/// Set again by every write, copy and rename, which a build can leave its modification time set back past.
-///
 /// # Errors
-///
 /// When it cannot be read.
 pub fn changed(path: &Path) -> io::Result<SystemTime> {
     let metadata = fs::metadata(path)?;
@@ -620,8 +579,6 @@ mod tests {
             None,
         )
         .unwrap();
-        // The sleep holds the output open, so the run ends before the sleep is up only if the
-        // group was stopped when the shell ended.
         assert_eq!(finished.code, Some(3_i32));
         assert!(
             started.elapsed() < Duration::from_secs(10),
@@ -642,7 +599,6 @@ mod tests {
         )
         .unwrap();
         let mut written = Vec::new();
-        // Capped, since output that never ends would fill the memory instead of failing.
         drop(output.by_ref().take(1 << 16).read_to_end(&mut written));
         assert!(
             written.is_empty(),
@@ -653,7 +609,6 @@ mod tests {
         assert_eq!(terminal.wait().unwrap(), Some(6_i32));
     }
 
-    /// Each start puts SIGCHLD back, so each test of the next start ignores it again first.
     fn ignore_sigchld() {
         // SAFETY: sets the disposition of a signal this process catches nowhere, and starts no
         // handler.
@@ -734,7 +689,6 @@ mod tests {
     fn only_the_end_of_a_terminal_is_read_as_the_end_of_its_output() {
         use std::io::Read as _;
 
-        // Reading a folder fails, and not with EIO.
         let mut output = Output(File::open("/").unwrap());
         let error = output.read(&mut [0_u8; 8]).unwrap_err();
         assert_eq!(error.raw_os_error(), Some(libc::EISDIR));

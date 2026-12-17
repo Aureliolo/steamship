@@ -1,6 +1,3 @@
-//! How steamcmd is started: which file, with what around it, with which commands and for how
-//! long.
-
 use std::ffi::OsString;
 use std::fs;
 use std::io;
@@ -25,8 +22,6 @@ use crate::unix::{Terminal, held_elsewhere};
 #[cfg(windows)]
 use crate::windows::{Terminal, held_elsewhere};
 
-/// The file that starts steamcmd in the install at `root`. On Linux and macOS that is Valve's
-/// script, which sets up the library path steamcmd needs.
 #[must_use]
 pub fn program(root: &Path, platform: Platform) -> PathBuf {
     root.join(match platform {
@@ -35,8 +30,6 @@ pub fn program(root: &Path, platform: Platform) -> PathBuf {
     })
 }
 
-/// On Linux, steamcmd keeps its login, logs and cache in `$HOME/Steam`, which would be the user's
-/// own Steam's folder, so `HOME` is the steamship home instead.
 #[must_use]
 pub fn environment(home: &Path, platform: Platform) -> Vec<(OsString, OsString)> {
     match platform {
@@ -47,7 +40,6 @@ pub fn environment(home: &Path, platform: Platform) -> Vec<(OsString, OsString)>
     }
 }
 
-/// Its own folder on Windows, `$HOME/Steam` on Linux, and the folder macOS keeps application data in.
 #[must_use]
 pub fn state_folder(home: &Path, platform: Platform) -> PathBuf {
     match platform {
@@ -60,7 +52,6 @@ pub fn state_folder(home: &Path, platform: Platform) -> PathBuf {
     }
 }
 
-/// The file in which steamcmd keeps the token that logs the account in with no password.
 #[must_use]
 pub fn saved_login(home: &Path, platform: Platform) -> PathBuf {
     state_folder(home, platform)
@@ -68,8 +59,6 @@ pub fn saved_login(home: &Path, platform: Platform) -> PathBuf {
         .join("config.vdf")
 }
 
-/// The log steamcmd adds to once its API has loaded, before it runs the first command it was
-/// given.
 #[must_use]
 pub fn connection_log(home: &Path, platform: Platform) -> PathBuf {
     state_folder(home, platform)
@@ -77,11 +66,7 @@ pub fn connection_log(home: &Path, platform: Platform) -> PathBuf {
         .join("connection_log.txt")
 }
 
-/// A steamcmd still running from that home keeps the log to itself on Windows, and a second one
-/// then works on without a line in it.
-///
 /// # Errors
-///
 /// When the log is there and cannot be opened to add to.
 pub fn log_is_free(home: &Path, platform: Platform) -> io::Result<()> {
     let log = connection_log(home, platform);
@@ -110,18 +95,12 @@ const HELD: &str =
 
 const UNWRITABLE: &str = "Let this user write to that file";
 
-/// Every place steamcmd could have kept its state under `home`, whichever system wrote it, so that
-/// nothing it saved is overlooked.
 fn state_folders(home: &Path) -> [PathBuf; 3] {
     [Platform::Windows, Platform::Linux, Platform::MacOs]
         .map(|platform| state_folder(home, platform))
 }
 
-/// `config.vdf` holds the token that logs the account in with no password, and each user's
-/// `localconfig.vdf` more about the account.
-///
 /// # Errors
-///
 /// When a folder that would hold one is there but cannot be read.
 pub fn login_files(home: &Path) -> io::Result<Vec<PathBuf>> {
     let Listing { files, unreadable } = list_login_files(home);
@@ -134,8 +113,6 @@ pub struct Listing {
     pub unreadable: Vec<io::Error>,
 }
 
-/// [`login_files`], going on past a place it cannot read so that every file in the others is
-/// still found.
 #[must_use]
 pub fn list_login_files(home: &Path) -> Listing {
     let mut listing = Listing::default();
@@ -145,8 +122,6 @@ pub fn list_login_files(home: &Path) -> Listing {
     listing
 }
 
-/// The files of a login a stopped install left in `steamcmd.new` and `steamcmd.old`, as
-/// `login_files` counts them, going on past a place it cannot read.
 #[must_use]
 pub fn carried_login_files(home: &Path) -> Listing {
     let mut listing = Listing::default();
@@ -157,8 +132,6 @@ pub fn carried_login_files(home: &Path) -> Listing {
 }
 
 fn files_in(folder: &Path, listing: &mut Listing) {
-    // Whatever is there counts, a file that cannot be read included: skipping it would let the
-    // secrets in it through.
     let config = folder.join("config").join("config.vdf");
     match config.try_exists() {
         Ok(true) => listing.files.push(config),
@@ -196,8 +169,6 @@ pub(crate) fn named(file: &Path) -> impl FnOnce(io::Error) -> io::Error {
 
 const NOT_STARTED: &str = "did not finish starting up and was stopped. Run steamship again";
 
-/// Whether a run of steamcmd was stopped before it had started, with nothing telling steamship to
-/// stop and steamcmd not having said that it never will finish.
 fn stalled(finished: &Finished, startup: run::Startup<'_>) -> bool {
     let said = String::from_utf8_lossy(&finished.output);
     finished.code.is_none()
@@ -206,11 +177,7 @@ fn stalled(finished: &Finished, startup: run::Startup<'_>) -> bool {
         && !HOPELESS.iter().any(|words| said.contains(words))
 }
 
-/// What `run` gives, called once more when steamcmd was stopped before it had started: until then
-/// it has asked Steam nothing, so a second run repeats nothing.
-///
 /// # Errors
-///
 /// When `run` fails, or both runs were stopped before steamcmd had started.
 fn started<Run>(startup: run::Startup<'_>, mut run: Run) -> io::Result<Finished>
 where
@@ -239,14 +206,8 @@ pub struct Commands {
 }
 
 impl Commands {
-    /// Stopped at the commands' limit, or once steamcmd says it will never reach Steam. Not started while
-    /// its [`connection_log`] cannot be added to. Stopped too when it adds nothing to that log within
-    /// the commands' time to start, and then run once more.
-    ///
     /// # Errors
-    ///
-    /// When steamcmd cannot be started, its output cannot be read, its log cannot be added to, or
-    /// it was stopped twice before it had started. The error names the file that starts steamcmd.
+    /// When steamcmd cannot be started, or its output or log cannot be handled.
     pub fn run(&self, home: &Path) -> io::Result<Finished> {
         let root = home.join(install::FOLDER);
         let file = program(&root, Platform::THIS);
@@ -267,14 +228,8 @@ impl Commands {
         .map_err(named(&file))
     }
 
-    /// A password typed there is seen by no other program, as one on the command line is. The run
-    /// starts and is stopped as [`Commands::run`] has it.
-    ///
     /// # Errors
-    ///
-    /// When steamcmd cannot be started, its console cannot be read or typed into, or it cannot be
-    /// waited for, or when its log cannot be added to, or when it was stopped twice before it had
-    /// started. The error names the file that starts steamcmd.
+    /// When steamcmd cannot be started, or its console cannot be read or typed into.
     pub fn typed(
         &self,
         home: &Path,
@@ -292,9 +247,6 @@ impl Commands {
         .map_err(named(&file))
     }
 
-    /// Runs `file` in its folder under `home` with these commands at a console of its own and
-    /// types `command` at its prompt, as [`fetch::typed`] does with `secret` hidden. It is
-    /// stopped at the commands' limit, or sooner when `startup` has not begun in its time.
     fn typed_at(
         &self,
         file: &Path,
@@ -312,7 +264,6 @@ impl Commands {
         let (ended, ending) = mpsc::channel();
         let reading = thread::spawn(move || {
             let read = fetch::typed(&mut output, &mut input, &command, &secret, HOPELESS);
-            // The receiver has gone only once a limit passed, and then nothing waits to hear.
             let _told = ended.send(());
             read
         });
@@ -321,7 +272,6 @@ impl Commands {
             &AtomicBool::new(false),
             Some(startup),
             |pause| {
-                // A closed channel means the reading is over as well.
                 Ok(match ending.recv_timeout(pause) {
                     Err(mpsc::RecvTimeoutError::Timeout) => None,
                     Ok(()) | Err(mpsc::RecvTimeoutError::Disconnected) => Some(()),
@@ -329,7 +279,6 @@ impl Commands {
             },
         )?
         .is_some();
-        // Dropping the terminal unwaited ends steamcmd, and with it the output being read.
         let terminal = in_time.then_some(terminal);
         let lines = reading
             .join()
@@ -348,8 +297,6 @@ impl Commands {
     }
 }
 
-/// The commands that log `account` in and quit: steamcmd asks for the password and a Steam
-/// Guard code itself, and a failure ends the run rather than leaving it at its prompt.
 #[must_use]
 pub fn login(account: &Account) -> Vec<OsString> {
     [
@@ -363,8 +310,6 @@ pub fn login(account: &Account) -> Vec<OsString> {
     .into()
 }
 
-/// The commands that log `account` in with the login steamcmd saved and quit, which is how the
-/// saved login is checked with Steam. Like [`upload`], it never waits at a prompt.
 #[must_use]
 pub fn check_login(account: &Account) -> Commands {
     Commands {
@@ -384,9 +329,6 @@ pub fn check_login(account: &Account) -> Commands {
     }
 }
 
-/// The commands that log `account` in with the login steamcmd saved, print `app`'s settings as
-/// Steam shows them to that account, and quit. They are asked for afresh, not read from steamcmd's
-/// cache.
 #[must_use]
 pub fn app_info(account: &Account, app: u32) -> Commands {
     let app = app.to_string();
@@ -411,8 +353,6 @@ pub fn app_info(account: &Account, app: u32) -> Commands {
     }
 }
 
-/// The commands that log `account` in with the login steamcmd saved, wrap `input` in Steam DRM
-/// into `output`, and quit. Valve's servers do the wrapping, for `app`, of the Windows executable.
 #[must_use]
 pub fn drm_wrap(
     account: &Account,
@@ -443,8 +383,6 @@ pub fn drm_wrap(
     }
 }
 
-/// The commands that log `account` in with the login steamcmd saved, upload the Workshop item
-/// `script` describes and quit. Like [`upload`], it never waits at a prompt.
 #[must_use]
 pub fn workshop(account: &Account, script: &Path) -> Commands {
     let mut args: Vec<OsString> = [
@@ -467,11 +405,6 @@ pub fn workshop(account: &Account, script: &Path) -> Commands {
     }
 }
 
-/// The branch is always named.
-///
-/// steamcmd keeps the build account's last choice of branch for each app, so without `-beta` it
-/// fetches that one again. A branch's `password` goes on the command line, where any program can
-/// read it, but [`fetch_console`] keeps it off.
 #[must_use]
 pub fn fetch(
     account: &Account,
@@ -496,8 +429,6 @@ pub fn fetch(
     }
 }
 
-/// Leaves steamcmd at its console, for the fetch to be typed there. The `system` and `folder` are
-/// set before logging in, which Valve's documentation asks of the folder.
 #[must_use]
 pub fn fetch_console(account: &Account, system: &str, folder: &Path) -> Commands {
     let mut args: Vec<OsString> = [
@@ -520,32 +451,18 @@ pub fn fetch_console(account: &Account, system: &str, folder: &Path) -> Commands
     }
 }
 
-/// The longest a fetch may run: a large build over a slow line takes hours.
 const FETCH_LIMIT: Duration = Duration::from_hours(6);
 
-/// The longest a check of the saved login may run: logging in takes seconds.
 const CHECK_LIMIT: Duration = Duration::from_mins(2);
 
-/// The longest a DRM wrap may run: the executable goes to Valve's servers and back, which for a
-/// large one over a slow line takes many minutes.
 const WRAP_LIMIT: Duration = Duration::from_hours(1);
 
-/// The longest an upload may run before it is taken to have hung and is stopped. A large first
-/// upload over a slow line takes hours. steamcmd waiting at a prompt would wait forever.
 const UPLOAD_LIMIT: Duration = Duration::from_hours(6);
 
-/// It is stopped then rather than at its limit. With no certificates to check Steam's servers
-/// against (on Linux, with the system's certificate store missing), it says this at once and then
-/// waits to connect for good.
 const HOPELESS: &[&str] = &[conversation::NO_CERTIFICATES];
 
-/// The longest steamcmd may take to add to its connection log. On macOS a start sometimes hangs
-/// before it, having asked Steam nothing.
 const STARTUP_LIMIT: Duration = Duration::from_mins(1);
 
-/// The info is asked in the same run because each login to Steam takes seconds. With no saved
-/// login, or an expired one, steamcmd fails rather than asking for a password nobody is there to
-/// type.
 #[must_use]
 pub fn upload(account: &Account, script: &Path, info_of: Option<u32>) -> Commands {
     let mut args: Vec<OsString> = [
@@ -979,9 +896,6 @@ mod tests {
         );
     }
 
-    /// On Unix the stand-in is a link, since a file this process writes can be held open by a program
-    /// another test starts meanwhile, and then refuses to run. Windows hands no file on unasked, so a
-    /// copy is safe there.
     fn stand_in(line: &str) -> (tempfile::TempDir, Vec<OsString>) {
         let (home, log) = logged();
         fs::write(log.with_file_name(run::READY), "").unwrap();
@@ -996,8 +910,6 @@ mod tests {
         #[cfg(windows)]
         let args = {
             let _: u64 = fs::copy(r"C:\Windows\System32\cmd.exe", &stand_in).unwrap();
-            // cmd words its own messages, a prompt's among them, from the message file that
-            // carries its program's name.
             let messages = root.join("en-US");
             fs::create_dir_all(&messages).unwrap();
             let _: u64 = fs::copy(
@@ -1014,8 +926,6 @@ mod tests {
         (home, args.into_iter().map(OsString::from).collect())
     }
 
-    /// The line that waits half a minute: longer than the limit a test gives it, and over by
-    /// itself when nothing stops it.
     const WAIT: &str = if cfg!(windows) {
         "ping -n 30 127.0.0.1 > nul"
     } else {
@@ -1113,9 +1023,6 @@ mod tests {
         (Zeroizing::new("quit".to_owned()), Zeroizing::default())
     }
 
-    /// `commands` run under `home` with `command` typed, or a timeout when the run gives nothing
-    /// within 20 seconds: a run stopped at its limit whose output never ends would otherwise hold
-    /// the test up for good.
     fn typed_in_time(
         commands: Commands,
         home: &Path,

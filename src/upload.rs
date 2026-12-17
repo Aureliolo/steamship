@@ -1,9 +1,3 @@
-//! An upload: the app script rewritten with what steamship decides, and the result read back.
-//!
-//! steamcmd gets a copy in the home with absolute paths and `BuildOutput`, `Desc` and `Preview` set.
-//! It reads `Preview` from its command line only when another option follows it, as tried, so the
-//! file is the one reliable place.
-
 use std::error;
 use std::fmt;
 use std::fs;
@@ -24,15 +18,8 @@ pub const APPS: &str = "apps";
 #[derive(Debug)]
 pub enum Error {
     Description(String),
-    /// The app script.
-    Script {
-        path: PathBuf,
-        reason: String,
-    },
-    Io {
-        path: PathBuf,
-        error: io::Error,
-    },
+    Script { path: PathBuf, reason: String },
+    Io { path: PathBuf, error: io::Error },
 }
 
 impl fmt::Display for Error {
@@ -60,15 +47,12 @@ fn at(path: &Path) -> impl FnOnce(io::Error) -> Error {
 }
 
 /// # Errors
-///
 /// When the version is empty, too long, or unusable in a script.
 pub fn description(version: &str, commit: &str) -> Result<String, Error> {
     shippable(version)?;
     Ok(format!("{version} {commit}"))
 }
 
-/// The description is the version, a space and the commit Git abbreviated: 7 to 40 lowercase
-/// hexadecimal digits.
 #[must_use]
 pub fn version_and_commit(description: &str) -> Option<(&str, &str)> {
     let (version, commit) = description.rsplit_once(' ')?;
@@ -80,7 +64,6 @@ pub fn version_and_commit(description: &str) -> Option<(&str, &str)> {
 }
 
 /// # Errors
-///
 /// When the version is not 1 to 64 plain characters, or is noughts.
 pub fn shippable(version: &str) -> Result<(), Error> {
     let usable = !version.is_empty()
@@ -103,7 +86,6 @@ pub fn shippable(version: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// Such as the 0.0.0 a project states between releases.
 #[must_use]
 pub fn unreleased(version: &str) -> bool {
     version
@@ -114,7 +96,6 @@ pub fn unreleased(version: &str) -> bool {
 }
 
 /// # Errors
-///
 /// When Git cannot give the commit.
 pub fn commit(path: &Path) -> Result<String, Error> {
     let folder = if path.is_dir() {
@@ -123,8 +104,6 @@ pub fn commit(path: &Path) -> Result<String, Error> {
         path.parent()
             .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
     };
-    // Looked at first: a folder that is not there and a Git that is not installed fail to start
-    // with the same error, and only one of them is about the folder.
     let _: fs::Metadata = fs::metadata(&folder).map_err(at(&folder))?;
     let output = run::output(
         run::command("git")
@@ -160,7 +139,6 @@ pub struct Prepared {
 
 impl Prepared {
     /// # Errors
-    ///
     /// When the copy cannot be read or written again.
     pub fn hold_back_set_live(&mut self) -> Result<(), Error> {
         let Some(branch) = self.set_live.take() else {
@@ -191,7 +169,6 @@ impl Prepared {
 }
 
 /// # Errors
-///
 /// When the script or home cannot be read or written.
 pub fn prepare(
     home: &Path,
@@ -202,10 +179,7 @@ pub fn prepare(
     prepare_in(home, original, description, preview, None)
 }
 
-/// `content_root` must be absolute, as steamcmd reads a relative one against the copy's folder.
-///
 /// # Errors
-///
 /// When the script or home cannot be read or written.
 pub fn prepare_in(
     home: &Path,
@@ -299,7 +273,6 @@ pub fn prepare_in(
 }
 
 /// # Errors
-///
 /// When the log is there and cannot be removed.
 pub fn clear_log(prepared: &Prepared) -> Result<(), Error> {
     match fs::remove_file(prepared.log()) {
@@ -311,8 +284,6 @@ pub fn clear_log(prepared: &Prepared) -> Result<(), Error> {
     }
 }
 
-/// A depot written inline is kept as it is: its own paths resolve against the app's content root,
-/// which stays the same.
 fn depots(listed: &Value, folder: &Path) -> Result<Value, String> {
     let Value::Block(block) = listed else {
         return Err("\"Depots\" is not a block".to_owned());
@@ -331,11 +302,7 @@ fn depots(listed: &Value, folder: &Path) -> Result<Value, String> {
     Ok(Value::Block(rewritten))
 }
 
-/// Forward slashes work for steamcmd on every system, and avoid a backslash before the closing
-/// quote, which some `KeyValues` readers take as an escape.
-///
 /// # Errors
-///
 /// When `path` is not valid Unicode, which a script cannot carry.
 pub fn written(path: &Path) -> Result<String, String> {
     path.to_str()
@@ -353,8 +320,6 @@ pub enum Outcome {
 }
 
 impl Outcome {
-    /// A build that was made, or one Steam kept after refusing to commit it to the branch
-    /// `set_live` names.
     #[must_use]
     pub fn kept_on_steam(&self, set_live: Option<&str>) -> bool {
         match self {
@@ -365,8 +330,6 @@ impl Outcome {
     }
 }
 
-/// Success is taken only from the log, since console output captured from steamcmd is known to
-/// lose lines, and only with an exit code of 0.
 #[must_use]
 pub fn judge(
     app_id: u32,
@@ -396,9 +359,7 @@ pub fn judge(
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Finished {
-    /// `Successfully finished AppID 1000010 build preview.`, ending a preview.
     Preview,
-    /// `Successfully finished AppID 1000010 build (BuildID 18273645).`, with the build's ID.
     Build(u64),
 }
 
@@ -415,8 +376,6 @@ fn finished(app_id: u32, line: &str) -> Option<Finished> {
     digits.parse().ok().map(Finished::Build)
 }
 
-/// Valve names no reason, and keeps the build: steamcmd said only "Failed to commit build" for a
-/// branch the app did not have, and each such build was listed on Steam.
 #[must_use]
 pub fn commit_refused(reasons: &[String], set_live: Option<&str>) -> Option<String> {
     let branch = set_live?;
@@ -432,7 +391,6 @@ pub fn commit_refused(reasons: &[String], set_live: Option<&str>) -> Option<Stri
         })
 }
 
-/// Steamworks offers no other branch until the default one has a build live.
 #[must_use]
 pub fn no_branch(app: u32, branch: &str, branches: &[webapi::Branch]) -> String {
     format!(
@@ -495,29 +453,20 @@ pub fn live_build<'found>(
     (live > 0).then_some((live, description))
 }
 
-/// The CDN can answer 404 for a branch's last manifest for over 15 minutes after its build.
 const CDN_PATIENCE: Duration = Duration::from_mins(30);
 
-/// Each run logs in again, so a request code that keeps expiring does not have steamcmd log in
-/// without end.
 const RUNS: u32 = 4;
 
-/// What steamcmd says when Steam's build server is not reached as a build begins, after a login
-/// that was.
 const NO_CONNECTION_AT_BUILD: &str = "ERROR! Failed to initialize build on server (No Connection)";
 
-/// What steamcmd says when Steam drops it after it connected.
 const DISCONNECTED: &str =
     "steamcmd has been disconnected from steam with result 3 (No Connection)";
 
-/// What steamcmd says when Steam does not send it the client config it asks for on connecting,
-/// before any login.
 const NO_CLIENT_CONFIG: &str = "ERROR! Failed to load platform info";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Retry {
     Unserved(Unserved),
-    /// It shares one more run in all with the other lost connections, which counts toward `RUNS`.
     NoConnection,
     Disconnected,
     NoClientConfig,
@@ -549,8 +498,6 @@ pub struct Unserved {
     pub url: String,
 }
 
-/// steamcmd builds each depot against the manifest of the build last on the branch, and Steam's
-/// CDN serves that only some minutes after the build: until then it answers 404.
 fn unserved(console: &str, log: Option<&str>) -> Option<Unserved> {
     log.into_iter()
         .flat_map(str::lines)
@@ -566,7 +513,6 @@ fn unserved(console: &str, log: Option<&str>) -> Option<Unserved> {
         })
 }
 
-/// A debug build, as the tests run, asks a stand-in on this machine over HTTP.
 fn manifest_at(printed: &str) -> Option<Unserved> {
     let mut parts = printed.split('/');
     let host = parts.next()?;
@@ -611,8 +557,6 @@ pub enum Next {
     GiveUp,
 }
 
-/// The upload's retry rule: at most `RUNS` runs, `CDN_PATIENCE` in all across its waits
-/// for the CDN, and one more run for a lost connection, whichever way it was lost.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tries {
     runs: u32,
@@ -656,10 +600,7 @@ impl Tries {
 
 const ASKS: u32 = 4;
 
-/// A build just set live may not show at once.
-///
 /// # Errors
-///
 /// The error of the last ask.
 pub fn live_asked<Ask>(apart: Duration, mut ask: Ask) -> Result<Live, webapi::Error>
 where
@@ -913,7 +854,6 @@ mod tests {
 
     #[test]
     fn a_refused_commit_names_the_branch_it_would_have_set_live() {
-        // As steamcmd 1788292693 reported an upload whose SetLive branch did not exist yet.
         let refused = vec!["Failed to commit build for AppID 1000010 : Failure".to_owned()];
         let why = commit_refused(&refused, Some("testing")).unwrap();
         assert!(why.starts_with("\"SetLive\" names \"testing\". "), "{why}");
@@ -998,7 +938,6 @@ mod tests {
             description: description.to_owned(),
             created: 0,
         };
-        // As Steam listed Falcon Ridge Overseer's: two uploads of one commit, newest first.
         let builds = [
             build(20_000_001, "0.1.0-test 0a1b2c3d4e5f"),
             build(19_999_999, "0.1.0-test 0a1b2c3d4e5f"),
@@ -1241,7 +1180,6 @@ mod tests {
 
     #[test]
     fn a_run_stopped_for_want_of_certificates_says_so_rather_than_that_it_ran_out_of_time() {
-        // As steamcmd printed it with the certificate store hidden, before it waited for good.
         let console = "src/common/opensslconnection.cpp (1706) : unable to load trusted SSL root \
                        certificates\nLoading Steam API...src/common/opensslconnection.cpp (1706) : \
                        unable to load trusted SSL root certificates\nOK\n\

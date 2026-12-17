@@ -1,20 +1,13 @@
-//! Starter build scripts for `steamship init`: an app build script and a depot build script for
-//! each depot, in Valve's own format and commented, for `check` and `upload` to read as they are.
-
 use std::fmt::{self, Write as _};
 use std::path::{Component, Path};
 
-/// `folder` is relative to the folder `init` runs in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Depot {
     pub id: u32,
     pub folder: String,
 }
 
-/// Reads `ID=FOLDER`, as `--depot` takes it.
-///
 /// # Errors
-///
 /// When there is no `=`, the ID is not a number, or the folder is empty.
 pub fn depot(text: &str) -> Result<Depot, String> {
     let (id, folder) = text
@@ -31,11 +24,7 @@ pub fn depot(text: &str) -> Result<Depot, String> {
     Ok(Depot { id, folder })
 }
 
-/// The app's script sets `set_live` live, or leaves the branch to its author when there is none.
-/// `folder` is relative to where the depots' folders are.
-///
 /// # Errors
-///
 /// When `folder` leaves where it is written from, or a folder or the branch holds a quote.
 pub fn scripts(
     app: u32,

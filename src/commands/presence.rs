@@ -1,5 +1,3 @@
-//! `steamship rich-presence`: each language's file checked and sent to Steam.
-
 use std::fmt::Display;
 use std::fs;
 use std::path::PathBuf;
@@ -14,7 +12,6 @@ use super::game::{app_named, game_for, shipped_from};
 use super::key::{offer_to_keep, web_api, web_api_failed};
 use super::ready::home;
 
-/// The files follow the app, so a file given first is read as the app.
 pub(crate) fn rich_presence_in(
     app: Option<&str>,
     demo: bool,
@@ -36,8 +33,6 @@ pub(crate) fn rich_presence_in(
             ));
         }
         if !dry_run {
-            // Rich presence is the app's for every build, so it is sent from the newest commit
-            // alone, never from a green tip a newer build may have strings beyond.
             drop(shipped_from(game, None)?);
         }
     }

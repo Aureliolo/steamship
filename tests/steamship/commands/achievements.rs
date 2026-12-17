@@ -1,5 +1,3 @@
-//! `steamship achievements`.
-
 use std::fs;
 use std::io;
 use std::iter;
@@ -13,7 +11,6 @@ use crate::{
     pushed_game, refusing_web_api, steamship, steamship_in, summary_of, web_api, web_api_variables,
 };
 
-/// `GetSchemaForGame` as Steam answered it for Spacewar, trimmed to two achievements.
 const SCHEMA: &str = r#"{"game": {"gameName": "Spacewar", "availableGameStats": {"achievements": [
     {"name": "ACH_WIN_ONE_GAME", "displayName": "Winner", "hidden": 0,
      "description": "Win one game.", "icon": "https://cdn/w.jpg", "icongray": "https://cdn/w_bw.jpg"},
@@ -22,13 +19,10 @@ const SCHEMA: &str = r#"{"game": {"gameName": "Spacewar", "availableGameStats": 
      "icongray": "https://cdn/o_bw.jpg"}
 ]}}}"#;
 
-/// `GetGlobalAchievementPercentagesForApp` as Steam answered it for Team Fortress 2, its two
-/// achievements named as Spacewar's are.
 const SHARES: &str = r#"{"achievementpercentages":{"achievements":[
     {"name":"ACH_WIN_ONE_GAME","percent":"49.6"},{"name":"ACH_TRAVEL_FAR_SINGLE","percent":"3.1"}
 ]}}"#;
 
-/// An achievements file for Spacewar, the second achievement's description as `orbiter` says.
 fn achievements_file(folder: &Path, orbiter: &str) -> String {
     let path = folder.join("achievements.json");
     fs::write(
@@ -133,7 +127,6 @@ fn achievements_are_listed_and_checked_against_a_file_by_api_name() {
         "{why}"
     );
 
-    // Steam failing is a failure, not drift.
     let (failed, _, failure) = steamship(
         &["achievements", "480", "--check", &matching],
         Some(home.path()),
@@ -143,14 +136,11 @@ fn achievements_are_listed_and_checked_against_a_file_by_api_name() {
     assert!(failure.contains("Steam answered HTTP 500"), "{failure}");
 }
 
-/// `GetSchemaForGame` for Tidal Mill Inn's first sluice in English, as Steam answered it, its
-/// icons trimmed.
 const CELLAR: &str = r#"{"game": {"gameName": "Tidal Mill Inn", "availableGameStats": {
     "achievements": [{"name": "FIRST_ANCHOR", "displayName": "Down by the Wheel", "hidden": 0,
      "description": "Drain a mill's first sluice.", "icon": "https://cdn/c.jpg",
      "icongray": "https://cdn/c_bw.jpg"}]}}}"#;
 
-/// The same in German.
 const KELLER: &str = r#"{"game": {"gameName": "Tidal Mill Inn", "availableGameStats": {
     "achievements": [{"name": "FIRST_ANCHOR", "displayName": "Hinab zum Rad", "hidden": 0,
      "description": "Gib die erste Schleuse eines Mahlwerks frei.", "icon": "https://cdn/c.jpg",
@@ -213,7 +203,6 @@ fn achievements_are_checked_in_each_language_a_localisation_has() {
     assert!(first.contains("l=english"), "{first}");
     assert!(second.contains("l=german"), "{second}");
 
-    // Steam answers a language it holds nothing in with the English texts.
     let (refused, _, why) = steamship(&args, Some(home.path()), &set);
     assert_eq!(refused, Some(2_i32), "{why}");
     assert!(
@@ -228,7 +217,6 @@ fn achievements_are_checked_in_each_language_a_localisation_has() {
         "{why}"
     );
 
-    // Steam failing in one of the languages is a failure, not drift.
     let (failed, _, failure) = steamship(&args, Some(home.path()), &set);
     assert_eq!(failed, Some(1_i32), "{failure}");
     assert!(failure.contains("Steam answered HTTP 500"), "{failure}");
@@ -258,8 +246,6 @@ fn achievements_are_checked_in_each_language_a_localisation_has() {
     );
 }
 
-/// A games-kit mod holding [`INN_RECORDS`] under its `data` folder and their icons, with the
-/// German catalogue beside it, as the game keeps them.
 fn inn_mod() -> tempfile::TempDir {
     let game = tempfile::tempdir().unwrap();
     let base = game.path().join("mods").join("base");
@@ -283,8 +269,6 @@ fn inn_mod() -> tempfile::TempDir {
     game
 }
 
-/// `steamship achievements --write` run on [`inn_mod`]'s records and catalogue in `game`, into
-/// its `steam/achievements`, or checking it is `unchanged`.
 fn write_inn(game: &Path, unchanged: bool) -> (Option<i32>, String, String) {
     let named = [
         game.join("mods/base/data/achievements.json"),
@@ -436,7 +420,6 @@ fn an_achievement_reworded_without_new_icons_is_named_to_look_at_them() {
     );
     assert!(!noted.contains("FIVE_LEVELS's English"), "{noted}");
 
-    // Drawn afresh with the new words, the icons are taken to show them.
     fs::write(
         &records,
         reworded.replace("Under the Taproom", "Below the Taproom"),
@@ -583,7 +566,6 @@ fn a_file_written_otherwise_or_left_over_is_named_and_rewritten_or_removed() {
     assert_eq!(write_inn(game.path(), false).0, Some(0_i32));
     fs::write(out.join("OLD_ACHIEVED.png"), png_header(64, 64)).unwrap();
     fs::write(out.join("notes.md"), "kept\n").unwrap();
-    // The cellar's set dropped, and the floors counted and drawn no more.
     let records = INN_RECORDS
         .replace(
             r#"{"type": "achievement_set", "id": "base:cellar", "steam": 1, "name": "The Cellar"},"#,
@@ -646,8 +628,6 @@ fn a_file_written_otherwise_or_left_over_is_named_and_rewritten_or_removed() {
     assert_eq!(write_inn(game.path(), true).0, Some(0_i32));
 }
 
-/// [`INN_SCHEMA`] holding [`INN_RECORDS`]' stat and achievements, with Steam's images of five
-/// floors' icon and the cellar's two named by `icons` in turn.
 fn inn_schema(icons: [&str; 3]) -> &'static str {
     let [five_levels, first_anchor, first_anchor_locked] = icons;
     INN_SCHEMA
@@ -676,9 +656,6 @@ fn inn_schema(icons: [&str; 3]) -> &'static str {
         .leak()
 }
 
-/// `steamship achievements` in `game`, an [`inn_mod`], with its `steam/achievements` folder as
-/// `--output`, and the Web API answering with `answers`: `--write`, `--imported` and its records
-/// and catalogue when `imported`, or else `--check` and its records.
 fn inn_on_steam<Body>(
     game: &Path,
     imported: bool,
@@ -691,7 +668,6 @@ where
     inn_at(game, imported, &host)
 }
 
-/// [`inn_on_steam`] with the Web API's stand-in at `host`.
 fn inn_at(game: &Path, imported: bool, host: &str) -> (Option<i32>, String, String) {
     let named = [
         game.join("mods/base/data/achievements.json"),
@@ -710,17 +686,14 @@ fn inn_at(game: &Path, imported: bool, host: &str) -> (Option<i32>, String, Stri
     steamship(&all, Some(game), &web_api_variables(host))
 }
 
-/// What a stand-in answers when steamship is refused before it asks Steam anything.
 const UNASKED: [(&str, &str); 0] = [];
 
-/// The icons the inn's import holds, in the order its records give them.
 const INN_ICONS: [&str; 3] = [
     "FIVE_LEVELS_ACHIEVED.png",
     "FIRST_ANCHOR_ACHIEVED.png",
     "FIRST_ANCHOR_UNACHIEVED.png",
 ];
 
-/// A JPEG of the PNG `file`, as Steam serves an icon it took.
 fn served(file: &[u8]) -> Vec<u8> {
     let picture = image::load_from_memory_with_format(file, image::ImageFormat::Png)
         .unwrap()
@@ -732,8 +705,6 @@ fn served(file: &[u8]) -> Vec<u8> {
     bytes.into_inner()
 }
 
-/// Steam's answers to `--imported` in `game`, an [`inn_mod`] whose files are written, once Steam
-/// took them in the import whose images `icons` names: the schema, then each image it serves.
 fn inn_served(game: &Path, icons: [&'static str; 3]) -> Vec<(&'static str, Vec<u8>)> {
     let out = game.join("steam").join("achievements");
     iter::once(("200 OK", inn_schema(icons).as_bytes().to_vec()))
@@ -741,23 +712,18 @@ fn inn_served(game: &Path, icons: [&'static str; 3]) -> Vec<(&'static str, Vec<u
         .collect()
 }
 
-/// The names [`INN_SCHEMA`] gives Steam's images of five floors' icon and the cellar's two, as
-/// the inn's first import made them.
 const FIRST_IMPORT: [&str; 3] = [
     "f895e737db45e18257a61fac5b6d409aa6872b82",
     "41373b0acc59cfbe2c973699975640bc1db1026a",
     "c4d7c246b05fc3bacc39c9106295794b52faee45",
 ];
 
-/// Steam's answers to a check of the inn's records, its icons' images named by `icons`.
 fn inn_checked(icons: [&'static str; 3]) -> Vec<(&'static str, &'static str)> {
     iter::once(("200 OK", inn_schema(icons)))
         .chain(TTI_UNAGGREGATED.into_iter().take(1))
         .collect()
 }
 
-/// An [`inn_mod`] with its files written and `--imported` run once Steam took them in
-/// [`FIRST_IMPORT`], with what `--imported` printed and noted.
 fn inn_imported() -> (tempfile::TempDir, String, String) {
     let game = inn_mod();
     let (written, wrote, why) = write_inn(game.path(), false);
@@ -768,7 +734,6 @@ fn inn_imported() -> (tempfile::TempDir, String, String) {
     (game, said, noted)
 }
 
-/// The receipt in `game`, an [`inn_mod`].
 fn inn_receipt(game: &Path) -> PathBuf {
     game.join("steam")
         .join("achievements")
@@ -1313,8 +1278,6 @@ fn achievements_are_checked_in_each_language_a_catalogue_is_in() {
     assert!(second.contains("l=german"), "{second}");
 }
 
-/// A sheet of steamship's own kind whose texts sit under contexts the game chose, and the German
-/// catalogue that holds them.
 fn named_contexts(files: &Path, description_context: &str) -> (PathBuf, PathBuf) {
     let sheet = files.join("achievements.json");
     fs::write(
@@ -1494,18 +1457,14 @@ fn achievements_json_prints_them_alone_on_standard_output_and_not_with_check() {
     assert!(why.contains("cannot be used with"), "{why}");
 }
 
-/// `GetSchemaForGame` for an app with stats and no achievements.
 const WITH_STATS: &str = r#"{"game": {"availableGameStats": {"stats": [
     {"name": "NumGames", "defaultvalue": 0, "displayName": "Games played"},
     {"name": "AverageSpeed", "defaultvalue": 1.5}
 ]}}}"#;
 
-/// `GetGlobalStatsForGame` refusing a stat it keeps no totals of, as Steam answered for Spacewar,
-/// the stat named as `WITH_STATS` names it.
 const NOT_AGGREGATED: &str =
     r#"{"response":{"result":8,"error":"Stat 'AverageSpeed' is not an aggregated stat"}}"#;
 
-/// `GetGlobalStatsForGame` as Steam answered it for Spacewar, trimmed to one stat.
 const TOTALS: &str =
     r#"{"response":{"globalstats":{"NumGames":{"total":"211140488449"}},"result":1}}"#;
 
@@ -1516,9 +1475,6 @@ fn stats_are_listed_and_checked_only_when_the_file_lists_them() {
     let (host, _requests) = web_api(vec![
         ("200 OK", WITH_STATS),
         ("403 Forbidden", "{}"),
-        // A stat steamship never asked for, as Steam named one for Spacewar: asking again
-        // without it would get the same answer, so totals are given up rather than asked for
-        // without end.
         (
             "200 OK",
             r#"{"response":{"result":8,"error":"Stat 'NumWins' is not an aggregated stat"}}"#,
@@ -1595,7 +1551,6 @@ fn whether_a_stat_is_aggregated_is_checked_against_the_totals_steam_keeps() {
         ("200 OK", NOT_AGGREGATED),
         ("200 OK", TOTALS),
         ("200 OK", WITH_STATS),
-        // As Steam answered for Tidal Mill Inn before its release.
         (
             "200 OK",
             r#"{"response":{"result":24,"error":"Insufficient Privilege"}}"#,
@@ -1677,7 +1632,6 @@ fn a_check_against_an_app_with_nothing_on_steam_says_so_once_for_each_kind_in_an
     ]
     .map(|path| path.to_string_lossy().into_owned());
     let [records, german] = named.each_ref().map(String::as_str);
-    // One answer only: asking for the achievements in German as well would find none.
     let (host, _requests) = web_api(vec![("200 OK", r#"{"game": {}}"#)]);
     let (refused, shown, why) = steamship(
         &["achievements", "1000050", "--check", records, german],
@@ -1770,12 +1724,8 @@ fn a_check_with_drift_in_its_stats_still_says_its_achievements_match() {
     );
 }
 
-/// `GetSchemaForGame` as Steam answered it for Tidal Mill Inn, trimmed to two stats and two
-/// achievements.
 const INN_SCHEMA: &str = r#"{"game":{"gameName":"Tidal Mill Inn","gameVersion":"2","availableGameStats":{"stats":[{"name":"floors","defaultvalue":0,"displayName":"Floodwater held behind the sluice"},{"name":"staff","defaultvalue":0,"displayName":"Staff working the stones"}],"achievements":[{"name":"LONG_JOURNEY","defaultvalue":0,"displayName":"Rising Water","hidden":0,"description":"Bring the millpond up to its brim.","icon":"https://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/1000050/f895e737db45e18257a61fac5b6d409aa6872b82.jpg","icongray":"https://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/1000050/a25a9ca72da3dae23b05f2fb6f712527cf3634d9.jpg"},{"name":"CRAFTED_ALONE","defaultvalue":0,"displayName":"Bushel by Bushel","hidden":0,"description":"Bag a sack of flour by hand.","icon":"https://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/1000050/41373b0acc59cfbe2c973699975640bc1db1026a.jpg","icongray":"https://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/1000050/c4d7c246b05fc3bacc39c9106295794b52faee45.jpg"}]}}}"#;
 
-/// What Steam answers for Tidal Mill Inn when asked for the totals of its stats, which it keeps
-/// none of. It names each in turn.
 const TTI_UNAGGREGATED: [(&str, &str); 2] = [
     (
         "200 OK",
@@ -1787,7 +1737,6 @@ const TTI_UNAGGREGATED: [(&str, &str); 2] = [
     ),
 ];
 
-/// Steam's answers to two checks of Tidal Mill Inn's records.
 fn tti_checked_twice() -> Vec<(&'static str, &'static str)> {
     let once = iter::once(("200 OK", INN_SCHEMA)).chain(TTI_UNAGGREGATED);
     once.clone().chain(once).collect()
@@ -1844,7 +1793,6 @@ fn achievements_saved_from_steam_are_a_file_that_check_finds_steam_matches() {
     assert_eq!(both, Some(2_i32), "{refused}");
     assert!(refused.contains("cannot be used with"), "{refused}");
 
-    // A file kept by hand is never written over, and Steam is not asked.
     let kept = r#"{"achievements": [{"api_name": "LONG_JOURNEY", "name": "Rising Water",
         "icon": "rising.png"}]}"#;
     fs::write(&file, kept).unwrap();
@@ -2003,7 +1951,6 @@ fn records_split_over_several_files_are_checked_as_one_and_none_may_repeat() {
 fn an_achievements_file_that_is_not_one_or_names_another_app_is_refused_before_steam() {
     let home = tempfile::tempdir().unwrap();
     let files = tempfile::tempdir().unwrap();
-    // No stand-in is given: asking Steam would be a failure to reach it, exit 1, not 2.
     let set = [
         ("STEAMSHIP_WEB_API_KEY", KEY),
         ("STEAMSHIP_NO_UPDATE_CHECK", "1"),

@@ -1,11 +1,5 @@
 #!/usr/bin/env bash
-# Puts Microsoft's ConPTY, conpty.dll and OpenConsole.exe, into a folder for one architecture.
-#
 #   bash .github/conpty.sh <x64|arm64> <folder>
-#
-# The package is pinned by version and SHA-256 below. Renovate raises the version and
-# .github/workflows/pins.yml writes the SHA-256. The folder is made if missing and files already
-# in it stay. Stdout stays empty, because the release reads pack.sh's stdout as the archive's name.
 set -euo pipefail
 
 # renovate: datasource=nuget depName=Microsoft.Windows.Console.ConPTY

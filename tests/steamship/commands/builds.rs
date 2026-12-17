@@ -1,5 +1,3 @@
-//! `steamship builds`.
-
 use std::fs;
 use std::iter;
 use std::path::Path;
@@ -143,8 +141,6 @@ fn builds_and_promote_use_the_key_set_and_say_what_steam_answered() {
     );
 }
 
-/// `GetAppBetas` and `GetAppBuilds` as Steam answered them for Falcon Ridge Overseer, the builds
-/// trimmed to two and their depots left out.
 const SAMPLE_BETAS: &str = r#"{"response":{"betas":{"public":{"BuildID":20000001,"Description":"Public default branch","ReqPassword":0,"ReqLocalCS":0},"testing":{"BuildID":20000003,"Description":"0.1.0 (a1b2c3d)","ReqPassword":1,"ReqLocalCS":0}},"result":1,"message":""}}"#;
 const SAMPLE_BUILDS: &str = r#"{"response":{"builds":{"20000003":{"BuildID":20000003,"CreationTime":1791910891,"Description":"0.1.0 a1b2c3d4e5f6","AccountIDCreator":123456789},"20000002":{"BuildID":20000002,"CreationTime":1791906331,"Description":"0.1.0 f6e5d4c3b2a1","AccountIDCreator":123456789}},"result":1,"message":""}}"#;
 
@@ -183,7 +179,6 @@ fn builds_json_prints_the_branches_and_builds_alone_on_standard_output() {
     assert!(!stderr.contains(KEY), "never shown");
 }
 
-/// A home whose saved login is a folder, so that steamcmd's login files cannot be read.
 fn home_with_unreadable_login() -> tempfile::TempDir {
     let home = crate::faked();
     let config = steamcmd::saved_login(home.path(), Platform::THIS);
@@ -363,7 +358,6 @@ fn builds_json_with_no_key_asks_for_none_and_prints_no_json() {
 #[test]
 fn builds_and_promote_that_steam_answers_with_an_error_say_its_status_and_exit_1() {
     let home = tempfile::tempdir().unwrap();
-    // The second answer is for what `builds` asks after a 500: which apps the key holds.
     let (host, _requests) = web_api(vec![
         ("500 Internal Server Error", ""),
         ("500 Internal Server Error", ""),
@@ -410,7 +404,6 @@ fn a_500_about_an_app_the_key_holds_is_said_to_be_an_app_with_no_build_yet() {
         ("200 OK", APPS),
     ]);
     let set = web_api_variables(&host);
-    // As Steam answered for Nocturne's app while no build was live on its default branch.
     let (code, stdout, stderr) = steamship(&["builds", "1000030"], Some(home.path()), &set);
     assert_eq!(code, Some(1_i32), "{stdout}{stderr}");
     assert!(stderr.contains("Steam answered HTTP 500"), "{stderr}");
@@ -421,7 +414,6 @@ fn a_500_about_an_app_the_key_holds_is_said_to_be_an_app_with_no_build_yet() {
         ),
         "{stderr}"
     );
-    // The same answer about an app the key does not hold is left as it came.
     let (other, _, alone) = steamship(&["builds", "480"], Some(home.path()), &set);
     assert_eq!(other, Some(1_i32), "{alone}");
     assert!(alone.contains("Steam answered HTTP 500"), "{alone}");
@@ -561,7 +553,6 @@ fn outside_a_game_a_command_needing_one_says_to_start_one_or_name_the_app() {
         ),
         "{stderr}"
     );
-    // An app named does not stand for a file not named: the game's own is still looked for.
     for args in [
         ["settings"].as_slice(),
         ["settings", "--check"].as_slice(),
@@ -650,8 +641,6 @@ fn a_games_builds_settings_and_promotion_are_asked_for_its_own_app() {
     }
 }
 
-/// A home with a saved login whose steamcmd keeps what it was started with in `args` and shows
-/// no app information.
 fn home_recording_steamcmd() -> tempfile::TempDir {
     let home = faked_with(
         "#!/bin/sh\n\

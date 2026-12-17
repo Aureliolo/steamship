@@ -1,8 +1,3 @@
-//! An app's leaderboards as a file in its repository says they should be, against Steam's.
-//!
-//! Steam makes a leaderboard it lacks as the file has it, but keeps an existing one's settings,
-//! and its scores with them. So one that differs is reported, never changed or made again.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
@@ -12,7 +7,6 @@ use crate::saved::List;
 use crate::show;
 use crate::webapi::Leaderboard;
 
-/// The longest name Steam takes, in bytes.
 const LONGEST: usize = 128;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,8 +24,6 @@ pub enum Period {
 }
 
 impl Period {
-    /// What the game puts after the template's name and an `_`: `20261025` for a day, the ISO
-    /// week `2026W43`, or `202610` for a month, each by the UTC date.
     fn dates(self, suffix: &str) -> bool {
         let digits = |part: &[u8]| part.iter().all(u8::is_ascii_digit);
         let bytes = suffix.as_bytes();
@@ -47,7 +39,6 @@ impl Period {
         }
     }
 
-    /// The bytes the game adds to the template's name, its `_` included.
     const fn added(self) -> usize {
         match self {
             Self::Day => 9,
@@ -57,9 +48,6 @@ impl Period {
     }
 }
 
-/// A games-kit leaderboard record with a `period`: the game makes one board each period, named
-/// after the template and the date, with its sort and display. No board has the template's own
-/// name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Template {
     pub board: Leaderboard,
@@ -82,7 +70,6 @@ pub struct Wanted {
 }
 
 impl Wanted {
-    /// Whether the file holds `name`, as a leaderboard or as one a template makes.
     #[must_use]
     pub fn holds(&self, name: &str) -> bool {
         self.leaderboards
@@ -92,13 +79,7 @@ impl Wanted {
     }
 }
 
-/// Reads the file's `text`.
-///
-/// A list of games-kit's records is read by the `steam` name of those typed `leaderboard`. Other
-/// keys, such as `upload` and `details`, are left alone.
-///
 /// # Errors
-///
 /// When the text is neither, an entry is missing a field or has a bad one, or a name repeats.
 pub fn read(text: &str) -> Result<Listed, String> {
     let file: Value = serde_json::from_str(text).map_err(|error| format!("not JSON: {error}"))?;
@@ -147,17 +128,13 @@ pub fn read(text: &str) -> Result<Listed, String> {
     })
 }
 
-/// What [`saved`] writes, which is all a file it writes over may hold.
 pub const SAVED: [List; 1] = [List {
     key: "leaderboards",
     entry: "leaderboard",
     fields: &["name", "sort", "display", "trusted_writes", "friends_only"],
 }];
 
-/// Written as a file [`read`] reads back as the same boards.
-///
 /// # Errors
-///
 /// When a board has no display type, naming each.
 pub fn saved(app: u32, held: &[Leaderboard]) -> Result<String, String> {
     let undisplayed: Vec<&str> = held
@@ -204,8 +181,6 @@ pub fn saved(app: u32, held: &[Leaderboard]) -> Result<String, String> {
     })
 }
 
-/// The leaderboard `entry`, its name under `named_by`, called `label` in what is wrong with it
-/// until that name is known, with its period when it is a template.
 fn leaderboard(
     entry: &Value,
     label: &str,
@@ -275,7 +250,6 @@ fn leaderboard(
 }
 
 /// # Errors
-///
 /// When two records would write to one board.
 pub fn together(files: Vec<(String, Listed)>) -> Result<Wanted, String> {
     let mut whole = Wanted::default();
@@ -348,8 +322,6 @@ impl fmt::Display for Drift {
     }
 }
 
-/// `held`, Steam's leaderboards for `app`, as `leaderboards --json` prints them: each with the
-/// keys a file gives it and its count of `scores`. A display Steam has none of is null.
 #[must_use]
 pub fn json(app: u32, held: &[Leaderboard]) -> Value {
     let boards: Vec<Value> = held
@@ -368,8 +340,6 @@ pub fn json(app: u32, held: &[Leaderboard]) -> Value {
     serde_json::json!({"app": app, "leaderboards": boards})
 }
 
-/// `leaderboard` as `steamship leaderboards` lists it: its sort, its display, its scores, and
-/// who may write and read them when that is narrowed.
 #[must_use]
 pub fn line(leaderboard: &Leaderboard) -> String {
     let mut line = format!(
@@ -390,7 +360,6 @@ pub fn line(leaderboard: &Leaderboard) -> String {
     line
 }
 
-/// A display type as it is shown: Steam leaves it empty when none was set.
 fn display(display: &str) -> String {
     if display.is_empty() {
         "no display type".to_owned()
@@ -399,8 +368,6 @@ fn display(display: &str) -> String {
     }
 }
 
-/// Every way `held`, Steam's leaderboards, differ from those the file `wants`. A template's own
-/// name is no board, so it is never missing: the game makes each period's board on first use.
 #[must_use]
 pub fn compare(wants: &Wanted, held: &[Leaderboard]) -> Vec<Drift> {
     let mut drift = Vec::new();

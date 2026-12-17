@@ -1,11 +1,7 @@
-//! Branch names. The default branch is `default` on the Steamworks site and in every message of
-//! steamship's, and `public` to the Web API and steamcmd.
-
 use crate::webapi::Branch;
 
 pub const DEFAULT: [&str; 2] = ["default", "public"];
 
-/// What `SetAppBuildLive` takes for the default branch.
 pub const DEFAULT_KEY: &str = "public";
 
 #[must_use]
@@ -15,8 +11,6 @@ pub fn is_default(branch: &str) -> bool {
         .any(|default| branch.eq_ignore_ascii_case(default))
 }
 
-/// Prefers the default branch in either name, then an exact match, then the first ASCII-case match.
-/// Steam keeps `Testing` and `testing` apart, so the exact one must win.
 #[must_use]
 pub fn find<'branches>(branches: &'branches [Branch], name: &str) -> Option<&'branches Branch> {
     if is_default(name) {
@@ -32,7 +26,6 @@ pub fn find<'branches>(branches: &'branches [Branch], name: &str) -> Option<&'br
         })
 }
 
-/// The Web API calls the default branch `public`, where the site shows `default`.
 #[must_use]
 pub fn shown_name(branch: &str) -> &str {
     if is_default(branch) {
@@ -42,7 +35,6 @@ pub fn shown_name(branch: &str) -> &str {
     }
 }
 
-/// `public` for the default branch in either name, any other branch as given.
 #[must_use]
 pub fn key(branch: &str) -> &str {
     if is_default(branch) {

@@ -1,14 +1,6 @@
-//! Valve's `KeyValues` text format, as steamcmd reads build scripts and serves its manifests.
-//!
-//! Build scripts hold Windows paths such as `"..\content\"` that steamcmd reads literally, so a
-//! backslash is an ordinary character and a quoted string ends at the next quote. Anything whose
-//! treatment by steamcmd is unknown (`#include`, `#base`, `[$WIN32]` conditions) is refused.
-
 use std::error::Error;
 use std::fmt;
 
-/// Deeper than any script or manifest nests, and shallow enough that the recursive reader cannot
-/// exhaust the stack on hostile input.
 const MAX_DEPTH: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,7 +21,6 @@ pub struct Pair {
 }
 
 impl Block {
-    /// Keys match regardless of case, as in Valve's reader, and a key may repeat (`FileMapping` does).
     pub fn all<'block>(&'block self, key: &str) -> impl Iterator<Item = &'block Value> {
         self.pairs
             .iter()
@@ -37,7 +28,6 @@ impl Block {
             .map(|pair| &pair.value)
     }
 
-    /// The first value under `key`, which is the one Valve's reader answers with.
     #[must_use]
     pub fn get(&self, key: &str) -> Option<&Value> {
         self.all(key).next()
@@ -80,7 +70,6 @@ impl fmt::Display for ParseError {
 impl Error for ParseError {}
 
 /// # Errors
-///
 /// Anything that is not well-formed `KeyValues`, or that uses a feature this reader refuses.
 pub fn parse(text: &str) -> Result<Block, ParseError> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
@@ -92,9 +81,7 @@ pub fn parse(text: &str) -> Result<Block, ParseError> {
 }
 
 /// # Errors
-///
-/// Text that would not read back as written: a double quote, which the format cannot hold, or
-/// a key that the reader takes for a directive.
+/// Text that would not read back as written.
 pub fn write(block: &Block) -> Result<String, WriteError> {
     let mut out = String::new();
     write_pairs(block, 0, &mut out)?;
@@ -169,8 +156,6 @@ enum Token<'text> {
     End,
 }
 
-/// Reads by narrowing `rest`, the text not yet read, so no position is ever computed and no
-/// index can fall outside the text or inside a character.
 struct Reader<'text> {
     whole: &'text str,
     rest: &'text str,
@@ -250,8 +235,6 @@ impl<'text> Reader<'text> {
                 None => Err(self.error_at(start, "a quoted string is never closed")),
             },
             Some(first) => {
-                // The first character belongs to the token whatever it is, so every read takes
-                // at least one character and the reader always moves on.
                 let tail = chars.as_str();
                 let end = tail
                     .find([' ', '\t', '\r', '\n', '{', '}', '"', '['])

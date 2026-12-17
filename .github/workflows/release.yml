@@ -1,8 +1,7 @@
 name: Release
 
-# The tag is created by the tag workflow with the job token, and an event caused by that token
-# starts no workflow, so a push trigger alone would never fire; the tag workflow dispatches this
-# one on the tag instead. The push trigger stays for a tag pushed by hand.
+# A tag the job token creates starts no workflow, so the tag workflow dispatches this one.
+# The push trigger is for a tag pushed by hand.
 on:
   push:
     tags:
@@ -11,15 +10,11 @@ on:
 
 permissions: {}
 
-# Keyed on the tag rather than the workflow, and never cancelled: two tags are two releases and
-# must both run, while the same tag twice is a re-run that should not race itself.
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  # Building, testing, the SBOM and the signing all happen in release-build.yml, so the identity
-  # Sigstore certifies is those build steps rather than this file's; see there.
   build:
     name: build
     if: github.repository == 'Aureliolo/steamship'
@@ -53,23 +48,15 @@ jobs:
           name: attestations
           path: dist
 
-      # The bytes have moved between jobs twice by now, and they are the bytes the attestation was
-      # made over, so the last thing before publishing is to check they still hash right.
       - name: Verify the checksums once more
         run: |
           set -euo pipefail
           (cd dist && sha256sum --check ./*.sha256)
 
-      # Every file that ships has to verify the way a user will check it, from the file alone,
-      # and has to name release-build.yml at this tag as the builder; otherwise it only looks like
-      # proof.
       - name: Verify the attestations that will ship
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
-        # Eight at a time, against Sigstore's trust root fetched once through its TUF repository:
-        # each verification fetching it for itself took over a minute one after another, and
-        # several at once trip over each other's copy.
         run: |
           set -euo pipefail
           export bundle="dist/steamship-${VERSION}.intoto.jsonl"
@@ -102,8 +89,6 @@ jobs:
           set -euo pipefail
           mapfile -t assets < <(find dist -maxdepth 1 -type f -print | sort)
 
-          # A draft is a release `gh release create` began and did not finish. A draft was never
-          # public, so it is removed and the release made again.
           drop_unfinished_draft() {
             if [ "$(gh release view "${GITHUB_REF_NAME}" --json isDraft --jq .isDraft 2> /dev/null)" = "true" ]; then
               echo "${GITHUB_REF_NAME} has a draft left by an unfinished create; removing it."
@@ -111,10 +96,6 @@ jobs:
             fi
           }
 
-          # A release the tag already carries is taken as done, so the whole run can be re-run
-          # after a later job fails. A published release is immutable, so the way to be
-          # idempotent about it is to confirm it is already right, which means these files and no
-          # others; anything else needs a person.
           already_released() {
             if ! gh release view "${GITHUB_REF_NAME}" > /dev/null 2>&1; then
               return 1
@@ -136,11 +117,6 @@ jobs:
             exit 0
           fi
 
-          # What changed since the last release, one line per pull request: main takes only
-          # squash merges, so each commit's first line is its pull request's title. The pull
-          # requests releasing makes itself, raising the version (release-prepare.yml) and writing
-          # the Homebrew and Scoop files (packages-pr.sh), change nothing for a user and are left
-          # out. No release yet answers an empty list; a request that fails fails the job.
           previous="$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')"
           download="https://github.com/${GH_REPO}/releases/download/${GITHUB_REF_NAME}"
           deb="steamship_${VERSION}-1_amd64.deb"
@@ -169,8 +145,6 @@ jobs:
               '## Changes' \
               ''
             if [[ -n "${previous}" ]]; then
-              # Counted from when the last release's commit reached main, not by comparing tags,
-              # so the notes hold whether or not that tag is an ancestor of this one.
               since="$(gh api "repos/${GH_REPO}/commits/${previous}" --jq '.commit.committer.date')"
               gh api --paginate "repos/${GH_REPO}/commits?sha=${GITHUB_REF_NAME}&since=${since}&per_page=100" \
                 --jq '.[].commit.message | split("\n")[0]' \
@@ -182,8 +156,7 @@ jobs:
             fi
           } > notes.md
 
-          # Asked again after a failure, since GitHub has answered a create with a 500 after
-          # making the draft. What the failed attempt left is looked at first.
+          # GitHub has answered a create with a 500 after making the draft.
           for attempt in 1 2 3; do
             if gh release create "${GITHUB_REF_NAME}" "${assets[@]}" \
               --verify-tag \
@@ -201,8 +174,6 @@ jobs:
           echo "The release could not be created in three attempts." >&2
           exit 1
 
-  # The site, from this tag once its archives are out, so its version, links and command
-  # reference are always the release's own.
   site:
     name: site
     if: github.repository == 'Aureliolo/steamship'
@@ -215,11 +186,6 @@ jobs:
     with:
       publish: true
 
-  # The action as a workflow in a game's repository uses it, from this tag on each system: it
-  # installs the release just published, checked by SHA-256 and attestation, and uploads with a
-  # login handed over. The login is an anonymous one, which Steam refuses a build, so the upload
-  # fails there, which the check reads in the home. That a login handed over reaches Steam's
-  # refusal is checked in CI, with steamship built from source.
   action:
     name: action (${{ matrix.platform }})
     if: github.repository == 'Aureliolo/steamship'
@@ -260,8 +226,7 @@ jobs:
           config="$(printf '"InstallConfigStore"\n{\n}\n' | od -An -tx1 | tr -d ' \n')"
           echo "packed=steamship-login-2:$(date -u +%F):anonymous:${config}" >> "${GITHUB_OUTPUT}"
 
-      # `./` for the action at this tag, as for release-build.yml above: actionlint rejects the
-      # `$/...` form zizmor asks for.
+      # `./` rather than the `$/...` zizmor asks for, which actionlint rejects.
       - name: Upload a preview with the action
         id: action
         continue-on-error: true
@@ -287,7 +252,6 @@ jobs:
             for file in conpty.dll OpenConsole.exe LICENSE-CONPTY; do
               test -f "$(dirname "${program}")/${file}"
             done
-            # Status in a new home exits 3, since nothing is saved there.
             code=0
             status="$(STEAMSHIP_HOME="${RUNNER_TEMP}/console-home" "${program}" status)" || code=$?
             test "${code}" = 3
@@ -297,8 +261,6 @@ jobs:
             "${RUNNER_TEMP}/action-home/apps/480/output"
           test "${OUTCOME}" = failure
 
-  # The formula, the Scoop manifest and the winget manifests for this release. winget gets them
-  # only from winget.yml, dispatched on the tag, so that it is offered the releases chosen.
   packages-write:
     name: packages (write)
     if: github.repository == 'Aureliolo/steamship'
@@ -330,31 +292,23 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # Installed with Homebrew and Scoop from the files just written, before they go near main.
   packages-test:
     name: packages
     if: github.repository == 'Aureliolo/steamship'
     needs: packages-write
     permissions:
       contents: read # Reads the tagged workflow and the published release.
-    # `./` as for release-build.yml above.
     uses: ./.github/workflows/packages.yml # zizmor: ignore[self-repository]
     with:
       files: packages
       tag: ${{ github.ref_name }}
 
-  # The formula and the manifest land on main through a pull request that merges once every
-  # required check has passed, with no one to approve anything. It is opened as the packaging
-  # app because GitHub holds the checks of a pull request opened with the job token until
-  # someone with write access approves them. An installation token lasts an hour, so one is made
-  # for each change, and the waiting in between is done with the job token, which reads only.
   packages-main:
     name: packages (main)
     if: github.repository == 'Aureliolo/steamship'
     needs: [build, packages-test]
     runs-on: ubuntu-26.04
     timeout-minutes: 240
-    # The app's key is a secret of this environment, which only release tags can deploy to.
     environment: packages
     permissions:
       contents: read # Reads the tagged scripts.
@@ -424,8 +378,6 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
-      # Behind when main moved while the checks ran: the branch is brought up to date, which
-      # runs them again.
       - name: Merge it, or bring it up to date
         if: steps.merger.outcome == 'success'
         env:
@@ -460,8 +412,6 @@ jobs:
           PR: ${{ steps.open.outputs.pr }}
         run: .github/packages-pr.sh act "${PR}" clean
 
-      # Main moving twice while the checks ran is left to a re-run of this job, which picks the
-      # pull request up where it is.
       - name: Check it merged
         if: steps.open.outputs.done != 'true'
         env:
@@ -475,10 +425,6 @@ jobs:
             exit 1
           fi
 
-  # crates.io, through trusted publishing: the OIDC token below is the whole credential, and no
-  # crates.io token exists anywhere. A crate nobody has published cannot have a trusted publisher
-  # yet, so the first publish is done by hand and this job only runs once the repository variable
-  # CRATES_IO is set to `publish`, after the publisher is configured.
   crates:
     name: crates
     if: github.repository == 'Aureliolo/steamship' && vars.CRATES_IO == 'publish'
@@ -499,8 +445,6 @@ jobs:
       - name: Install Rust
         run: bash .github/rust-install.sh
 
-      # Before the token exists: packaging builds what would be uploaded, build scripts and all,
-      # while there is no token in reach for any of them.
       - name: Package and check it builds
         run: cargo package --locked
 
@@ -508,8 +452,7 @@ jobs:
         id: auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
 
-      # --no-verify: the package was built above, before the token existed; verifying again here
-      # would run every build script with the token in reach.
+      # Verifying again would run every build script with the token in reach.
       - name: Publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

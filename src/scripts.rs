@@ -1,9 +1,3 @@
-//! Valve's app and depot build scripts, read into what steamship needs from them.
-//!
-//! Paths follow steamcmd, as tried: the app script's `ContentRoot` and depot script names are
-//! relative to the app script, `LocalPath` to the content root, and a depot script's own
-//! `ContentRoot` to the app's, or to the app script when it has none, never to the depot script.
-
 use std::fmt;
 use std::fs;
 use std::io;
@@ -48,13 +42,11 @@ pub struct AppScript {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DepotScript {
-    /// The file the depot is described in: its own script, or the app script when inline.
     pub path: PathBuf,
     pub depot_id: u32,
     pub content_root: PathBuf,
     pub mappings: Vec<FileMapping>,
     pub exclusions: Vec<String>,
-    /// Each `InstallScript`, a path from the content root to a file the depot also maps.
     pub install_scripts: Vec<String>,
 }
 
@@ -66,9 +58,6 @@ pub struct FileMapping {
 }
 
 impl DepotScript {
-    /// Whether the depot ships `file`, as its mappings and exclusions take files from its content
-    /// root, whether or not the file is there yet. The two are compared where they lie, so a link,
-    /// junction or substituted drive in either spelling changes nothing.
     #[must_use]
     pub fn ships(&self, file: &Path) -> bool {
         let root = resolved(&self.content_root);
@@ -131,8 +120,6 @@ impl DepotScript {
             .collect()
     }
 
-    /// A `FileExclusion` with a folder in it is matched against the path from the content root. One
-    /// without is matched against the file name at any depth, as Valve's `"*.pdb"` example is.
     pub(crate) fn excludes(&self, file: &Path) -> bool {
         self.excluded(&self.content_root, file)
     }
@@ -154,8 +141,6 @@ impl DepotScript {
     }
 }
 
-/// `path` with its longest part that exists spelt where it lies, and the rest, which need not
-/// exist yet, kept as written. Two spellings of one place then compare equal.
 fn resolved(path: &Path) -> PathBuf {
     path.ancestors()
         .find_map(|there| {
@@ -189,7 +174,6 @@ impl FileMapping {
         Ok(found)
     }
 
-    /// The local path's folder and file name, split where steamcmd splits them.
     fn split(&self) -> (String, String) {
         let local = native(&self.local_path);
         let (folder, name) = local
@@ -199,7 +183,6 @@ impl FileMapping {
     }
 }
 
-/// None while it names no ID Steamworks gave, as before the app exists, or when it cannot be read.
 #[must_use]
 pub fn app_named(path: &Path) -> Option<u32> {
     read(path)
@@ -213,17 +196,12 @@ pub fn app_named(path: &Path) -> Option<u32> {
 }
 
 /// # Errors
-///
 /// Every problem that stops the scripts being understood, all of them rather than the first.
 pub fn load(path: &Path) -> Result<AppScript, Vec<Problem>> {
     load_in(path, None)
 }
 
-/// Reads the scripts as [`load`] does, with `content_root`, when given, in place of the app
-/// script's `ContentRoot`. A depot's own relative `ContentRoot` then resolves against it.
-///
 /// # Errors
-///
 /// Every problem that stops the scripts from being understood, all of them rather than the first.
 pub fn load_in(path: &Path, content_root: Option<&Path>) -> Result<AppScript, Vec<Problem>> {
     if matches!(fs::metadata(path), Err(error) if error.kind() == io::ErrorKind::NotFound) {
@@ -274,7 +252,6 @@ pub fn load_in(path: &Path, content_root: Option<&Path>) -> Result<AppScript, Ve
 }
 
 /// # Errors
-///
 /// When it does not exist, cannot be read, or is not `KeyValues` text.
 pub fn read(path: &Path) -> Result<Block, Problem> {
     let text = fs::read_to_string(path).map_err(|error| {
@@ -357,7 +334,6 @@ fn depot(
     for exclusion in block.all("FileExclusion") {
         match exclusion {
             Value::Text(pattern) => exclusions.push(pattern.clone()),
-            // Ignoring it would upload the very files it was written to keep out.
             Value::Block(_) => problems.push(Problem::new(
                 &path,
                 "a \"FileExclusion\" is a block, where a pattern belongs",
@@ -438,11 +414,6 @@ fn parent(path: &Path) -> PathBuf {
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
 }
 
-/// Joins a path written in a script onto `base`.
-///
-/// Backslashes are separators elsewhere too, as scripts are usually written on Windows. The result
-/// uses the system's separator, keeps a trailing one, and drops a `..` with the folder before it
-/// where the system would anyway.
 #[must_use]
 pub fn resolve(base: &Path, written: &str) -> PathBuf {
     let native = native(written);
@@ -469,14 +440,11 @@ pub fn resolve(base: &Path, written: &str) -> PathBuf {
     }
 }
 
-/// Windows takes a `..` out with the name before it, whatever is on disk. Elsewhere `..` leads to the
-/// parent of where a symbolic link points, so it cancels only a real folder.
 fn cancels(folder: &Path) -> bool {
     matches!(folder.components().next_back(), Some(Component::Normal(_)))
         && (cfg!(windows) || fs::symlink_metadata(folder).is_ok_and(|found| found.is_dir()))
 }
 
-/// A script path with the host's separator. On Windows both already work.
 #[must_use]
 pub fn native(written: &str) -> String {
     if cfg!(windows) {
@@ -512,8 +480,6 @@ pub(crate) fn walk(
             }
             continue;
         }
-        // The kind above is the entry's own, so a link to a folder is never walked into and a
-        // loop of links cannot make the walk endless. A link to a file counts as that file.
         if path.metadata().map_err(naming(&path))?.is_file()
             && pattern::matches(name, &entry.file_name().to_string_lossy())
         {
@@ -523,7 +489,6 @@ pub(crate) fn walk(
     Ok(())
 }
 
-/// An error that names `path` as what cannot be read, since the system's reason alone does not.
 fn naming(path: &Path) -> impl FnOnce(io::Error) -> io::Error {
     move |error| {
         io::Error::new(

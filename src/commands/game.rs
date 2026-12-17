@@ -1,5 +1,3 @@
-//! The app a command works on: the game the current folder is in, or the one named.
-
 use std::env;
 use std::path::{self, Path, PathBuf};
 use std::process::ExitCode;
@@ -166,7 +164,6 @@ fn held_to(cores: usize) -> Result<String, ExitCode> {
     }
 }
 
-/// A given app is read before the game, so a file given first is told it is no app.
 pub(crate) fn game_for(
     app: Option<&str>,
     own: bool,

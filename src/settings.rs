@@ -1,9 +1,3 @@
-//! The settings made in Steamworks that a build depends on, and a snapshot of them beside the scripts.
-//!
-//! Steam's own bookkeeping and a released app's store details change on Valve's side, so only what
-//! the build sets is kept from `app_info_print`. The snapshot then differs from Steam only when
-//! someone changed the app there.
-
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -20,20 +14,14 @@ pub fn snapshot_beside(script: &Path) -> PathBuf {
         .join(SNAPSHOT)
 }
 
-/// The keys of `common` kept: what the app is, the app a demo or DLC belongs to, and the systems
-/// it runs on.
 const COMMON: [&str; 6] = ["name", "type", "parent", "oslist", "osarch", "osextended"];
 
-/// A demo's type, as `app_info_print` shows it.
 const DEMO: &str = "Demo";
 
-/// The types of app a player launches, whose every system needs a launch option.
 const LAUNCHED: [&str; 2] = ["Game", DEMO];
 
-/// The sections kept whole: how the app installs and launches, and its Steam Cloud.
 const WHOLE: [&str; 2] = ["config", "ufs"];
 
-/// Steam's bookkeeping under `depots` and under each depot, which uploads change.
 const BOOKKEEPING: [&str; 4] = [
     "branches",
     "privatebranches",
@@ -42,7 +30,6 @@ const BOOKKEEPING: [&str; 4] = [
 ];
 
 /// # Errors
-///
 /// As [`release::info_from_console`], in the words of settings.
 pub fn from_console(console: &str, app: u32) -> Result<Block, release::Unread> {
     release::info_from_console(console, app, "settings").map(|shown| kept(&shown))
@@ -105,9 +92,6 @@ fn without_bookkeeping(block: &Block) -> Vec<Pair> {
         .collect()
 }
 
-/// An app with none set up in Steamworks has no `ufs` section, which a snapshot alone cannot tell
-/// from one that left it out. Cloud kept to developers passes every comparison while players have
-/// none.
 #[must_use]
 pub fn cloud(settings: &Block) -> &'static str {
     match settings.block("ufs") {
@@ -120,8 +104,6 @@ pub fn cloud(settings: &Block) -> &'static str {
     }
 }
 
-/// An app has no defaults until they are chosen there, and a Steam Deck gives a demo with none no
-/// input from its controls.
 #[must_use]
 pub fn controls(settings: &Block) -> String {
     let config = |key: &str| settings.block("config")?.text(key);
@@ -174,8 +156,6 @@ pub fn controls(settings: &Block) -> String {
     )
 }
 
-/// The action manifest's path from the install folder, when the Default Controller Configuration
-/// is one the game bundles. Empty when they give none.
 #[must_use]
 pub fn action_manifest(settings: &Block) -> Option<&str> {
     let config = settings.block("config")?;
@@ -183,8 +163,6 @@ pub fn action_manifest(settings: &Block) -> Option<&str> {
     (config.text(controller) == Some(BUNDLED)).then(|| config.text(MANIFEST).map_or("", str::trim))
 }
 
-/// None when it installs on every system or the settings do not show it. A depot another app
-/// shares installs by its own `oslist` too.
 #[must_use]
 pub fn depot_systems(settings: &Block, depot: u32) -> Vec<String> {
     settings
@@ -204,7 +182,6 @@ fn named(choices: &[(&str, &str)], value: &str) -> String {
 }
 
 /// # Errors
-///
 /// A text that the format cannot hold, as [`vdf::write`] says.
 pub fn snapshot(app: u32, settings: &Block) -> Result<String, String> {
     let document = Block {
@@ -220,8 +197,6 @@ pub fn snapshot(app: u32, settings: &Block) -> Result<String, String> {
     ))
 }
 
-/// Why the install folder `settings` names is refused, if it is: a folder of anything but ASCII
-/// letters and digits is one a path, a shell or an installer on some system takes otherwise.
 #[must_use]
 pub fn install_folder(settings: &Block) -> Option<String> {
     let folder = settings.block("config")?.text("installdir")?;
@@ -235,7 +210,6 @@ pub fn install_folder(settings: &Block) -> Option<String> {
     })
 }
 
-/// A demo is an app typed Demo whose base game is the full game.
 #[must_use]
 pub fn demo_of(settings: &Block, app: u32, full: u32) -> Vec<String> {
     let common = settings.block("common");
@@ -289,12 +263,8 @@ const CONTROLS: [(&str, &str, Choices); 2] = [
 
 type Choices = &'static [(&'static str, &'static str)];
 
-/// The value of a default that is the game's own configuration, read from the action manifest
-/// it ships.
 const BUNDLED: &str = "13";
 
-/// The key in `config` of the action manifest's path, which the page sends only for a bundled
-/// Default Controller Configuration.
 const MANIFEST: &str = "steaminputmanifestpath";
 
 const DECK_TOUCHSCREEN: &str = "steamdecktouchscreen";
@@ -316,8 +286,6 @@ const CONTROLLERS: [(u32, &str); 5] = [
     (0xFFF0, "Any Future Devices"),
 ];
 
-/// A demo bundling a configuration of its own has that default whatever the game's is. `settings`
-/// are app `app`'s, and `game` app `full`'s.
 #[must_use]
 pub fn controls_unlike(settings: &Block, app: u32, game: &Block, full: u32) -> Vec<String> {
     let config = |of: &Block, key: &str| {
@@ -349,8 +317,6 @@ pub fn controls_unlike(settings: &Block, app: u32, game: &Block, full: u32) -> V
         .collect()
 }
 
-/// Each system an app the player launches has a depot of its own for, and no launch option runs
-/// on, by its name in `oslist`. None for an app of another type, such as a tool.
 #[must_use]
 pub fn unlaunched(settings: &Block) -> Vec<String> {
     let played = settings
@@ -381,7 +347,6 @@ pub fn unlaunched(settings: &Block) -> Vec<String> {
                 })
                 .collect()
         });
-    // A launch option that names no system runs on every one.
     if options
         .iter()
         .any(|option| systems_of(option.block("config")).is_empty())
@@ -398,10 +363,8 @@ pub fn unlaunched(settings: &Block) -> Vec<String> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Launch {
-    /// Its key under `launch`, by which Steamworks numbers it from 0.
     pub key: String,
     pub executable: String,
-    /// The systems it runs on, by their names in `oslist`. None when it runs on every one.
     pub systems: Vec<String>,
     pub branch: Option<String>,
 }
@@ -437,13 +400,8 @@ pub fn launch_options(settings: &Block) -> Vec<Launch> {
         .collect()
 }
 
-/// The app Steamworks' Common Redistributables are depots of.
 pub const REDISTRIBUTABLES: &str = "228980";
 
-/// Whether a player on `system`, or on any when none, installs content from a depot but `uploaded`.
-///
-/// A Common Redistributable installs outside the install folder, and a DLC's depot only
-/// with the DLC, so neither counts.
 #[must_use]
 pub fn installs_beside(settings: &Block, system: Option<&str>, uploaded: &[u32]) -> bool {
     let Some(depots) = settings.block("depots") else {
@@ -471,8 +429,6 @@ pub fn installs_beside(settings: &Block, system: Option<&str>, uploaded: &[u32])
     })
 }
 
-/// The depots of `depots`, an app build script's, that `settings` do not show as the app's own.
-/// None when they show no depot of its own at all, as before any is published.
 #[must_use]
 pub fn foreign(settings: &Block, depots: &[u32]) -> Vec<u32> {
     let own: Vec<u32> = own_depots(settings).into_iter().map(|(id, _)| id).collect();
@@ -486,8 +442,6 @@ pub fn foreign(settings: &Block, depots: &[u32]) -> Vec<u32> {
         .collect()
 }
 
-/// The app's own depots by their IDs, without those another app's, such as a Common
-/// Redistributable, mounts.
 fn own_depots(settings: &Block) -> Vec<(u32, &Block)> {
     settings.block("depots").map_or_default(|listed| {
         listed
@@ -515,7 +469,6 @@ fn systems_of(config: Option<&Block>) -> Vec<String> {
 }
 
 /// # Errors
-///
 /// When the text is not one block named by an app ID, or names another app.
 pub fn read(text: &str, app: u32) -> Result<Block, String> {
     let document = vdf::parse(text).map_err(|error| error.to_string())?;
@@ -564,8 +517,6 @@ impl fmt::Display for Drift {
     }
 }
 
-/// Every way `steam` differs from the `file`: each of the file's keys in its order, then those
-/// only Steam has, in Steam's. Keys match regardless of case, as Valve's reader matches them.
 #[must_use]
 pub fn compare(file: &Block, steam: &Block) -> Vec<Drift> {
     let mut drift = Vec::new();
@@ -785,8 +736,6 @@ mod tests {
 
     #[test]
     fn a_configuration_the_game_bundles_is_said_with_its_manifest_and_the_controllers_opted_in() {
-        // As Steamworks keeps them once a Custom Configuration is saved with every controller
-        // opted in.
         let bundled = controlled(&[
             ("steamcontrollertemplateindex", "13"),
             ("steamcontrollertouchtemplateindex", "8"),
@@ -1135,8 +1084,6 @@ mod tests {
                 .and_again(),
             "steamcmd printed no settings for app 1000010. Run the command again"
         );
-        // As steamcmd printed an app ID the build account holds nothing for, which another run
-        // would print again.
         assert_eq!(
             from_console(
                 "AppID : 3999999, change number : 1/1, last change : Thu Jan  1 01:00:00 1970 \n\

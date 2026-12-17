@@ -1,6 +1,3 @@
-//! The files Steamworks' achievement editor imports under Bulk Import/Export, written from an
-//! app's achievements as [`achievements::together`](crate::achievements::together) reads them.
-
 use std::iter;
 use std::mem;
 
@@ -8,7 +5,6 @@ use crate::achievements::{Listed, Wanted};
 use crate::digest;
 use crate::webapi::Achievement;
 
-/// Worded as the editor exports them.
 const DEFINED: [&str; 8] = [
     "api_name (required, unique; the name your game passes to the API)",
     "setid (optional; the id of a set that already exists)",
@@ -40,10 +36,8 @@ const LOCALISATION: &str = "achievements-localization.csv";
 
 const SET_NAMES: &str = "achievement-sets-localization.csv";
 
-/// The ending of the icon shown once an achievement is unlocked.
 const ACHIEVED: &str = "_ACHIEVED.png";
 
-/// The ending of the icon shown while an achievement is locked.
 const UNACHIEVED: &str = "_UNACHIEVED.png";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,8 +48,6 @@ pub struct Tables {
 }
 
 impl Tables {
-    /// The tables in the order they are written and listed: the definitions, the localisation,
-    /// then the sets' names when there are sets.
     pub fn files(&self) -> impl Iterator<Item = &Table> {
         [&self.definitions, &self.localisation]
             .into_iter()
@@ -63,8 +55,6 @@ impl Tables {
     }
 }
 
-/// Without translations the texts are the English ones alone. A set's name is English alone
-/// unless its translations were read.
 #[must_use]
 pub fn tables(app: u32, listed: &Listed) -> Tables {
     let mut definitions = row(DEFINED);
@@ -166,8 +156,6 @@ fn definition(wanted: &Wanted) -> String {
     ])
 }
 
-/// Each achievement whose progress bar the definitions `after` give otherwise than `before` did,
-/// both as [`tables`] writes them: its API name, and its bar in each as the editor shows it.
 #[must_use]
 pub fn rebarred(before: &str, after: &str) -> Vec<(String, String, String)> {
     let was = progress_bars(before);
@@ -180,8 +168,6 @@ pub fn rebarred(before: &str, after: &str) -> Vec<(String, String, String)> {
         .collect()
 }
 
-/// Each achievement in both whose English name, English description or progress bar stat changed, with
-/// its API name. The tables are as [`tables`] writes them.
 #[must_use]
 pub fn reworded(
     (defined_before, localised_before): (&str, &str),
@@ -206,7 +192,6 @@ pub fn reworded(
         .collect()
 }
 
-/// An achievement the definitions do not name is left out.
 fn meanings(definitions: &str, localisation: &str) -> Vec<(String, [String; 3])> {
     let records = records(localisation);
     let english = records
@@ -252,8 +237,6 @@ fn records_of(definitions: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The records of a table [`row`] wrote, each a list of its fields: a field in quotes may hold a
-/// comma, a line break or a doubled quote.
 fn records(text: &str) -> Vec<Vec<String>> {
     let mut records = Vec::new();
     let mut record = Vec::new();
@@ -280,8 +263,6 @@ fn records(text: &str) -> Vec<Vec<String>> {
     records
 }
 
-/// Each achievement in `definitions` and its progress bar, as the editor shows it: the stat it
-/// counts and the values it runs between, or "no progress bar".
 fn progress_bars(definitions: &str) -> Vec<(String, String)> {
     records(definitions)
         .into_iter()
@@ -300,8 +281,6 @@ fn progress_bars(definitions: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The name the editor puts the icon of the achievement `api_name` on it by: the one shown once
-/// it is unlocked, or while it is `locked`.
 #[must_use]
 pub fn icon_name(api_name: &str, locked: bool) -> String {
     let ending = if locked { UNACHIEVED } else { ACHIEVED };
@@ -323,7 +302,6 @@ impl Icon {
         digest::sha256(&mut bytes).map_or_else(|_| String::new(), |sum| digest::hex(&sum))
     }
 
-    /// Empty when the achievement has none.
     #[must_use]
     pub fn on_steam<'held>(&self, held: &'held [Achievement]) -> &'held str {
         held.iter()
@@ -338,8 +316,6 @@ impl Icon {
     }
 }
 
-/// Whether the file `name` is of a kind written for `app`, so that one left in the folder from
-/// an achievement since removed is found.
 #[must_use]
 pub fn written_for(app: u32, name: &str) -> bool {
     [DEFINITIONS, LOCALISATION, SET_NAMES]
@@ -349,8 +325,6 @@ pub fn written_for(app: u32, name: &str) -> bool {
         || name.ends_with(UNACHIEVED)
 }
 
-/// The `fields` as a line of CSV, each quoted only when it holds a comma, a quote or a line
-/// break, as the editor's own export does.
 fn row<'field>(fields: impl IntoIterator<Item = &'field str>) -> String {
     let mut line = String::new();
     for (index, field) in fields.into_iter().enumerate() {

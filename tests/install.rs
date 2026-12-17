@@ -1,5 +1,3 @@
-//! Installing steamcmd from packages built here, fetched by copying, so every path the installer
-//! can take is exercised without Valve's CDN.
 use std::cell::Cell;
 use std::fs::{self, File};
 use std::io::Write as _;
@@ -97,8 +95,6 @@ fn changes(result: Result<Outcome, Error>) -> Vec<String> {
     }
 }
 
-/// A stand-in for steamcmd. Its program is not called `.exe`: on Windows an installed `.exe` must
-/// carry Valve's signature, which nothing built here can, and that check has tests of its own.
 fn steamcmd(setup: &Setup) -> Manifest {
     let tool = setup.package(
         "steamcmd_test",
@@ -109,7 +105,6 @@ fn steamcmd(setup: &Setup) -> Manifest {
     );
     let data = setup.package(
         "steamcmd_public_all",
-        // Valve's zips list their folders as entries of their own, as this one does.
         &[
             ("public/", Entry::Folder),
             ("public/strings.txt", Entry::File(b"text")),
@@ -511,8 +506,6 @@ fn a_recorded_link_that_is_not_there_is_named() {
     );
 }
 
-/// Unix does it with permissions, for a user who is not root. Windows holds the file open and
-/// shares it with nobody, as a virus scanner or an open editor does.
 struct Kept {
     #[cfg(unix)]
     path: PathBuf,
@@ -547,7 +540,6 @@ impl Drop for Kept {
     fn drop(&mut self) {
         use std::os::unix::fs::PermissionsExt as _;
 
-        // Put back, so the temporary folder can be cleaned up after the test.
         let folder = self.path.parent().unwrap();
         fs::set_permissions(folder, fs::Permissions::from_mode(0o700)).unwrap();
         fs::set_permissions(&self.path, fs::Permissions::from_mode(0o600)).unwrap();

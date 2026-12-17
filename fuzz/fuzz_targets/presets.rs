@@ -1,5 +1,3 @@
-//! Any text is read as Godot's export presets without a panic, never as more presets than it
-//! has sections for, and with each custom feature split, trimmed and not empty.
 #![no_main]
 
 use std::path::Path;

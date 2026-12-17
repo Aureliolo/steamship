@@ -1,5 +1,3 @@
-//! `steamship status`: what is set up, and whether Steam takes the saved login.
-
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -160,7 +158,6 @@ pub(crate) fn check_saved_login(
     };
     let redactor = before.and(Redactor::for_home(&home).map_err(|error| fail(&error, FAILED))?);
     let console = redactor.redact(&finished.output);
-    // Judged as steamcmd wrote it. The console is redacted only to be dumped.
     let judged =
         conversation::judge_login(finished.code, &String::from_utf8_lossy(&finished.output));
     let took = show::took(spinner.elapsed());

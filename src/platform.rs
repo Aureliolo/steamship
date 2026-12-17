@@ -1,6 +1,3 @@
-//! Which system this is, as a value rather than a compile-time switch, so that what differs
-//! between systems is ordinary code every system's tests can reach.
-
 use std::error;
 use std::ffi::OsString;
 use std::fmt;
@@ -24,7 +21,6 @@ impl Platform {
         Self::Linux
     };
 
-    /// The name Valve's steamcmd manifests use for this system.
     #[must_use]
     pub const fn manifest_name(self) -> &'static str {
         match self {
@@ -35,7 +31,6 @@ impl Platform {
     }
 
     /// # Errors
-    ///
     /// When neither `STEAMSHIP_HOME` nor the variable the default is built from is set.
     pub fn home<Lookup>(self, lookup: Lookup) -> Result<PathBuf, HomeError>
     where

@@ -1,5 +1,3 @@
-//! `steamship branch`.
-
 use std::time::Duration;
 
 use crate::{DESCRIBED, KEY, UPDATED, steamship, web_api, web_api_variables};
@@ -43,7 +41,6 @@ fn a_branch_is_described_only_when_its_description_differs() {
         "{setting}"
     );
 
-    // Already so: nothing is sent, which the stand-in's next answer being a listing shows.
     let (same, said, _) = steamship(
         &["branch", "1000010", "testing", "--description", "test1"],
         Some(home.path()),
@@ -140,7 +137,6 @@ fn a_branch_named_in_another_case_is_described_under_steams_name() {
 #[test]
 fn the_default_branch_is_described_in_steamworks_and_a_refusal_says_steams_reason() {
     let home = tempfile::tempdir().unwrap();
-    // No stand-in for the first: the default branch is refused before Steam is asked.
     let (code, _, stderr) = steamship(
         &["branch", "1000010", "default", "--description", "x"],
         Some(home.path()),

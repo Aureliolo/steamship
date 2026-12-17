@@ -1,6 +1,3 @@
-//! A game's folder of scripts and content, at a path with spaces and brackets the way a Steam
-//! library's or a build worktree's can have.
-
 use std::fs;
 use std::path::PathBuf;
 
@@ -18,7 +15,6 @@ impl Default for Project {
 
 impl Project {
     /// # Panics
-    ///
     /// Fails the test.
     #[must_use]
     pub fn new() -> Self {
@@ -29,7 +25,6 @@ impl Project {
     }
 
     /// # Panics
-    ///
     /// Fails the test.
     #[must_use]
     pub fn file(&self, relative: &str, contents: &[u8]) -> PathBuf {

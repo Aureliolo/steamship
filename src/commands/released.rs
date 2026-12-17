@@ -1,5 +1,3 @@
-//! Whether the build account sees an app unreleased, which holds back what steamship does to a released one.
-
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -30,7 +28,6 @@ pub(crate) fn app_info(
         }
     };
     let redactor = before.and(Redactor::for_home(home).map_err(|error| fail(&error, FAILED))?);
-    // Judged as steamcmd wrote it, and read as a block of settings with its secrets taken out.
     match conversation::judge_login(finished.code, &String::from_utf8_lossy(&finished.output)) {
         conversation::Login::Taken => Ok((
             String::from_utf8_lossy(&redactor.redact_secrets(&finished.output)).into_owned(),
@@ -43,8 +40,6 @@ pub(crate) fn app_info(
     }
 }
 
-/// A build live on a released app's default branch is the one its players get, and Valve then
-/// asks for a Steam Mobile confirmation, given in Steamworks.
 pub(crate) const DEFAULT_RELEASED: (&str, &str) = (
     "its default branch is set live in Steamworks, where Valve asks for a Steam Mobile \
      confirmation",

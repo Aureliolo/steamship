@@ -44,7 +44,6 @@ jobs:
         with:
           category: /language:${{ matrix.language }}
 
-  # Every commit on main gets this check, which a release waits for on the commit it is cut from.
   passed:
     name: codeql passed
     if: always()

@@ -1,5 +1,3 @@
-//! `steamship self check`: this binary against its release.
-
 use std::env;
 use std::fs;
 use std::process::ExitCode;

@@ -1,9 +1,3 @@
-//! What Steam's public store page shows of an app in each language: its system requirements.
-//!
-//! Steam shows them in its store's app details, as HTML, once the store page is public, Coming
-//! Soon included, and nowhere a program can read before. Steam rewrites the parts of a requirement
-//! given as a choice or an amount, so only those typed as text are compared word for word.
-
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -22,11 +16,8 @@ const PLATFORMS: [(&str, &str); 3] = [
 
 const TIERS: [(&str, &str); 2] = [("min", "minimum"), ("rec", "recommended")];
 
-/// The fields the store page repeats as typed. It writes memory and storage with their units, the
-/// DirectX version as "Version 11" and VR support as its own words, each in the page's language.
 const TYPED: [&str; 5] = ["osversion", "processor", "graphics", "soundcard", "notes"];
 
-/// The size an answer has to stay under to be read. Steam's app details run to tens of kilobytes.
 const LIMIT: u64 = 8 * 1024 * 1024;
 
 pub type Shown = BTreeMap<(String, String), Vec<String>>;
@@ -57,10 +48,7 @@ impl Storefront {
         }
     }
 
-    /// `language` is Steam's name for it, such as `german`. `None` while Steam shows no public page.
-    ///
     /// # Errors
-    ///
     /// When the store cannot be reached or answers with anything but app details.
     pub fn requirements(&self, app: u32, language: &str) -> Result<Option<Shown>, String> {
         let started = Instant::now();
@@ -95,10 +83,7 @@ fn unread(error: &ureq::Error) -> String {
     )
 }
 
-/// `None` when the app details say there is no public page.
-///
 /// # Errors
-///
 /// When `body` is not app details for `app`.
 pub fn shown(body: &str, app: u32) -> Result<Option<Shown>, String> {
     let unread = || format!("Steam's store answered with no details of app {app}");
@@ -124,8 +109,6 @@ pub fn shown(body: &str, app: u32) -> Result<Option<Shown>, String> {
     Ok(Some(found))
 }
 
-/// Each line of a list of requirements as the store page marks it up, without its label:
-/// `<li><strong>OS:</strong> Windows 10<br></li>` is `Windows 10`.
 #[must_use]
 pub fn lines(html: &str) -> Vec<String> {
     html.split("<li>")
@@ -201,8 +184,6 @@ pub fn holds(shown: &Shown, wanted: &Requirement) -> bool {
 mod tests {
     use super::*;
 
-    /// Steam's app details in German, cut to the requirements, each list copied from the store's
-    /// answer for a public game. Linux's is the one a Coming Soon page with none typed shows.
     const DETAILS: &str = r#"{"1000010":{"success":true,"data":{"type":"game","name":"Sample",
         "pc_requirements":{"minimum":"<strong>Mindestanforderungen:</strong><br><ul class=\"bb_ul\"><li>Setzt 64-Bit-Prozessor und -Betriebssystem voraus<br></li><li><strong>Betriebssystem:</strong> Windows 10<br></li><li><strong>Prozessor:</strong> 2 GHz Intel Dual Core 64-bit Processor<br></li><li><strong>Arbeitsspeicher:</strong> 4 GB RAM<br></li><li><strong>Grafik:</strong> NVIDIA &amp; AMD (1GB VRAM)<br></li><li><strong>DirectX:</strong> Version 11<br></li></ul>",
         "recommended":"<strong>Empfohlen:</strong><br><ul class=\"bb_ul\"><li>Setzt 64-Bit-Prozessor und -Betriebssystem voraus<br></li><li><strong>Betriebssystem:</strong> Windows 10 64-bit<br></li><li><strong>Prozessor:</strong> Intel i7 8700K / AMD r5 3600<br></li></ul>"},

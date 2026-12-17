@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# A stand-in for steamship, for action-run-test.sh. It prints what it was started with, one fact
-# per line, and exits with FAKE_EXIT. The login and the key are shown only as whether they equal
-# WANT_LOGIN and WANT_KEY, so no secret reaches a log.
 set -euo pipefail
 
 for argument in "$@"; do

@@ -1,6 +1,3 @@
-//! SHA-256 of whatever passes through a writer, so a file is hashed as it is copied rather than
-//! read twice.
-
 use std::fmt::Write as _;
 use std::io::{self, Read, Write};
 
@@ -41,7 +38,6 @@ where
 }
 
 /// # Errors
-///
 /// When reading fails.
 pub fn sha256<Reader>(reader: &mut Reader) -> io::Result<[u8; 32]>
 where
@@ -54,7 +50,6 @@ where
 
 #[must_use]
 pub fn hex(digest: &[u8]) -> String {
-    // Writing to a String cannot fail, so the empty fallback is never taken.
     digest
         .iter()
         .try_fold(String::new(), |mut out, byte| {
@@ -63,7 +58,6 @@ pub fn hex(digest: &[u8]) -> String {
         .unwrap_or_default()
 }
 
-/// Exactly 64 hexadecimal digits, as 32 bytes.
 #[must_use]
 pub fn from_hex(text: &str) -> Option<[u8; 32]> {
     if text.len() != 64 {
@@ -74,7 +68,6 @@ pub fn from_hex(text: &str) -> Option<[u8; 32]> {
 
 #[must_use]
 pub fn bytes_from_hex(text: &str) -> Option<Vec<u8>> {
-    // An odd count would leave a last pair of one digit, which parses.
     if !text.len().is_multiple_of(2) || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
     }

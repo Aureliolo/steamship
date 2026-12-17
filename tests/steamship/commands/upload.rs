@@ -241,7 +241,6 @@ const BUILT_THEN_FAILED: &str = "#!/bin/sh\n\
     echo 'ERROR! Failed to set build live on branch testing'\n\
     exit 6\n";
 
-/// A steamcmd whose build Steam keeps but will not set live: no build ID, only "Failed to commit build".
 const COMMIT_REFUSED: &str = "#!/bin/sh\n\
     output=\"$HOME/apps/1000/output\"\n\
     mkdir -p \"$output\"\n\
@@ -286,7 +285,6 @@ fn an_upload_with_a_key_at_hand_is_confirmed_live_on_its_branch_or_fails() {
         "{stdout}"
     );
 
-    // Steam shows the build it had until the new one shows, as it may just after setting it.
     let (late, _late_asked) = web_api(vec![
         ("200 OK", BETAS),
         ("200 OK", testing_live(7)),
@@ -304,7 +302,6 @@ fn an_upload_with_a_key_at_hand_is_confirmed_live_on_its_branch_or_fails() {
         "{late_out}"
     );
 
-    // Steam goes on showing another build, however often it is asked.
     let (other, _asked) = web_api(vec![
         ("200 OK", BETAS),
         ("200 OK", BETAS),
@@ -348,9 +345,6 @@ fn a_secret_in_steams_answer_to_the_check_of_what_is_live_is_hidden() {
     .unwrap();
     let (_project, script) = project(true);
     let answer = format!(r#"{{"response": {{"message": "{token}"}}}}"#);
-    // The first answer is for the check of the branch before the upload, the second for the apps
-    // the key holds, which that check asks after a 500, and the third for the check of what is
-    // live after the upload.
     let (host, _requests) = web_api(vec![
         ("500 Internal Server Error", answer.clone()),
         ("500 Internal Server Error", answer.clone()),
@@ -393,7 +387,6 @@ fn an_upload_asked_for_default_too_is_set_live_there_while_steam_shows_the_app_u
         &[("STEAMSHIP_WEB_API_KEY", KEY), (STAND_IN, &host)],
     );
     assert_eq!(code, Some(0_i32), "{stdout}{stderr}");
-    // One login: the build's own run asks whether the app is released.
     let runs = fs::read_to_string(home.path().join("runs")).unwrap();
     assert_eq!(runs.lines().count(), 1, "{runs}");
     assert!(
@@ -428,7 +421,6 @@ fn assert_default_left(steamcmd: &str, why: &str) {
     let home = faked_with(steamcmd);
     saved_login(home.path());
     let (_project, script) = project(true);
-    // Only what the upload asks of Steam either way: a third request would fail the run.
     let (host, _requests) = web_api(vec![("200 OK", BETAS), ("200 OK", testing_live(4242))]);
     let (code, stdout, stderr) = upload(
         &script,
@@ -466,7 +458,6 @@ fn an_upload_asked_for_default_too_once_steam_shows_the_app_released_goes_to_its
     let home = faked_with(&released_as("released"));
     saved_login(home.path());
     let (_project, script) = project(true);
-    // Only what the upload asks of Steam either way: a third request would fail the run.
     let (host, requests) = web_api(vec![("200 OK", BETAS), ("200 OK", testing_live(4242))]);
     let (code, stdout, stderr) = upload(
         &script,
@@ -635,7 +626,6 @@ fn an_upload_to_an_app_with_no_branch_yet_goes_live_on_default_alone_and_says_ho
         "{setting}"
     );
 
-    // Without --default the build is live nowhere, which the upload fails on.
     let (alone, _asked) = web_api(vec![
         ("500 Internal Server Error", ""),
         ("200 OK", HOLDS_1000),
@@ -695,7 +685,6 @@ fn failing_then_built(fail: &str, failing: u32) -> String {
     )
 }
 
-/// Fails as steamcmd does when the CDN does not yet serve the branch's last manifest, named at `cdn`.
 fn unserved_then_built(cdn: &str, failing: u32) -> String {
     let manifest = format!(
         "{}/depot/1001/manifest/6076939079705630407/5/7060534466868254360",
@@ -711,7 +700,6 @@ fn unserved_then_built(cdn: &str, failing: u32) -> String {
     )
 }
 
-/// Fails as steamcmd does when it reached Steam but not its build server.
 fn unconnected_then_built(failing: u32) -> String {
     failing_then_built(UNCONNECTED, failing)
 }
@@ -720,7 +708,6 @@ const UNCONNECTED: &str = "echo '[2026-10-12 15:35:56]: Building depot 1001...'\
     echo '[2026-10-12 15:35:56]: ERROR! Failed to initialize build on server (No Connection) '\n\
     echo '[2026-10-12 15:35:56]: ERROR! Build for depot 1001 failed : Failure' > \"$output/app_build_1000.log\"\n";
 
-/// Fails as steamcmd does when Steam drops it before it logged in.
 fn disconnected_then_built(failing: u32) -> String {
     failing_then_built(
         "echo 'Waiting for user info...'\n\
@@ -730,7 +717,6 @@ fn disconnected_then_built(failing: u32) -> String {
     )
 }
 
-/// Fails as steamcmd does when Steam sends it no client config.
 fn no_client_config_then_built(failing: u32) -> String {
     failing_then_built(
         "echo 'Waiting for client config...ERROR! Info request for AppId 7 returned error Timeout.'\n\
@@ -891,7 +877,6 @@ fn an_upload_with_json_prints_only_what_came_of_it_on_standard_output() {
     );
     assert_eq!(code, Some(0_i32), "{stdout}{stderr}");
     let mut summary = summary_of(&stdout);
-    // The description names the commit the test's repository is at, which differs each run.
     let description = summary
         .as_object_mut()
         .and_then(|fields| fields.remove("description"));
@@ -921,7 +906,6 @@ fn an_upload_with_json_prints_only_what_came_of_it_on_standard_output() {
 
 #[test]
 fn an_upload_with_json_draws_its_spinner_on_the_terminal_standard_error_is() {
-    // Slow enough that the spinner is drawn before the upload ends.
     let home = faked_with(&format!("{BUILT}sleep 1\n"));
     let (folder, script) = project(true);
     let summary = folder.path().join("summary.json");
@@ -932,7 +916,6 @@ fn an_upload_with_json_draws_its_spinner_on_the_terminal_standard_error_is() {
         summary.display()
     );
     let mut session = Session::start(&line, home.path());
-    // Drawn with how long it has been, where elsewhere it would be written once, ending "...".
     session.wait_for(" uploading 0 s");
     session.wait_for("exited 0");
     let seen = session.seen();
@@ -1194,7 +1177,6 @@ fn a_build_up_before_steamcmd_altered_itself_says_so_as_json() {
         "{message}"
     );
 
-    // A dry run holds nothing on Steam, so the fault is the failure.
     let preview = leaking_with("echo >> \"$0\"");
     let (earlier, said, errors) = upload(
         &script,
@@ -1429,7 +1411,6 @@ fn an_upload_built_then_failed_keeps_its_build_id_and_shows_steams_logs_in_actio
     );
 }
 
-/// Hangs after failing to reach the build server: a run that ended so would be run again, were steamship not told to stop.
 #[cfg(unix)]
 const HUNG: &str = "#!/bin/sh\n\
     echo ran >> \"$HOME/runs\"\n\
@@ -1589,8 +1570,6 @@ fn upload_runs_check_first_and_exits_2_on_a_refusal() {
     assert!(failure(&stderr).starts_with("refused: "), "{stderr}");
 }
 
-/// A home whose steamcmd prints [`SECRETS`] from its login files into its console and build log.
-/// `STEAMSHIP_FAKE_LOGGED_OUT` makes it report no login, `STEAMSHIP_FAKE_FAIL` a refused build.
 fn leaking() -> tempfile::TempDir {
     leaking_with("")
 }
@@ -2098,7 +2077,6 @@ fn signal(which: &str, pid: &str) -> bool {
     .success()
 }
 
-/// Bits of the masks Linux shows a process's signals in: signal n is bit n - 1.
 #[cfg(target_os = "linux")]
 const HANGUP: u64 = 0x1;
 #[cfg(target_os = "linux")]
@@ -2108,7 +2086,6 @@ const TERMINATE: u64 = 0x4000;
 #[cfg(target_os = "linux")]
 const ENDING: u64 = HANGUP | INTERRUPT | TERMINATE;
 
-/// Read directly: whether an early signal meets steamship's handler or the default is a race that a test only sending signals could lose.
 #[cfg(target_os = "linux")]
 fn ending_signals(pid: u32) -> (u64, u64) {
     let status = fs::read_to_string(format!("/proc/{pid}/status")).unwrap();
@@ -2123,7 +2100,6 @@ fn ending_signals(pid: u32) -> (u64, u64) {
     (mask("SigCgt:"), mask("SigIgn:"))
 }
 
-/// Returned once steamcmd has started, with the folders the upload uses, which must outlive it.
 #[cfg(unix)]
 fn uploading(launcher: Option<&str>) -> (Child, String, tempfile::TempDir, tempfile::TempDir) {
     let home = faked_with("#!/bin/sh\necho $$ > \"$HOME/steamcmd.pid\"\nexec sleep 60\n");
@@ -2214,7 +2190,6 @@ fn pushed_ungreen(root: &Path, message: &str) {
 fn a_game_naming_a_green_branch_is_refused_unless_origin_holds_its_commit_there() {
     let (_temp, root) = pushed_game(Some("green = \"green\"\n"));
     git(&root, &["push", "--quiet", "origin", "--delete", "green"]);
-    // A version of noughts is refused after the green check, so nothing is built or sent.
     let ran = |args: &[&str]| {
         let (code, stdout, stderr) = in_game(&root, args);
         assert_eq!(code, Some(2_i32), "{args:?}: {stdout}{stderr}");
@@ -2269,7 +2244,6 @@ fn a_game_ships_green_s_tip_behind_main_but_no_older_green_commit() {
     let tested = head(&root);
     pushed_ungreen(&root, "Main moves past green");
     git(&root, &["checkout", "--quiet", "--detach", &tested]);
-    // A version of noughts is refused after the commit and green checks, so nothing is built.
     let (shown, why) = refused_for(&["upload", "--version", "0.0.0"]);
     assert!(
         shown.contains("asking origin for its default branch...")
@@ -2301,7 +2275,6 @@ fn a_game_ships_green_s_tip_behind_main_but_no_older_green_commit() {
         "an older green commit is refused, --allow-ungreen or not: {older_why}"
     );
 
-    // Green's tip ships only once main has it in its history.
     commit(&root, "A commit on green alone");
     let aside = head(&root);
     git(
@@ -2332,7 +2305,6 @@ fn a_game_ships_green_s_tip_behind_main_but_no_older_green_commit() {
 #[test]
 fn a_game_naming_no_green_branch_ships_only_main_s_tip() {
     let (_temp, root) = pushed_game(None);
-    // The fixture's origin has a green branch, which a game that names none does not ship from.
     let tested = head(&root);
     pushed_ungreen(&root, "Main moves past green");
     let moved = head(&root);
@@ -2359,7 +2331,6 @@ fn green_s_tip_is_refused_while_a_build_it_lacks_is_live() {
     pushed_ungreen(&root, "A hotfix");
     let hotfix = head(&root);
     git(&root, &["checkout", "--quiet", "--detach", &tested]);
-    // Abbreviated as Git abbreviates in the build's description.
     let abbreviated = |commit: &str| commit.get(..9).unwrap().to_owned();
     let asked = |betas: String, builds: String| {
         let (host, _requests) = web_api(vec![("200 OK", betas), ("200 OK", builds)]);
@@ -2379,7 +2350,6 @@ fn green_s_tip_is_refused_while_a_build_it_lacks_is_live() {
         )
     };
 
-    // The game is unreleased, so its upload goes live on default too.
     let (default_code, default_out, default_why) = asked(
         r#"{"response": {"result": 1, "betas": {"public": {"BuildID": 4242}, "testing": {"BuildID": 4300}}}}"#
             .to_owned(),
@@ -2431,7 +2401,6 @@ fn green_s_tip_is_refused_while_a_build_it_lacks_is_live() {
         "{both}{both_why}"
     );
 
-    // A live build that cannot be compared refuses the commit as one it lacks would.
     let refused_for = |(exit, shown, why): (Option<i32>, String, String), said: &str| {
         assert_eq!(exit, Some(2_i32), "{shown}{why}");
         assert!(
@@ -2466,7 +2435,6 @@ fn green_s_tip_ships_with_nothing_live_and_is_refused_while_steam_cannot_say() {
     pushed_ungreen(&root, "Main moves past green");
     git(&root, &["checkout", "--quiet", "--detach", &tested]);
 
-    // A branch the upload does not set live holds nothing up.
     let (elsewhere, _elsewhere_asked) = web_api(vec![(
         "200 OK",
         r#"{"response": {"result": 1, "betas": {"friends": {"BuildID": 4100, "ReqPassword": 1}}}}"#
@@ -2482,7 +2450,6 @@ fn green_s_tip_ships_with_nothing_live_and_is_refused_while_steam_cannot_say() {
         "{unheld}{unheld_why}"
     );
 
-    // Steam's answer while nothing is live on default, which hides any other branch.
     let (unlisting, _requests) = web_api(vec![
         ("500 Internal Server Error", String::new()),
         (
@@ -2526,7 +2493,6 @@ fn green_s_tip_is_refused_in_steam_s_words_and_offered_a_retry_only_for_what_may
     pushed_ungreen(&root, "Main moves past green");
     git(&root, &["checkout", "--quiet", "--detach", &tested]);
 
-    // A refusal that will not pass is said in Steam's words, with no retry offered.
     let refused_with = |answer: (&'static str, String), row: &str, said: &str| {
         let (host, _asked) = web_api(vec![answer]);
         let (code, shown, why) = in_game_with(
@@ -2559,7 +2525,6 @@ fn green_s_tip_is_refused_in_steam_s_words_and_offered_a_retry_only_for_what_may
         "Steam answered HTTP 404: Unable to find specificed betakey testing",
     );
 
-    // A 500 is nothing live only for an app the key lists, and only for the branches.
     let unanswered = |status: u16, answers: Vec<(&'static str, String)>| {
         let row = format!("live      \u{2717} HTTP {status}\n");
         let (host, _asked) = web_api(answers);
@@ -2592,7 +2557,6 @@ fn green_s_tip_is_refused_in_steam_s_words_and_offered_a_retry_only_for_what_may
             ("500 Internal Server Error", String::new()),
         ],
     );
-    // Steam's limit on how often a key asks, which passes.
     unanswered(429, vec![("429 Too Many Requests", String::new())]);
 }
 
@@ -2678,7 +2642,6 @@ fn green_s_tip_in_a_shallow_clone_is_compared_with_its_whole_history() {
     pushed_ungreen(&root, "A hotfix on main");
     let hotfix = head(&root);
     let shallow = green_cloned(temp.path(), "shallow", &["--depth", "1"]);
-    // Every git command steamship runs, as git traces it. The second trace keeps global options.
     let traced = temp.path().join("git-trace.txt");
     let traced_text = traced.display().to_string();
     let traced_whole = temp.path().join("git-trace2.txt");
@@ -2692,14 +2655,12 @@ fn green_s_tip_in_a_shallow_clone_is_compared_with_its_whole_history() {
     };
     let live_from = |commit: &str| live_in(&shallow, commit, false);
 
-    // A whole clone of green alone lacks main's tip, and fetches it.
     let narrow = green_cloned(temp.path(), "narrow", &["--single-branch"]);
     let (_, narrow_shown, narrow_why) = live_in(&narrow, &first, false);
     assert!(
         narrow_shown.contains("the build live on testing comes from this commit's history\n"),
         "{narrow_shown}{narrow_why}"
     );
-    // Another git run fetching into the shallow clone is named, with the lock it holds.
     let lock = shallow.join(".git").join("shallow.lock");
     fs::write(&lock, "").unwrap();
     let (locked_code, locked, locked_why) = live_from(&first);
@@ -2723,8 +2684,6 @@ fn green_s_tip_in_a_shallow_clone_is_compared_with_its_whole_history() {
         ),
         "{shown}{why}"
     );
-    // The clone is partial now. Each later upload asks origin for what it lacks in one fetch,
-    // before git could fetch a missing commit alone, with its whole history.
     let fetched_once = |commit: &str, made_from: &str| {
         fs::write(&traced, "").unwrap();
         fs::write(&traced_whole, "").unwrap();
@@ -2738,7 +2697,6 @@ fn green_s_tip_in_a_shallow_clone_is_compared_with_its_whole_history() {
                  +refs/heads/main:refs/remotes/origin/main"
             )
                 && trace.matches("built-in: git fetch").count() == 1
-                // Its ref tells origin what the clone holds, so the next fetch is not sent it all.
                 && project::git(&shallow, &["rev-parse", "refs/remotes/origin/main"])
                     == project::git(&root, &["rev-parse", "main"])
                 // Git before 2.45 refuses that option, so it never reaches git.
@@ -2762,11 +2720,9 @@ fn green_s_tip_in_a_shallow_clone_is_compared_with_its_whole_history() {
             );
         }
     };
-    // Main's hotfix came with main, and is not in green's history.
     fetched_once(&hotfix, &hotfix);
     pushed_ungreen(&root, "Main moves on again");
     fetched_once(&first, "");
-    // A build made from a branch the clone never fetched is not in its history either.
     git(&root, &["checkout", "--quiet", "-b", "side"]);
     commit(&root, "A build of a side branch");
     git(&root, &["push", "--quiet", "origin", "side"]);
@@ -2783,10 +2739,8 @@ fn a_whole_clone_fetches_main_once_for_green_s_tip_past_a_lock_another_git_left(
     pushed_ungreen(&root, "Main moves past the clone");
     let traced = temp.path().join("git-trace.txt");
     let tracing = [("GIT_TRACE", traced.to_str().unwrap())];
-    // A lock another git run left on origin/main fails only the ref's update, after the commits.
     fs::write(whole.join(".git/refs/remotes/origin/main.lock"), "").unwrap();
     for fetches in [1, 0] {
-        // The second upload finds what the first fetched, and fetches nothing.
         fs::write(&traced, "").unwrap();
         let (_, shown, why) = uploaded_with_live_testing(&whole, &first, &tracing);
         let trace = fs::read_to_string(&traced).unwrap();
@@ -2795,7 +2749,6 @@ fn a_whole_clone_fetches_main_once_for_green_s_tip_past_a_lock_another_git_left(
                 && trace.matches("built-in: git fetch").count() == fetches,
             "{shown}{why}{trace}"
         );
-        // Only the fetch that could not move origin/main says so.
         assert_eq!(
             why.contains(
                 "main.lock exists, so git could not move origin/main to the commits it fetched. \
@@ -2828,7 +2781,6 @@ fn a_shallow_clone_holding_main_s_tip_is_refused_while_another_git_fetches_into_
 fn a_game_naming_no_green_branch_is_not_checked_against_one() {
     let (_temp, root) = pushed_game(None);
     git(&root, &["push", "--quiet", "origin", "--delete", "green"]);
-    // The version is refused where the green check would otherwise have come first.
     let (code, stdout, stderr) = in_game(&root, &["upload", "--version", "0.0.0"]);
     assert_eq!(code, Some(2_i32), "{stdout}{stderr}");
     assert!(
@@ -3139,7 +3091,6 @@ fn an_upload_in_a_game_says_when_its_build_cannot_be_started() {
 fn a_demo_without_the_full_games_steam_input_defaults_is_refused_until_it_has_them() {
     let (_temp, root) = pushed_game(None);
     with_demo(&root, "../../export/", DEMO_TYPED);
-    // As a game's snapshot holds them, with a gamepad and a touch default chosen.
     fs::write(
         root.join("steam").join("settings.vdf"),
         "\"1000050\"\n{\n\t\"config\"\n\t{\n\t\t\"installdir\"\t\t\"TidalMillInn\"\n\
@@ -3191,7 +3142,6 @@ fn a_demo_bundling_its_own_steam_input_configuration_goes_up_only_with_its_actio
          \t\t\"steamcontrollertemplateindex\"\t\t\"4\"\n\t}\n}\n",
     )
     .unwrap();
-    // As a demo's snapshot holds them once its Steam Input page bundles a Custom Configuration.
     fs::write(
         root.join("steam").join("demo").join("settings.vdf"),
         format!(
@@ -3915,7 +3865,6 @@ fn an_earlier_console_held_open_is_not_shown_as_this_runs() {
     let console = output_of(home.path()).join("steamcmd.log");
     fs::create_dir_all(output_of(home.path())).unwrap();
     fs::write(&console, "an earlier console").unwrap();
-    // Shared for reading only, so that it can neither be removed nor written.
     let held = OpenOptions::new()
         .read(true)
         .share_mode(1)

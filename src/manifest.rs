@@ -1,9 +1,3 @@
-//! Valve's steamcmd package manifest: a version, and every package with its size and SHA-256.
-//!
-//! The manifest for each system is pinned in `pins/`, byte for byte as Valve served it. steamcmd
-//! is installed only from the packages a pin names, and a raise of the pin is a new copy of the
-//! manifest, reviewed like any other change (`cargo run --example pins`).
-
 use std::error;
 use std::fmt;
 
@@ -17,18 +11,15 @@ const PINNED_LINUX: &str = include_str!("../pins/steam_cmd_linux.vdf");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manifest {
-    /// The system the manifest is for, as Valve names it: `win64`, `osx` or `linux`.
     pub system: String,
     pub version: u64,
     pub packages: Vec<Package>,
-    /// The manifest as Valve served it. steamcmd reads its own version from a copy of it.
     pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Package {
     pub name: String,
-    /// The file name on Valve's CDN, which carries a hash of its own and never changes content.
     pub file: String,
     pub size: u64,
     pub sha256: [u8; 32],
@@ -54,7 +45,6 @@ where
 
 impl Manifest {
     /// # Errors
-    ///
     /// Only if the pinned copy does not parse, which the tests rule out for every platform.
     pub fn pinned(platform: Platform) -> Result<Self, Error> {
         let text = match platform {
@@ -66,7 +56,6 @@ impl Manifest {
     }
 
     /// # Errors
-    ///
     /// When the text is not a manifest or a package in it is unusable.
     pub fn parse(text: &str) -> Result<Self, Error> {
         let document =
@@ -104,8 +93,6 @@ impl Package {
         let Some(file) = block.text("file") else {
             return fail(format!("package \"{name}\" has no file"));
         };
-        // The name is appended to the CDN's address and used as a local file name, so it must
-        // be a plain name: no separators, no way up.
         let plain = !file.is_empty()
             && !file.starts_with('.')
             && file.chars().all(|character| {

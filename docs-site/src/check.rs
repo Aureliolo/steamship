@@ -1,16 +1,10 @@
-//! What the build refuses to publish: a link or anchor that goes nowhere, code too wide to read
-//! without scrolling, and characters that do not belong in a page.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-/// The widest line of code a page shows whole, at the site's one width: a release archive's
-/// whole address after `curl -fLO`, with room for a longer version.
 const CODE_COLUMNS: usize = 128;
 
 /// # Errors
-///
 /// Every problem found, one line each, or why `out` could not be read.
 pub fn site(out: &Path) -> Result<(), String> {
     let mut files = BTreeMap::new();
@@ -78,7 +72,6 @@ fn problems(files: &BTreeMap<String, String>) -> Vec<String> {
     problems
 }
 
-/// Links to other sites are not followed.
 fn broken(from: &str, link: &str, files: &BTreeMap<String, String>) -> Option<String> {
     if link.contains("://") || link.starts_with("//") || link.starts_with("mailto:") {
         return None;
@@ -120,7 +113,6 @@ fn html_links(html: &str) -> Vec<String> {
     links
 }
 
-/// Every link a markdown page makes, `[text](target)`, outside its code.
 fn markdown_links(markdown: &str) -> Vec<String> {
     let mut links = Vec::new();
     let mut fenced = false;

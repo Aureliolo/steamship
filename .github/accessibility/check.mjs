@@ -1,7 +1,3 @@
-// Runs axe-core over every page of the built site, in the light and the dark scheme, and fails on
-// any violation, naming the page, the rule and each element. The browser is the one the runner
-// image installs, so nothing the lock file does not pin is downloaded at run time.
-//
 //   node check.mjs <site folder>    with CHROME set to the browser to drive
 
 import { readdir, readFile } from "node:fs/promises";
@@ -11,7 +7,6 @@ import { pathToFileURL } from "node:url";
 
 import puppeteer from "puppeteer-core";
 
-// WCAG 2.2 at levels A and AA, which is what the site is held to, and axe's best practices.
 const RULES = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"];
 
 const site = resolve(process.argv[2] ?? "target/site");
@@ -22,9 +17,8 @@ if (pages.length === 0) {
 }
 const axe = await readFile(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 
-// The browser's own output goes to the log, since a launch that times out reports nothing else
-// about why the browser never came up. A fresh runner's first start of a new Chrome has taken
-// longer than puppeteer's default 30 seconds to offer its debugging endpoint.
+// A fresh runner's first Chrome start has outlasted puppeteer's default 30 seconds, and a launch
+// that times out says nothing else about why.
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROME,
   headless: true,
