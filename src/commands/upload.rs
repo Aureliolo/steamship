@@ -1,5 +1,3 @@
-//! `steamship upload`: a build sent to Steam, set live and reported.
-
 use std::env;
 use std::fmt::Display;
 use std::fs;
@@ -100,12 +98,9 @@ fn try_game_upload(shipping: &Shipping<'_>) -> Result<ExitCode, ExitCode> {
         show::divert();
     }
     let game = game_as(shipping.demo)?;
-    // Before the commit and the build, so that a folder that is not there, and that no build is to
-    // make, costs neither.
     let content_root = content_root_given(shipping.content_root, !game.build.is_empty())?;
     let content_root = content_root.as_deref();
     let pushed = shipped_from(&game, game.green.as_deref())?;
-    // Before the build, which takes minutes, so that a commit no round has passed costs none.
     let shipped = match &game.green {
         _ if shipping.preview => None,
         Some(branch) => Some(green_commit(&game.root, branch, shipping.green)?),
@@ -134,8 +129,6 @@ fn try_game_upload(shipping: &Shipping<'_>) -> Result<ExitCode, ExitCode> {
     let made_by_build = content_root.is_some_and(|root| !root.exists());
     built(&game, content_root)?;
     if made_by_build {
-        // Before the build a missing folder could only be compared by its spelling. A link or a
-        // different case in what it made puts an export where that comparison did not look.
         exports_apart(&game, &script)?;
     }
     let app = script_named(&game);
@@ -152,9 +145,8 @@ fn try_game_upload(shipping: &Shipping<'_>) -> Result<ExitCode, ExitCode> {
         script: &game.script,
         version: &version,
         preview: shipping.preview,
-        // A released app's default branch is Valve's to set live with an approval steamship
-        // cannot give (https://partner.steamgames.com/doc/store/application/builds), so its
-        // builds go to the game's branch alone without asking Steam.
+        // Valve sets a released app's default branch live only with its own approval:
+        // https://partner.steamgames.com/doc/store/application/builds
         default: !shipping.preview && !game.released,
         account: shipping.account,
         json: shipping.json,
@@ -164,8 +156,6 @@ fn try_game_upload(shipping: &Shipping<'_>) -> Result<ExitCode, ExitCode> {
     if uploaded != ExitCode::SUCCESS || shipping.preview {
         return Ok(uploaded);
     }
-    // The build is on Steam. A later failure must not fail the run, or a second run would upload
-    // it again.
     if let Some(branch) = &script.set_live {
         show::failures_as_notes(&format!("could not describe {branch}: "));
         let description = game.description.as_deref().unwrap_or(&version);
@@ -253,7 +243,6 @@ struct Ways {
 
 impl Ways {
     fn round(passed: &str, default: &str) -> Self {
-        // Never --allow-ungreen, which would put up a commit no test has passed.
         let rest = format!("pload once your tests have moved {passed} to origin's {default} tip");
         Self {
             starting: format!("U{rest}"),
@@ -262,8 +251,6 @@ impl Ways {
     }
 }
 
-/// A build from the default branch, such as a hotfix, must not be undone, so a live build this
-/// cannot compare refuses the commit too, as do no key at hand and a Steam that cannot be asked.
 fn nothing_newer_live(
     game: &Project,
     script: &scripts::AppScript,
@@ -386,8 +373,6 @@ fn in_history(
             },
         };
         spinner.failed(&format!("refused for {on}'s build"));
-        // A game out on Steam that steamship.toml does not mark released keeps an old build on
-        // default, which its uploads never replace.
         let released = if *target == "default" && !game.released {
             ". If the game is out on Steam, commit released = true in steamship.toml and upload \
              once your tests have passed it, as a released game's uploads leave the default \
@@ -644,7 +629,6 @@ pub(crate) fn print_line(line: &serde_json::Value) {
 }
 
 pub(crate) struct Failure {
-    /// Under exit 5 `error_of` reports `unfinished` instead.
     code: &'static str,
     message: String,
 }
@@ -698,9 +682,6 @@ pub(crate) fn not_run(error: &dyn Display, redactor: Option<&Redactor>) -> (Exit
     )
 }
 
-/// Exit 5 is `unfinished`: its message opens with `held`, then the `first` failure and the `later`
-/// steamcmd fault. Any other exit gives the `first` failure, or `steamcmd-install` with the `later`
-/// fault when nothing failed before.
 pub(crate) fn error_of(
     exit: ExitCode,
     held: &str,
@@ -737,7 +718,6 @@ const fn wording(preview: bool) -> (&'static str, &'static str, &'static str) {
     }
 }
 
-/// A failed check exits 5 when Steam holds a build that a second upload would duplicate.
 fn checked_after(
     held: &install::Held,
     manifest: &Manifest,
@@ -763,8 +743,6 @@ fn checked_after(
     Err((failed, error.to_string()))
 }
 
-/// With a key at hand Steam is asked in the build's run, which saves a login. Without one it is
-/// asked here, so a key that is needed is asked for before anything goes up.
 fn default_key(
     asked: bool,
     (held, home, manifest): (&install::Held, &Path, &Manifest),
@@ -791,7 +769,6 @@ fn default_key(
     })
 }
 
-/// `info` holds whether a line of it may be shown, and none of it is when it may not.
 fn shown_unreleased<Key>(
     default: Option<Key>,
     outcome: &upload::Outcome,
@@ -832,7 +809,6 @@ fn shown_unreleased<Key>(
             "not shown".to_owned(),
         ),
     };
-    // A line of steamcmd's could hold a secret that nothing could be built to hide.
     let said = if may_show {
         said
     } else {
@@ -883,7 +859,6 @@ struct Ran {
     retry: Option<upload::Retry>,
     spinner: Spinner,
     took: String,
-    /// None when that failed, and then none of steamcmd's output may be shown.
     redactor: Option<Redactor>,
     before: Redactor,
     info: Option<String>,
@@ -897,8 +872,6 @@ struct Halt {
     earlier: Option<upload::Outcome>,
 }
 
-/// Runs it again while it fails in a way that may pass: once when Steam's CDN serves a manifest it
-/// did not, and once for no connection to Steam's build server.
 fn build_retrying(steam: &Steam<'_>, (doing, again): (&str, &str)) -> Result<Ran, Halt> {
     let mut ran = build(steam, doing, steam.info_of).map_err(|(code, failure)| Halt {
         code,
@@ -973,8 +946,6 @@ fn build_retrying(steam: &Steam<'_>, (doing, again): (&str, &str)) -> Result<Ran
 
 fn build(steam: &Steam<'_>, doing: &str, info_of: Option<u32>) -> Result<Ran, (ExitCode, Failure)> {
     upload::clear_log(steam.prepared).map_err(|error| not_run(&error, None))?;
-    // A console left by an earlier run must never pass for this one's, so it goes first. One that
-    // stays is said, and stops nothing: the run's own outcome matters more.
     let removed = match fs::remove_file(steam.saved) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Some(error),
         Err(_) | Ok(()) => None,
@@ -997,11 +968,7 @@ fn build(steam: &Steam<'_>, doing: &str, info_of: Option<u32>) -> Result<Ran, (E
     // with the secrets from after it too. Without them nothing of its output is shown or kept.
     let after = Redactor::for_home(steam.home);
     let log = fs::read(steam.prepared.log()).ok();
-    // The outcome is judged on the output as steamcmd wrote it: redacting could turn an account
-    // named `build` into a failure, or cut a BuildID.
     let mut console = String::from_utf8_lossy(&finished.output).into_owned();
-    // The info is read apart, as text anyone can write into an app's settings could pass for a
-    // line of the build.
     let info = info_of.map(|app| {
         release::info_at(&console, app).map_or_default(|at| console.drain(at).collect::<String>())
     });
@@ -1023,7 +990,6 @@ fn build(steam: &Steam<'_>, doing: &str, info_of: Option<u32>) -> Result<Ran, (E
             let redactor = before.clone().and(after);
             let saved = fs::write(steam.saved, redactor.redact(&finished.output));
             let (written, mut line) = console_line(steam, saved.err(), removed);
-            // The logs steamcmd wrote beside the console name the account too.
             if let Err(error) = redactor.redact_logs(&steam.prepared.output) {
                 line = format!("{line}. {}", logs_unredacted(&error));
             }
@@ -1054,7 +1020,6 @@ fn logs_unredacted(error: &io::Error) -> String {
     )
 }
 
-/// The build's own redaction never runs when steamcmd refused before any build.
 fn hide_in_logs(home: &Path, account: &Account, app: u32) {
     let output = home.join(upload::APPS).join(app.to_string()).join("output");
     let done = Redactor::for_home(home).map_or_else(
@@ -1111,8 +1076,6 @@ fn logs_removed(steam: &Steam<'_>, error: &io::Error, removed: Option<io::Error>
     )
 }
 
-/// False only when Steam shows another build there, or no such branch. A Steam that cannot be
-/// asked holds nothing up.
 fn confirmed_live(app: u32, branch: &str, build_id: u64, answers: Option<&Redactor>) -> bool {
     const APART: Duration = Duration::from_secs(2);
     let Ok(Some(api)) = key_at_hand() else {
@@ -1144,7 +1107,6 @@ fn confirmed_live(app: u32, branch: &str, build_id: u64, answers: Option<&Redact
     }
 }
 
-/// Steamcmd reports no build ID when Steam refuses to set one live.
 fn found_on_steam(
     outcome: upload::Outcome,
     prepared: &upload::Prepared,
@@ -1159,7 +1121,6 @@ fn found_on_steam(
     let Ok(Some(api)) = key_at_hand() else {
         return outcome;
     };
-    // Enough to reach past uploads made while this one ran.
     let found = api
         .builds(prepared.app_id, 10)
         .ok()
@@ -1198,7 +1159,6 @@ struct Reported {
 }
 
 impl Reported {
-    /// Exit 5 is for a build Steam holds but did not set live everywhere it was asked to.
     fn unfinished(live: Live, headline: &str, reason: &str) -> Self {
         Self {
             code: ExitCode::from(UNFINISHED),
@@ -1306,7 +1266,6 @@ fn report(outcome: &upload::Outcome, reporting: Reporting<'_>) -> Reported {
     }
 }
 
-/// Exit 5 is for a build Steam kept without setting it live.
 fn refused(
     reasons: &[String],
     lines: &[String],
@@ -1336,7 +1295,6 @@ fn steams_words(error: &webapi::Error, answers: Option<&Redactor>) -> String {
     error.said_with(&|steam| redact::answer(answers, steam))
 }
 
-/// The account's name stays: it can be a word of steamship's own sentences.
 pub(crate) fn redacted(redactor: &Redactor, text: &str) -> String {
     String::from_utf8_lossy(&redactor.redact_secrets(text.as_bytes())).into_owned()
 }
@@ -1472,7 +1430,6 @@ fn live_on_default(
     Err(said(&headline, &reason))
 }
 
-/// The `--json` line of an upload. A run that failed adds `error`.
 fn summary(
     outcome: &upload::Outcome,
     live: Live,
@@ -1532,7 +1489,6 @@ fn hand_on(build_id: u64) {
     output("build-id", build_id, "the BuildID");
 }
 
-/// The upload is done by then, so a file that cannot be written is said and does not fail it.
 pub(crate) fn output(name: &str, value: u64, what: &str) {
     let Some(outputs) = env::var_os("GITHUB_OUTPUT").filter(|path| !path.is_empty()) else {
         return;

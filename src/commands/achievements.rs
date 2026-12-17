@@ -1,5 +1,3 @@
-//! `steamship achievements`: the files against Steam, and the editor's import written and checked.
-
 use std::fmt::Display;
 use std::fs;
 use std::io;
@@ -16,8 +14,6 @@ use super::game::{app_named, game_achievements, game_for};
 use super::key::{offer_to_keep, print_unanswered, web_api, web_api_failed};
 use super::ready::home;
 
-/// `achievements --write --unchanged` in `game`, which holds no achievement records: no import is
-/// due, so it passes unless the import's folder still holds a table or an icon.
 fn no_import_due(game: &Project) -> Result<ExitCode, ExitCode> {
     show::title("achievements, unchanged");
     let folder = &game.import;
@@ -55,7 +51,6 @@ fn no_import_due(game: &Project) -> Result<ExitCode, ExitCode> {
     Ok(ExitCode::from(REFUSED))
 }
 
-/// `achievements` with whatever is not given taken from the game.
 pub(crate) fn achievements_in(
     app: Option<&str>,
     mut files: Vec<PathBuf>,
@@ -109,8 +104,6 @@ pub(crate) fn achievements_in(
     try_achievements(&app, &files, save, &writing, json)
 }
 
-/// Refused when it is not an achievements file or names another app than `app`, before Steam is
-/// asked anything.
 pub(crate) fn achievements_file(path: &Path, app: u32) -> Result<achievements::Listed, ExitCode> {
     let refused = |why: &dyn Display| fail(&format!("{}: {why}", path.display()), REFUSED);
     let text = fs::read_to_string(path).map_err(|error| refused(&error))?;
@@ -135,8 +128,6 @@ pub(crate) fn achievements_file(path: &Path, app: u32) -> Result<achievements::L
         return Err(refused(&format!("is for app {other}, not app {app}")));
     }
     let own = path.parent().unwrap_or_else(|| Path::new(""));
-    // games-kit gives a record's icons inside the mod that sets it, wherever under the mod its
-    // records are kept. A mod's folder is the one holding its manifest.
     let folder = if text.trim_start().starts_with('[') {
         own.ancestors()
             .find(|folder| folder.join("manifest.json").is_file())
@@ -161,9 +152,6 @@ pub(crate) fn achievements_file(path: &Path, app: u32) -> Result<achievements::L
     Ok(listed)
 }
 
-/// The gettext catalogue at `path`, read, and refused when it is not one, is in a language Steam
-/// has none of or in English, or is in the same language as one of the `others`. None for an
-/// English one whose every entry names a register, since Steam has no language for it.
 pub(crate) fn catalogue_file(
     path: &Path,
     others: &[achievements::Catalogued],
@@ -187,7 +175,6 @@ pub(crate) fn catalogue_file(
     if language == "english" {
         let Some(registers) = catalogue.registers() else {
             let english = "is in English, the language the game's own files are written in";
-            // In a catalogue of twins, the one entry outside a register is what to fix.
             let twins = catalogue
                 .entries
                 .iter()
@@ -231,8 +218,6 @@ pub(crate) fn catalogue_file(
     }))
 }
 
-/// None when there are none to check against. When `checking` against Steam, it says what goes
-/// unchecked.
 fn achievements_files(
     paths: &[PathBuf],
     app: u32,
@@ -292,7 +277,6 @@ fn translation_drift(
         &held.achievements,
         &held.achievements,
     );
-    // Steam has a text in another language only of an achievement it holds.
     if others.is_empty() || held.achievements.is_empty() {
         return Ok(drift);
     }
@@ -398,7 +382,6 @@ pub(crate) fn try_achievements(
         ("achievements", Some(listed.achievements.len()), &drift),
         ("stats", listed.stats.as_ref().map(Vec::len), &stat_drift),
     ] {
-        // A kind the file lists none of and Steam agrees on has nothing to count.
         let Some(wanted) = wanted.filter(|wanted| *wanted > 0 || !kind_drift.is_empty()) else {
             continue;
         };
@@ -432,13 +415,9 @@ fn save_achievements(
     Ok(ExitCode::SUCCESS)
 }
 
-/// Why Steam can differ from an import saved in Steamworks: its Web API and image host give the
-/// achievements, stats and icons as last published, where a saved import changes only the editor
-/// until then.
 const PUBLISHED: &str = "Steam answers with what is published. An import saved in Steamworks \
                          counts here once it is published";
 
-/// Nothing is asked when no file says of any stat.
 fn aggregation(
     api: &webapi::Api,
     app: u32,
@@ -563,7 +542,6 @@ fn list_achievements(
     Ok(ExitCode::SUCCESS)
 }
 
-/// Refused unless it is a square PNG of 64 pixels or more.
 fn achievement_icons(listed: &achievements::Listed) -> Result<Vec<editor::Icon>, ExitCode> {
     let mut icons = Vec::new();
     for wanted in &listed.achievements {
@@ -632,10 +610,7 @@ fn receipt_in(out: &Path, app: u32) -> Result<receipt::Receipt, ExitCode> {
     Ok(receipt)
 }
 
-/// The names of the files in `out` of the kinds written for `app`, in order. None when there is
-/// no such folder yet.
 fn written_before(out: &Path, app: u32) -> Result<Vec<String>, ExitCode> {
-    // A folder that cannot be looked at is taken as none yet: making it says why it cannot be.
     let Ok(found) = fs::metadata(out) else {
         return Ok(Vec::new());
     };
@@ -758,9 +733,6 @@ fn try_achievements_write(
     Ok(ExitCode::SUCCESS)
 }
 
-/// Names what an import of `package` changes that Steam's Web API cannot show: progress bars that
-/// move, and achievements whose meaning changes while their `stale` icons do not. Definitions from
-/// before that are not UTF-8 text are said, since nothing can be compared with them.
 fn changed_notes(
     package: &[(String, Vec<u8>)],
     tables: &editor::Tables,
@@ -813,11 +785,8 @@ fn changed_notes(
     }
 }
 
-/// How an import is saved so that all of it is applied: a page left before Pending Changes
-/// cleared had applied only some of its icons.
 const SAVED: &str = "Save imported data, then stay on the page until Pending Changes is gone";
 
-/// Refused when Steam lacks an icon or plainly has not taken the import yet.
 fn try_achievements_imported(
     app: u32,
     wanted: &[achievements::Wanted],
@@ -825,8 +794,6 @@ fn try_achievements_imported(
     out: &Path,
 ) -> Result<ExitCode, ExitCode> {
     let path = out.join(receipt::RECEIPT);
-    // Only a readable receipt of this app tells an import Steam has not taken. Any other is
-    // replaced.
     let last = fs::read_to_string(&path)
         .ok()
         .and_then(|text| receipt::Receipt::read(&text).ok())
@@ -845,8 +812,6 @@ fn try_achievements_imported(
     offer_to_keep(&home, &api, from);
     let receipt = receipt::Receipt::of(app, icons, &held.achievements);
     let untaken = untaken_icons(icons, &held.achievements, last.as_ref());
-    // An icon uploaded in the editor alone would pass unseen: the receipt records only the
-    // icons the files give.
     let unnamed = unnamed_icons(wanted, icons, &held.achievements);
     if !unnamed.is_empty() || !untaken.is_empty() {
         for why in unnamed.iter().chain(&untaken) {
@@ -909,8 +874,6 @@ fn try_achievements_imported(
     Ok(ExitCode::SUCCESS)
 }
 
-/// Each of the `icons` Steam, among its achievements `held`, has not taken: its achievement or
-/// itself missing, or, by the `last` receipt, still the image of an import before the file.
 fn untaken_icons(
     icons: &[editor::Icon],
     held: &[webapi::Achievement],
@@ -924,7 +887,6 @@ fn untaken_icons(
             .iter()
             .any(|achievement| achievement.api_name == icon.api_name)
         {
-            // Said once for the achievement, not again for each of its icons.
             format!("{}: not on Steam", icon.api_name)
         } else if address.is_empty() {
             achievements::Drift::NoIcon {
@@ -950,9 +912,6 @@ fn untaken_icons(
     untaken
 }
 
-/// Each achievement `wanted` that Steam, among its achievements `held`, has an icon of where the
-/// files give none among their `icons`. A locked icon the files lack is Steam's to make, when the
-/// import is told to generate it, so only the icon is asked after.
 fn unnamed_icons(
     wanted: &[achievements::Wanted],
     icons: &[editor::Icon],
@@ -977,8 +936,6 @@ fn unnamed_icons(
         .collect()
 }
 
-/// Each of `app`'s `icons` whose image on Steam, among its achievements `held`, is not its file
-/// pixel by pixel, or could not be compared. Each says how.
 fn unlike_icons(
     api: &webapi::Api,
     app: u32,
@@ -1096,7 +1053,6 @@ fn import_notes(listed: &achievements::Listed) {
     }
 }
 
-/// Refuses `path` to `--save` when it is there and holds more than the `lists` it writes.
 pub(crate) fn written_over(path: &Path, lists: &[saved::List]) -> Result<(), ExitCode> {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,

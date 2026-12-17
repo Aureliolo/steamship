@@ -1,5 +1,3 @@
-//! `steamship workshop`: a Workshop item checked, uploaded and its ID kept.
-
 use std::collections::BTreeMap;
 use std::env;
 use std::fmt::Display;
@@ -29,7 +27,6 @@ use super::upload::{
 };
 
 pub(crate) fn workshop_in(request: &cli::Workshop) -> Result<ExitCode, ExitCode> {
-    // clap takes `--items` only with `--name`. No name reads as the empty one, which is refused.
     if let Some(item) = &request.item {
         return try_workshop(request, || {
             let app = app_or_game(request.app.clone(), false)?;
@@ -73,7 +70,6 @@ fn given_script<'command>(
     Ok(vec![Given::Script(Path::new(word))])
 }
 
-/// A dry run needs no pushed tree.
 fn try_game_workshop(request: &cli::Workshop) -> Result<ExitCode, ExitCode> {
     let script = script_given(request.app.as_deref(), false)?;
     let game = game()?;
@@ -100,11 +96,9 @@ fn try_game_workshop(request: &cli::Workshop) -> Result<ExitCode, ExitCode> {
         show::divert();
     }
     if !request.dry_run {
-        // From the newest commit alone, as an item outlives the build it was made beside.
         drop(shipped_from(&game, None)?);
     }
     let app = script.display().to_string();
-    // A file that cannot be read is named by the upload itself. Until then no item counts as made.
     let made = fs::read_to_string(&game.items)
         .ok()
         .and_then(|text| workshop::Record::read(&text).ok())
@@ -112,8 +106,6 @@ fn try_game_workshop(request: &cli::Workshop) -> Result<ExitCode, ExitCode> {
     let each_item: Vec<(cli::WorkshopItem, String, Option<workshop::Visibility>)> = chosen
         .into_iter()
         .map(|each| {
-            // Visibility is chosen once, for an item being made: a published item keeps whatever
-            // it was given on Steam since.
             let visibility = request
                 .visibility
                 .filter(|_| !made.contains_key(&each.name));
@@ -197,7 +189,6 @@ enum Given<'command> {
     Fields(Box<workshop::Fields>, Kept<'command>),
 }
 
-/// Every item is checked before the account is asked for, and a dry run ends there.
 fn try_workshop<'command>(
     request: &cli::Workshop,
     given: impl FnOnce() -> Result<Vec<Given<'command>>, ExitCode>,
@@ -245,8 +236,6 @@ fn try_workshop<'command>(
     let (held, home, manifest) = ready()?;
     restore(packed.as_ref(), &home)?;
     let mut code = ExitCode::SUCCESS;
-    // The first item of the run on Steam with its ID in no file, so that a second run would make
-    // another.
     let mut unkept: Option<Unkept> = None;
     let mut failure: Option<Failure> = None;
     let mut lines = Vec::new();
@@ -255,7 +244,6 @@ fn try_workshop<'command>(
         let went = match upload_item((&account, packed.as_ref(), &home), each, item) {
             Ok(went) => went,
             Err((exit, stopped)) => {
-                // The line is due once steamcmd has run, which it has for any item after the first.
                 if request.json && index > 0 {
                     lines.push(unreached(item, each));
                     let error = error_of(exit, "", Some(&stopped), None);
@@ -339,8 +327,6 @@ fn upload_item(
         Given::Fields(fields, kept) => workshop::prepare_fields(home, fields, kept.name),
     }
     .map_err(|error| not_run(&error, None))?;
-    // A console left by an earlier run must never pass for this one's, so it goes first. One that
-    // stays is said, and stops nothing: the run's own outcome matters more.
     let saved = copy.with_file_name("steamcmd.log");
     let removed = match fs::remove_file(&saved) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Some(error),
@@ -364,8 +350,6 @@ fn upload_item(
     // steamcmd may renew its token as it runs, so what is shown or saved of the run is redacted
     // with the secrets from after it too. Without them nothing of its output is shown or kept.
     let after = Redactor::for_home(home);
-    // The outcome is judged on the output as steamcmd wrote it, since redacting could turn an
-    // account named `Success` into a different result.
     let copied = workshop::published(&copy);
     let outcome = workshop::judge(
         finished.code,
@@ -380,7 +364,6 @@ fn upload_item(
         }
         Err(error) => (None, false, login_unread(&error)),
     };
-    // A refusal logged nothing in, so the secrets from before the run are all its text can hold.
     let redactor_in_use = redactor.as_ref().unwrap_or(&before);
     let kept_log = written.then_some(&*saved);
     let line = item_summary(Some((&outcome, kept_log)), copied, item, given);
@@ -388,7 +371,6 @@ fn upload_item(
         workshop::Outcome::Published { published } => {
             spinner.done(&format!("uploaded in {took}"));
             let kept = item_published(given, item, published, &log, false);
-            // A new item's line has no room for the log, which matters most when it was not kept.
             if !written && item.published.is_none() {
                 show::note(&log);
             }
@@ -472,7 +454,6 @@ fn save_console(saved: &Path, console: &[u8], removed: Option<io::Error>) -> (bo
     }
 }
 
-/// `copied` is the ID steamcmd left in its copy of the script, which names the item a failed run made.
 fn item_summary(
     uploaded: Option<(&workshop::Outcome, Option<&Path>)>,
     copied: Option<u64>,
@@ -519,12 +500,10 @@ const fn item_name<'command>(given: &Given<'command>) -> Option<&'command str> {
 
 struct Saved {
     code: ExitCode,
-    /// Set when no file holds the item's ID, which means a second run would make another item.
     unkept: Option<Unkept>,
     failure: Option<String>,
 }
 
-/// A failed run's new item is kept or named the same way, as notes since the run did not succeed.
 fn item_published(
     given: &Given<'_>,
     item: &workshop::Item,
@@ -581,7 +560,6 @@ fn item_published(
     }
 }
 
-/// No file is an empty record, and a record for another app is refused.
 fn record_in(path: &Path, app_id: u32) -> Result<workshop::Record, String> {
     let record = match fs::read_to_string(path) {
         Ok(text) => {
@@ -628,7 +606,6 @@ fn given_fields<'command>(
     Ok(Given::Fields(Box::new(fields), Kept { path, name }))
 }
 
-/// The file is read again first, so an item an earlier one of the run kept stays.
 fn keep_item(kept: &Kept<'_>, app_id: u32, published: u64, failed: bool) -> Option<String> {
     let written = record_in(kept.path, app_id).and_then(|mut record| {
         let _: Option<u64> = record.items.insert(kept.name.to_owned(), published);
@@ -697,7 +674,6 @@ fn checked_item(given: &Given<'_>, new: bool) -> Result<workshop::Item, ExitCode
             ExitCode::from(REFUSED)
         })?,
     };
-    // Nobody keeps the new item's ID from CI, so every run would make another.
     if item.published.is_none() && !new && dump::in_ci(|name| env::var(name).ok()) {
         let why = match given {
             Given::Script(script) => format!(

@@ -1,6 +1,3 @@
-//! What `steamship check` refuses: scripts that would upload the wrong thing, or the right thing
-//! somewhere it should not go.
-
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
@@ -14,7 +11,6 @@ use crate::{magic, pattern, pe, settings, show, vdf};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
     pub app_id: Option<u32>,
-    /// The branch `SetLive` names, which only Steam can say whether the app has.
     pub set_live: Option<String>,
     pub depots: Vec<DepotFiles>,
     pub problems: Vec<Problem>,
@@ -27,11 +23,9 @@ pub struct DepotFiles {
     pub files: BTreeSet<PathBuf>,
     pub debug_symbols: usize,
     pub windows: Vec<(PathBuf, pe::Imports)>,
-    /// Whether the depot runs an install script, which can install anything.
     pub install_scripts: bool,
 }
 
-/// The folders Unity writes beside a build and names as never to be shipped.
 const DO_NOT_SHIP: [&str; 2] = [
     "*_BurstDebugInformation_DoNotShip",
     "*_BackUpThisFolder_ButDontShipItWithYourGame",
@@ -42,25 +36,21 @@ pub fn check(path: &Path) -> Report {
     checked(path, true, None, None)
 }
 
-/// Also checks the content against `settings`, the app's settings snapshot.
 #[must_use]
 pub fn against(path: &Path, settings: Option<&Block>) -> Report {
     against_in(path, settings, None)
 }
 
-/// Reads the content from `content_root`, when given, in place of the one the app script names.
 #[must_use]
 pub fn against_in(path: &Path, settings: Option<&Block>, content_root: Option<&Path>) -> Report {
     checked(path, true, settings, content_root)
 }
 
-/// Checks the scripts alone, which works before the build they map exists.
 #[must_use]
 pub fn scripts_only(path: &Path) -> Report {
     checked(path, false, None, None)
 }
 
-/// `app`, when known, says whose redistributables count.
 #[must_use]
 pub fn folder(path: &Path, app: Option<u32>) -> Report {
     let mut problems = Vec::new();
@@ -197,8 +187,6 @@ fn check_loaded(app: &AppScript, content: bool, settings: Option<&Block>) -> Rep
     }
 }
 
-/// The size a VDF file in a build has to stay under to be read as Steam Input's Action Manifest,
-/// which runs to tens of kilobytes even with every language's strings.
 const MANIFEST_LIMIT: u64 = 4 * 1024 * 1024;
 
 fn unshipped_configurations(depots: &[DepotFiles], problems: &mut Vec<Problem>) {
@@ -234,12 +222,9 @@ fn unshipped_configurations(depots: &[DepotFiles], problems: &mut Vec<Problem>) 
     }
 }
 
-/// What to do when a bundled Steam Input configuration has no action manifest named.
 const NAME_THE_MANIFEST: &str = "Enter its path from the install folder on the app's Steam Input \
                                  page in Steamworks, then save the settings again";
 
-/// Steam reads the manifest from the install folder, where the depots' mappings put each file,
-/// so a depot for one system shipping it leaves the others without.
 fn unshipped_manifest(app: &AppScript, settings: &Block, problems: &mut Vec<Problem>) {
     let Some(manifest) = settings::action_manifest(settings) else {
         return;
@@ -318,8 +303,6 @@ pub fn folder_manifest(folder: &Path, app: u32, settings: &Block) -> Option<Prob
     })
 }
 
-/// None when a depot installs `wanted` (folders and name from the install folder). Otherwise the
-/// programs and macOS apps installed in its folder instead.
 fn programs_beside(
     on: &[(&DepotScript, &DepotFiles)],
     wanted: &[String],
@@ -337,7 +320,6 @@ fn programs_beside(
     for (depot, built) in on {
         for file in &built.files {
             for at in depot.installed(file) {
-                // A macOS app is a folder, which a launch option names whole.
                 if at.len() >= wanted.len()
                     && at.iter().zip(wanted).all(|(one, other)| same(one, other))
                 {
@@ -358,9 +340,6 @@ fn programs_beside(
     Some(beside)
 }
 
-/// Steam starts the program from the install folder, where the depots' mappings put each file.
-/// Linux alone tells names apart by case. A system whose depot the build leaves out is not judged,
-/// nor an option offered only on a beta branch the build does not set live.
 fn unlaunchable(
     app: &AppScript,
     depots: &[DepotFiles],
@@ -446,8 +425,6 @@ fn unlaunchable(
     }
 }
 
-/// Whether `file`, by its name `name`, is a program a launch option could start: one that starts
-/// as a program does and is not named as a library, which starts the same way.
 fn is_program(file: &Path, name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     let library = [".dll", ".so", ".dylib"]
@@ -457,7 +434,6 @@ fn is_program(file: &Path, name: &str) -> bool {
     !library && magic::looks_like_program(file).unwrap_or(false)
 }
 
-/// `names`, each quoted, as a list read aloud: "a", "b" and "c".
 fn quoted<'name>(names: impl IntoIterator<Item = &'name String>) -> String {
     show::listed(
         &names
@@ -500,8 +476,6 @@ fn holds(folder: &Path, wanted: &[String], any_case: bool) -> bool {
     true
 }
 
-/// A build's folder is one system's, which the folder does not say, so any option's program will
-/// do. A folder holding no program, such as a depot of data alone, is not judged.
 #[must_use]
 pub fn folder_launch(folder: &Path, app: u32, settings: &Block) -> Option<Problem> {
     let options: Vec<settings::Launch> = settings::launch_options(settings)
@@ -703,8 +677,6 @@ fn not_to_ship(root: &Path, files: &BTreeSet<PathBuf>) -> BTreeSet<PathBuf> {
     folders
 }
 
-/// Symbols for a debugger: Windows' program databases, a macOS symbol bundle's contents, and
-/// Linux's separate debug files.
 fn is_debug_symbols(file: &Path) -> bool {
     let extension = |path: &Path, wanted: &str| {
         path.extension()
@@ -732,7 +704,6 @@ fn content_problems(place: &str, file: &Path, problems: &mut Vec<Problem>) {
             format!("is in {place}. It is for development only and must not ship"),
         ));
     }
-    // Windows file systems have no executable bit, so there the question cannot be asked.
     #[cfg(unix)]
     if let Some(message) = unix::missing_executable_bit(file) {
         problems.push(Problem::new(file, message));
@@ -762,8 +733,6 @@ fn windows_files(
     found
 }
 
-/// Why the .NET program whose runtime settings are at `file` cannot run on its own, if it cannot:
-/// it names a shared runtime to run on rather than shipping its own.
 fn runtime_installed_apart(file: &Path) -> Option<String> {
     let settings = fs::read(file)
         .map_err(|error| error.to_string())

@@ -1,9 +1,3 @@
-//! An app's info as steamcmd's `app_info_print` prints it, and whether it shows the app released.
-//!
-//! Setting a build live on a released app's default branch needs a Steam Mobile confirmation, so
-//! steamship does it only for an app whose `ReleaseState` is unreleased, and takes anything else,
-//! or nothing, for released.
-
 use std::fmt;
 use std::ops::Range;
 
@@ -11,14 +5,11 @@ use crate::vdf::{self, Block};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unread {
-    /// steamcmd printed none, or none that can be read. Another run may print it whole.
     Printed(String),
-    /// Steam showed the build account nothing for the app, which another run would show again.
     Hidden(String),
 }
 
 impl Unread {
-    /// What happened, and running the command again where that may help.
     #[must_use]
     pub fn and_again(&self) -> String {
         match self {
@@ -36,22 +27,16 @@ impl fmt::Display for Unread {
     }
 }
 
-/// The `ReleaseState` values of an app nobody can buy yet: `unavailable` before its store page,
-/// `prerelease` once it has one, public or not.
 const UNRELEASED: [&str; 2] = ["unavailable", "prerelease"];
 
 /// # Errors
-///
-/// When steamcmd printed no info, what it printed cannot be read, or Steam showed nothing. The
-/// message names what the command `asked` for.
+/// When steamcmd printed no info, what it printed cannot be read, or Steam showed nothing.
 pub fn info_from_console(console: &str, app: u32, asked: &str) -> Result<Block, Unread> {
     let Some(cut) = info_at(console, app).and_then(|at| console.get(at)) else {
         return Err(Unread::Printed(format!(
             "steamcmd printed no {asked} for app {app}"
         )));
     };
-    // A carriage return before a line's end goes, so a value over several lines reads alike on
-    // every system.
     let printed: String = cut.lines().flat_map(|line| [line, "\n"]).collect();
     let document = vdf::parse(&printed).map_err(|error| {
         Unread::Printed(format!(
@@ -69,9 +54,6 @@ pub fn info_from_console(console: &str, app: u32, asked: &str) -> Result<Block, 
     Ok(shown.clone())
 }
 
-/// It runs from the line that names the app to its closing brace. When that never comes, it ends
-/// before the first line that is neither indented nor its opening brace. None when steamcmd printed
-/// no info.
 #[must_use]
 pub fn info_at(console: &str, app: u32) -> Option<Range<usize>> {
     let named = format!("\"{app}\"");
@@ -81,7 +63,6 @@ pub fn info_at(console: &str, app: u32) -> Option<Range<usize>> {
         let end = at.saturating_add(line.len());
         let trimmed = line.trim_end();
         match open {
-            // Its closing brace is the only one at the start of a line: those within are indented.
             Some((start, _)) if trimmed == "}" => return Some(start..end),
             Some((start, None)) if !line.starts_with('\t') && trimmed != "{" => {
                 open = Some((start, Some(at)));
@@ -110,7 +91,6 @@ pub fn unreleased(state: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// Two apps' info as steamcmd printed it, each common block cut short.
     const CONSOLE: &str = "Waiting for user info...OK\n\
         AppID : 1000050, change number : 39949502/39949502, last change : Sun Oct 18 00:07:38 2026 \n\
         \"1000050\"\n\
