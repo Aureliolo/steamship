@@ -1,9 +1,3 @@
-//! Keeping steamcmd's login out of everything steamship prints or writes.
-//!
-//! Every long value in steamcmd's `config.vdf` and `localconfig.vdf` is taken as a secret, and every
-//! copy of one is replaced before output leaves steamship. The build account's name is not a secret
-//! and can be shorter than the marker, so it is replaced only as a whole word, in any letter case.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -12,11 +6,8 @@ use crate::steamcmd;
 
 pub const MARKER: &[u8] = b"[redacted]";
 
-/// What replaces the words Steam gave when the login files that name the secrets cannot be read.
 pub const WITHHELD: &str = "withheld, because steamcmd's login files could not be read. Make them readable by this account, then run the command again";
 
-/// Without a redactor nothing can be known safe, so [`WITHHELD`] stands for the words.
-/// Only Steam's words go through here, never steamship's own.
 #[must_use]
 pub fn answer(redactor: Option<&Redactor>, text: &str) -> String {
     redactor.map_or_else(
@@ -25,23 +16,16 @@ pub fn answer(redactor: Option<&Redactor>, text: &str) -> String {
     )
 }
 
-/// Values shorter than this are settings (a number, a flag, a language), not tokens, and would
-/// only blank out ordinary words.
 const SHORTEST: usize = 16;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Redactor {
-    /// Longest first, so that a secret holding another is replaced whole.
     secrets: Vec<Vec<u8>>,
     name: Vec<u8>,
 }
 
 impl Redactor {
-    /// Wherever steamcmd put them: beside itself on Windows, under the `HOME` steamship gives it
-    /// elsewhere.
-    ///
     /// # Errors
-    ///
     /// When a file is there but cannot be read.
     pub fn for_home(home: &Path) -> io::Result<Self> {
         let mut texts = Vec::new();
@@ -51,8 +35,6 @@ impl Redactor {
         Ok(Self::from_texts(&texts))
     }
 
-    /// Each is read token by token rather than parsed, so that nothing a parser would refuse can let
-    /// a secret through.
     #[must_use]
     pub fn from_texts(texts: &[Vec<u8>]) -> Self {
         Self::sorted(
@@ -65,8 +47,6 @@ impl Redactor {
         )
     }
 
-    /// The secrets of both. steamcmd may renew its token as it runs, so what is printed after a
-    /// run is redacted with the secrets from before it and after it.
     #[must_use]
     pub fn and(self, other: Self) -> Self {
         let mut secrets = self.secrets;
@@ -82,7 +62,6 @@ impl Redactor {
         }
     }
 
-    /// An empty name hides nothing.
     #[must_use]
     pub fn and_name(mut self, name: &str) -> Self {
         self.name = name.as_bytes().to_vec();
@@ -90,8 +69,6 @@ impl Redactor {
     }
 
     fn sorted(mut secrets: Vec<Vec<u8>>) -> Self {
-        // Replacing a secret no longer than the marker need not shorten the output, and could
-        // put the secret back for the next pass to find, forever.
         secrets.retain(|secret| secret.len() > MARKER.len());
         secrets.sort_by(|left, right| right.len().cmp(&left.len()).then(left.cmp(right)));
         secrets.dedup();
@@ -106,15 +83,11 @@ impl Redactor {
         &self.secrets
     }
 
-    /// Replacing repeats until none is left, so that no secret survives by being put together from
-    /// what surrounds a replacement. The account's name follows in one pass that leaves each marker
-    /// alone, since the marker itself holds words a name can be.
     #[must_use]
     pub fn redact(&self, output: &[u8]) -> Vec<u8> {
         replace_word(&self.redact_secrets(output), &self.name)
     }
 
-    /// The account's name is left: a long token matches no English word, and a name can.
     #[must_use]
     pub fn redact_secrets(&self, output: &[u8]) -> Vec<u8> {
         let mut text = output.to_vec();
@@ -131,10 +104,7 @@ impl Redactor {
         text
     }
 
-    /// A log that cannot be read or rewritten is removed, and the other logs are still redacted.
-    ///
     /// # Errors
-    ///
     /// When the folder cannot be listed, or a log can be neither rewritten nor removed.
     pub fn redact_logs(&self, folder: &Path) -> io::Result<()> {
         let mut first = None;
@@ -156,10 +126,7 @@ impl Redactor {
     }
 }
 
-/// A log that cannot be removed does not stop the rest. The chunk cache beside the logs stays.
-///
 /// # Errors
-///
 /// When the folder cannot be listed, or a log cannot be removed.
 pub fn remove_logs(folder: &Path) -> io::Result<()> {
     let mut first = None;
@@ -170,8 +137,6 @@ pub fn remove_logs(folder: &Path) -> io::Result<()> {
     first.map_or(Ok(()), Err)
 }
 
-/// The files of `folder` whose extension is `log` in any case, in name order, so that the log an
-/// error names does not depend on the system's listing.
 fn logs(folder: &Path) -> io::Result<Vec<PathBuf>> {
     let entries = match fs::read_dir(folder) {
         Ok(entries) => entries,
@@ -200,13 +165,10 @@ fn read_if_there(path: &Path) -> io::Result<Option<Vec<u8>>> {
     }
 }
 
-/// A key names a setting, so only a long one with a digit in it, like a hash, counts.
 fn is_secret(token: &[u8], is_value: bool) -> bool {
     token.len() >= SHORTEST && (is_value || token.iter().any(u8::is_ascii_digit))
 }
 
-/// Every quoted string's contents and every bare word in `text`, each with whether it is a value:
-/// the token after a key, where a key is followed by either a value or a block.
 fn tokens(text: &[u8]) -> Vec<(&[u8], bool)> {
     let mut found = Vec::new();
     let mut rest = text;
@@ -227,7 +189,6 @@ fn tokens(text: &[u8]) -> Vec<(&[u8], bool)> {
         } else if first.is_ascii_whitespace() {
             rest = after;
         } else {
-            // A word is at least the byte it starts with, which keeps the loop moving on.
             let end = rest
                 .iter()
                 .position(|&byte| byte.is_ascii_whitespace() || matches!(byte, b'"' | b'{' | b'}'))
@@ -252,8 +213,6 @@ fn replace(text: &[u8], secret: &[u8]) -> Vec<u8> {
     let mut rest = text;
     while let Some(at) = find(rest, secret) {
         let (before, from) = rest.split_at(at);
-        // Each turn takes a whole secret off what remains, so the loop ends however `find`
-        // answers.
         let Some(after) = from.get(secret.len()..) else {
             break;
         };
@@ -269,7 +228,6 @@ const fn in_word(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-/// An account's name is ASCII, and Steam ignores its case.
 fn replace_word(text: &[u8], name: &[u8]) -> Vec<u8> {
     if name.is_empty() {
         return text.to_vec();
@@ -375,7 +333,6 @@ mod tests {
         let held = folder.path().join("a.log");
         fs::write(&held, "one").unwrap();
         fs::write(folder.path().join("b.log"), "build_bot").unwrap();
-        // Shared for reading only, so that Windows refuses to delete it while it is open.
         let _open = fs::OpenOptions::new()
             .read(true)
             .share_mode(1)
@@ -493,7 +450,6 @@ mod tests {
         let held = folder.path().join("a.log");
         fs::write(&held, "build_bot").unwrap();
         fs::write(folder.path().join("b.log"), "build_bot").unwrap();
-        // Shared for reading only, so that Windows refuses to write or delete it while it is open.
         let _open = fs::OpenOptions::new()
             .read(true)
             .share_mode(1)
@@ -534,7 +490,6 @@ mod tests {
             read_if_there(&folder.path().join("gone.vdf")).unwrap(),
             None
         );
-        // Anything else that keeps a listed file from being read is not passed over.
         assert_ne!(
             read_if_there(folder.path()).unwrap_err().kind(),
             io::ErrorKind::NotFound,

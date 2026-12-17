@@ -1,9 +1,3 @@
-//! Uploading from CI, where nobody is there to log in.
-//!
-//! `steamship ci` packs steamcmd's login token, the account name and the day into one secret for
-//! `STEAMSHIP_LOGIN`, which keeps the account logged in until the token expires. A release writes
-//! the oldest format that holds its fields, raising it only for a change an older reader refuses.
-
 use std::error;
 use std::fmt;
 use std::fs;
@@ -24,48 +18,34 @@ use crate::vdf;
 #[cfg(windows)]
 use crate::windows as native;
 
-/// The environment variable a CI hands the packed login over in, and the secret's name.
 pub const VARIABLE: &str = "STEAMSHIP_LOGIN";
 
-/// Marks a value as a login packed by steamship. The format's number follows it.
 const PREFIX: &str = "steamship-login-";
 
 const WRITTEN: u64 = 2;
 
 const NEWEST: u64 = 3;
 
-/// The most GitHub keeps in one secret, in bytes.
 pub const SECRET_LIMIT: usize = 48 * 1024;
 
 pub struct Login {
     account: Account,
     config: Zeroizing<Vec<u8>>,
-    /// The day `steamship ci` packed it, as YYYY-MM-DD in UTC, or none for steamcmd's own saved
-    /// file.
     packed_on: Option<String>,
 }
 
 impl fmt::Debug for Login {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // Neither half is ever shown: the name is half of what logs in, the file the other.
         formatter.debug_struct("Login").finish_non_exhaustive()
     }
 }
 
 #[derive(Debug)]
 pub enum Error {
-    /// The value is not a packed login. None of it is repeated, as it may be one damaged.
     Unreadable,
-    Newer {
-        format: u64,
-    },
-    NotSaved {
-        path: PathBuf,
-    },
-    Io {
-        path: PathBuf,
-        error: io::Error,
-    },
+    Newer { format: u64 },
+    NotSaved { path: PathBuf },
+    Io { path: PathBuf, error: io::Error },
 }
 
 impl fmt::Display for Error {
@@ -93,10 +73,7 @@ impl fmt::Display for Error {
 impl error::Error for Error {}
 
 impl Login {
-    /// Without the servers steamcmd last reached (see [`without_servers`]).
-    ///
     /// # Errors
-    ///
     /// When there is none, or it cannot be read.
     pub fn saved(home: &Path, platform: Platform, account: Account) -> Result<Self, Error> {
         let path = steamcmd::saved_login(home, platform);
@@ -122,10 +99,7 @@ impl Login {
         ))
     }
 
-    /// The login `text` packs.
-    ///
     /// # Errors
-    ///
     /// When `text` is not a login packed by [`Login::packed`], or was packed in a newer format.
     pub fn unpack(text: &str) -> Result<Self, Error> {
         let rest = text.trim().strip_prefix(PREFIX).ok_or(Error::Unreadable)?;
@@ -138,8 +112,6 @@ impl Login {
         }
     }
 
-    /// Format 3: `name=value` fields joined by `:`, each of `on`, `account` and `config` once.
-    /// A field with another name is skipped, so a later release can add one.
     fn unpack_by_name(fields: &str) -> Result<Self, Error> {
         let mut on = None;
         let mut account = None;
@@ -162,7 +134,6 @@ impl Login {
         Self::from_parts(on, account, config)
     }
 
-    /// Format 2: the day, the account and the file, by position.
     fn unpack_by_position(rest: &str) -> Result<Self, Error> {
         let (on, rest) = rest.split_once(':').ok_or(Error::Unreadable)?;
         let (name, digits) = rest.split_once(':').ok_or(Error::Unreadable)?;
@@ -173,7 +144,6 @@ impl Login {
         if !is_day(on) {
             return Err(Error::Unreadable);
         }
-        // The name is not repeated in the error, as the rest may be a real login.
         let account = Account::parse(name).ok().ok_or(Error::Unreadable)?;
         let config = digest::bytes_from_hex(digits)
             .filter(|config| !config.is_empty())
@@ -195,10 +165,7 @@ impl Login {
         self.packed_on.as_deref()
     }
 
-    /// Replaces any login already there, and returns where it is.
-    ///
     /// # Errors
-    ///
     /// When the file or its folder cannot be written.
     pub fn restore(&self, home: &Path, platform: Platform) -> Result<PathBuf, Error> {
         let path = steamcmd::saved_login(home, platform);
@@ -214,10 +181,6 @@ impl Login {
     }
 }
 
-/// steamcmd's `config.vdf` without its `CMWebSocket` block, the servers it last reached.
-///
-/// The rest is kept byte for byte and in order, since steamcmd reads the login only where it
-/// wrote it. A file not laid out as steamcmd lays it out is kept whole.
 #[must_use]
 pub fn without_servers(config: &[u8]) -> Vec<u8> {
     let Ok(text) = str::from_utf8(config) else {
@@ -242,7 +205,6 @@ pub fn without_servers(config: &[u8]) -> Vec<u8> {
                     .chain(lines.iter().skip(index.saturating_add(1)));
                 return kept.copied().collect::<String>().into_bytes();
             }
-            // The key's own value is not a block, or a line comes before its block opens.
             _ if depth == 0 => return config.to_vec(),
             _ => {}
         }
@@ -267,17 +229,12 @@ pub fn day(seconds: u64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-/// Writes `contents` readable by the current user alone.
-///
 /// # Errors
-///
 /// When the file cannot be written.
 pub fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
     native::create_private(path)?.write_all(contents)
 }
 
-/// Whether `name` can name a GitHub Actions secret: letters, digits and underscores, not
-/// starting with a digit or `GITHUB_`.
 #[must_use]
 pub fn secret_name(name: &str) -> bool {
     name.bytes()
@@ -313,17 +270,11 @@ pub fn github_repository(url: &str) -> Option<String> {
 
 const DEEPEST: usize = 8;
 
-/// A script larger than this is not a build script, and is not read.
 const LARGEST: u64 = 1 << 20;
 
-/// Folders that tools fill, which hold no build script of the project's own.
 const SKIPPED: [&str; 2] = ["target", "node_modules"];
 
-/// The app build scripts under `root`, found by an outer `AppBuild` block rather than by name.
-/// Hidden folders and tool-filled ones are not searched.
-///
 /// # Errors
-///
 /// When `root` itself cannot be read.
 pub fn app_scripts(root: &Path) -> io::Result<Vec<PathBuf>> {
     let mut found = Vec::new();
@@ -368,10 +319,6 @@ fn is_app_script(path: &Path) -> bool {
         .is_some_and(|document| document.block("AppBuild").is_some())
 }
 
-/// The workflow step that uploads `script`.
-///
-/// The action is pinned to commit `pinned`, which is `release`, and logs in with the secret
-/// `secret`.
 #[must_use]
 pub fn step(script: &str, pinned: &str, release: &str, secret: &str) -> String {
     format!(

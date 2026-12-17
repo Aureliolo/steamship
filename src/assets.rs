@@ -1,9 +1,3 @@
-//! Steamworks artwork checked against Valve's sizes and formats before it is uploaded by hand.
-//!
-//! Each file is named for the asset it is, such as `header_capsule.png` or `linux_icons.zip`.
-//! The sizes are Valve's, from Steamworks' documentation and the Workshop Branding and Client
-//! Images pages.
-
 use std::fs;
 use std::io::{self, Cursor, Read as _};
 use std::path::{Path, PathBuf};
@@ -16,12 +10,8 @@ use crate::po;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Size {
     Exact(u32, u32),
-    /// A screenshot: at least 1920 by 1080, and 16:9.
     Widescreen,
-    /// The library logo: 1280 wide, 720 tall, or both, and neither larger.
     Logo,
-    /// The shortcut icon: 256 by 256, or as a PNG 512 by 512. A Windows icon is as large as its
-    /// largest image, and none is larger than 256.
     Shortcut,
     Any,
 }
@@ -30,7 +20,6 @@ enum Size {
 enum Formats {
     Picture,
     Png,
-    /// A PNG that can be see-through, as the library logo is laid over the hero.
     SeeThroughPng,
     Jpeg,
     IconOrPng,
@@ -41,11 +30,9 @@ enum Formats {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Asset {
     name: &'static str,
-    /// The file's name without its extension. Screenshots start with it and may go on.
     stem: &'static str,
     size: Size,
     formats: Formats,
-    /// Whether a language may end the file's name, as Steamworks reads it for store and library art.
     per_language: bool,
 }
 
@@ -68,7 +55,6 @@ const fn asset(name: &'static str, stem: &'static str, size: Size, formats: Form
     }
 }
 
-/// Every asset, in the order Steamworks lists them.
 const ASSETS: [Asset; 18] = [
     asset(
         "header capsule",
@@ -172,15 +158,10 @@ const ASSETS: [Asset; 18] = [
 
 pub const SCREENSHOTS: usize = 5;
 
-/// Anything else in a folder is left alone.
 const LOOKED_AT: [&str; 6] = ["png", "jpg", "jpeg", "ico", "icns", "zip"];
 
-/// The most of each file in the Linux icons' zip that is read. A PNG says its size in its first
-/// chunks, and a zip's entry can unpack to far more than the zip holds.
 const ZIPPED_LIMIT: u64 = 0x0040_0000;
 
-/// A name ending in Steam's name for a language, `header_capsule_koreana`, is that language's, as
-/// Steamworks reads it.
 #[must_use]
 pub fn named(stem: &str) -> Option<(&'static Asset, Option<&'static str>)> {
     let stem = stem.to_ascii_lowercase();
@@ -235,7 +216,6 @@ pub fn problems(asset: &Asset, picture: &Picture) -> Vec<String> {
         Size::Widescreen => {
             let widescreen =
                 u64::from(width).saturating_mul(9) == u64::from(height).saturating_mul(16);
-            // At 16:9, below 1920 wide is below 1080 tall as well.
             (width < 1920 || !widescreen).then_some("at least 1920x1080, and 16:9".to_owned())
         }
         Size::Logo => {
@@ -259,21 +239,17 @@ pub fn problems(asset: &Asset, picture: &Picture) -> Vec<String> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Checked {
-    /// Prefixed by its language's folder when it has one: `de/header_capsule.png`.
     pub name: String,
     pub kept_as: Option<(&'static Asset, Option<&'static str>)>,
-    /// What it holds, such as "header capsule, 920x430 PNG", or every way it is not what Steamworks takes.
     pub found: Result<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Store {
     pub files: Vec<Checked>,
-    /// Folders named for no language, and folders inside a language's, which are not looked in.
     pub unchecked: Vec<String>,
 }
 
-/// Takes Steam's name for a language, `german`, or a locale's, `de` or `pt_BR`.
 fn folder_language(name: &str) -> Option<&'static str> {
     po::steam_language_named(name).or_else(|| po::steam_language(name))
 }
@@ -299,10 +275,7 @@ fn looked_at(path: &Path) -> bool {
         })
 }
 
-/// Checks `folder` and each of its folders named for a language.
-///
 /// # Errors
-///
 /// When a folder cannot be listed. An unreadable file is that file's problem.
 pub fn check(folder: &Path) -> io::Result<Store> {
     let mut files = Vec::new();
@@ -330,7 +303,6 @@ pub fn check(folder: &Path) -> io::Result<Store> {
     Ok(Store { files, unchecked })
 }
 
-/// `folder` is a language folder's name and Steam's name for its language.
 fn checked(name: String, path: &Path, folder: Option<(&str, &'static str)>) -> Checked {
     let stem = path
         .file_stem()
@@ -394,10 +366,7 @@ fn checked(name: String, path: &Path, folder: Option<(&str, &'static str)>) -> C
     }
 }
 
-/// What the zip holds, such as "5 PNGs from 16x16 to 256x256".
-///
 /// # Errors
-///
 /// Every file that is not a square PNG, and a zip that cannot be read or holds none.
 pub fn linux_icons(bytes: &[u8]) -> Result<String, Vec<String>> {
     let mut zip = ZipArchive::new(Cursor::new(bytes))
@@ -457,17 +426,14 @@ pub fn linux_icons(bytes: &[u8]) -> Result<String, Vec<String>> {
     }
 }
 
-/// What macOS adds to a zip it makes: a `.DS_Store`, or a `._` metadata file in `__MACOSX`.
 fn from_macos(name: &str) -> bool {
     name.rsplit('/')
         .next()
         .is_some_and(|file| file.starts_with('.'))
 }
 
-/// `None` when there are none or enough.
 #[must_use]
 pub fn too_few_screenshots(checked: &[Checked]) -> Option<usize> {
-    // A language's own screenshots are optional.
     let screenshots = checked
         .iter()
         .filter(|file| {
@@ -686,7 +652,6 @@ mod tests {
         }
     }
 
-    /// Only the header, which is all that is read.
     fn png_file(width: u32, height: u32) -> Vec<u8> {
         let mut file = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec();
         file.extend_from_slice(&width.to_be_bytes());
@@ -696,7 +661,6 @@ mod tests {
         file
     }
 
-    /// A name ending in `/` is a folder.
     fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
         let options = SimpleFileOptions::default();
@@ -805,7 +769,6 @@ mod tests {
     #[test]
     fn a_folder_is_checked_file_by_file_and_other_files_are_left_alone() {
         let folder = tempfile::tempdir().unwrap();
-        // A 920x430 PNG's signature and header, and nothing after: enough to know its size.
         let mut header = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec();
         header.extend_from_slice(&920_u32.to_be_bytes());
         header.extend_from_slice(&430_u32.to_be_bytes());

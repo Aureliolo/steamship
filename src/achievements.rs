@@ -1,8 +1,3 @@
-//! An app's achievements as a file in its repository says they should be, against Steam's.
-//!
-//! `steamship achievements --check` reports the drift so that a release can refuse to go out, and
-//! `--write` turns the file into what Steamworks' achievement editor imports.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::PathBuf;
@@ -15,15 +10,10 @@ use crate::saved::List;
 use crate::show::counted;
 use crate::webapi::{Achievement, Global, Schema, Stat, Totalled};
 
-/// The most achievements Steam takes for an app, archived ones included.
 pub const MOST_ACHIEVEMENTS: usize = 5_000;
-/// The most it takes before Valve has vetted the app.
 pub const MOST_UNVETTED: usize = 100;
-/// The most sets it takes, the base set included.
 pub const MOST_SETS: usize = 40;
 
-/// Who may unlock an achievement, as the achievement editor words it and as games-kit's records
-/// do.
 const PERMISSIONS: [(&str, &str); 3] = [
     ("Client", "client"),
     ("GameServer", "game_server"),
@@ -36,67 +26,46 @@ pub struct Wanted {
     pub name: String,
     pub description: String,
     pub hidden: bool,
-    /// The record's `id`, which its translations are kept under where it names no context.
-    /// Without either they are kept under its English, in [`CONTEXT`].
     pub id: Option<String>,
-    /// The context its name's translations are kept under by its English, where a file of
-    /// steamship's own kind names one, and the same of its description.
     pub name_context: Option<String>,
     pub description_context: Option<String>,
     pub defined: Definition,
 }
 
-/// What the achievement editor defines of an achievement beside its texts and whether it is
-/// hidden, none of which Steam's Web API answers.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Definition {
-    /// The set it is in, none for the base set: as the file names it, until [`together`] makes it
-    /// the set's ID on Steam.
     pub set: Option<String>,
     pub archived: bool,
-    /// Who may unlock it, none for `Client`.
     pub permission: Option<String>,
     pub progress: Option<Progress>,
     pub icon: Option<PathBuf>,
     pub icon_locked: Option<PathBuf>,
 }
 
-/// The stat an achievement's progress bar counts, from 0, and the value of it that unlocks it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Progress {
-    /// As the file names it, until [`together`] makes it the stat's API name.
     pub stat: String,
     pub at: f64,
 }
 
-/// A stat as the file wants it, its name and default checked only when the file gives them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WantedStat {
     pub api_name: String,
     pub name: Option<String>,
     pub default: Option<f64>,
-    /// The record's `id`, which an achievement may name it by.
     pub id: Option<String>,
     pub whole: Option<bool>,
-    /// Whether Steam adds it up over all players, when the file says.
     pub aggregated: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WantedSet {
-    /// Its ID on Steam, which it is given when it is made in the achievement editor.
     pub setid: String,
     pub name: String,
-    /// The record's `id`, which achievements may name it by, and which its translations are kept
-    /// under where it names no context. Without either its name is kept under its English, in
-    /// [`CONTEXT`].
     pub id: Option<String>,
-    /// The context its name's translations are kept under by its English, where a file of
-    /// steamship's own kind names one.
     pub name_context: Option<String>,
 }
 
-/// A set's name in each language, in the order of its localisation's columns.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SetTranslated {
     pub setid: String,
@@ -112,7 +81,6 @@ pub struct Catalogued {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Translation {
-    /// Steam's name for the language, such as `german` or `schinese`.
     pub language: String,
     pub name: String,
     pub description: String,
@@ -124,9 +92,6 @@ pub struct Translated {
     pub texts: Vec<Translation>,
 }
 
-/// What the file holds, and what in it goes unchecked.
-///
-/// Once [`translate`] has read catalogues, it holds the sets' translations too.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Listed {
     pub app: Option<u64>,
@@ -151,14 +116,7 @@ impl Listed {
     }
 }
 
-/// An object with `achievements`, optional `stats` and `sets` lists, or a list of games-kit's
-/// records.
-///
-/// A record list always checks its stats, but a stat's name and default only when set. Other keys
-/// are left alone.
-///
 /// # Errors
-///
 /// When the text is invalid or an API name or set ID is there twice.
 pub fn read(text: &str) -> Result<Listed, String> {
     let file: Value = serde_json::from_str(text).map_err(|error| format!("not JSON: {error}"))?;
@@ -233,7 +191,6 @@ pub fn read(text: &str) -> Result<Listed, String> {
     })
 }
 
-/// What [`saved`] writes, which is all a file it writes over may hold.
 pub const SAVED: [List; 2] = [
     List {
         key: "achievements",
@@ -247,10 +204,7 @@ pub const SAVED: [List; 2] = [
     },
 ];
 
-/// As a file [`read`] reads back. The `stats` list is always there, so that the stats are checked.
-///
 /// # Errors
-///
 /// When an achievement has no name in English.
 pub fn saved(app: u32, achievements: &[Achievement], stats: &[Stat]) -> Result<String, String> {
     let unnamed: Vec<&str> = achievements
@@ -290,8 +244,6 @@ pub fn saved(app: u32, achievements: &[Achievement], stats: &[Stat]) -> Result<S
             )
         })
         .collect();
-    // A float's own display gives a whole default as 0 rather than 0.0, and any other as JSON
-    // writes it.
     let counted = stats
         .iter()
         .map(|stat| {
@@ -310,7 +262,6 @@ pub fn saved(app: u32, achievements: &[Achievement], stats: &[Stat]) -> Result<S
     ))
 }
 
-/// The keys of an achievement that set what Steam's Web API does not answer, with what that is.
 const ACHIEVEMENTS_UNCHECKED: [(&[&str], &str); 4] = [
     (&["stat", "at"], "the achievements' progress"),
     (&["set"], "the achievements' sets"),
@@ -337,13 +288,7 @@ fn note_unchecked(
     }
 }
 
-/// Reads the localisation CSV from Bulk Import/Export.
-///
-/// The API name is in the first column, `name` or `description` in the second, then a column per
-/// language headed with Steam's name for it.
-///
 /// # Errors
-///
 /// When the text is not such a file.
 pub fn read_localisation(text: &str) -> Result<Listed, String> {
     let mut reader = csv::Reader::from_reader(text.as_bytes());
@@ -442,8 +387,6 @@ fn read_records(records: &[Value]) -> Result<Listed, String> {
             }
             "stat" => {
                 let wanted = stat(record, &label, "steam")?;
-                // games-kit gives a stat that does not say otherwise the default 0, and has
-                // Steam keep no total of it.
                 stats.push(WantedStat {
                     default: Some(wanted.default.unwrap_or(0.0_f64)),
                     aggregated: Some(wanted.aggregated.unwrap_or(false)),
@@ -468,7 +411,6 @@ fn read_records(records: &[Value]) -> Result<Listed, String> {
 }
 
 /// # Errors
-///
 /// When the key holds anything but non-empty text.
 fn given_text(entry: &Value, key: &str, of: &str) -> Result<Option<String>, String> {
     match entry.get(key) {
@@ -478,8 +420,6 @@ fn given_text(entry: &Value, key: &str, of: &str) -> Result<Option<String>, Stri
     }
 }
 
-/// The achievement `entry`, its API name under `named_by`, called `label` in what is wrong with
-/// it until that name is known.
 fn achievement(entry: &Value, label: &str, named_by: &str) -> Result<Wanted, String> {
     let words = |key: &str, needed: bool| -> Result<String, String> {
         match entry.get(key) {
@@ -495,7 +435,6 @@ fn achievement(entry: &Value, label: &str, named_by: &str) -> Result<Wanted, Str
         Some(_) => Err(format!("{api_name}: \"{key}\" is not true or false")),
     };
     let text = |key: &str| given_text(entry, key, &api_name);
-    // A record is games-kit's, which words the permission its own way. A file's matches the CSV.
     let worded = |(editor, kit): &(&'static str, &'static str)| {
         if named_by == "steam" { *kit } else { *editor }
     };
@@ -566,8 +505,6 @@ fn achievement(entry: &Value, label: &str, named_by: &str) -> Result<Wanted, Str
     })
 }
 
-/// A set's ID as `value` gives it: text, or a whole number from 1, as games-kit keeps the one the
-/// achievement editor gave the set. Valve does not say which its IDs are, so either is taken.
 fn set_id(value: &Value) -> Option<String> {
     match value {
         Value::String(id) if !id.is_empty() => Some(id.clone()),
@@ -644,10 +581,7 @@ fn stat(entry: &Value, label: &str, named_by: &str) -> Result<WantedStat, String
     })
 }
 
-/// Steam finds a stat and an achievement by API name in any case, so such a pair is ambiguous.
-///
 /// # Errors
-///
 /// When an achievement and a stat share an API name.
 fn named_apart(
     achievements_from: &BTreeMap<String, String>,
@@ -688,10 +622,7 @@ fn named_apart(
     ))
 }
 
-/// The `files`, each read and named, as one.
-///
 /// # Errors
-///
 /// When the files clash, translate only some achievements, or `resolve` refuses them.
 pub fn together(files: Vec<(String, Listed)>) -> Result<Listed, String> {
     let mut whole = Listed::default();
@@ -768,8 +699,6 @@ pub fn together(files: Vec<(String, Listed)>) -> Result<Listed, String> {
     Ok(whole)
 }
 
-/// Whether a record's `id` is what `named` names: itself, or the base mod's record when `named`
-/// is bare, as games-kit reads a reference.
 fn names(id: &str, named: &str) -> bool {
     id == named || id.strip_prefix("base:") == Some(named)
 }
@@ -782,12 +711,7 @@ fn first_step(default: f64, at: f64) -> bool {
     (at - default).total_cmp(&1.0_f64).is_eq()
 }
 
-/// Makes each achievement's set and progress stat in `whole` their IDs on Steam, refusing what
-/// the achievement editor would, and takes the bar from one that unlocks at the first whole step
-/// above its stat's default.
-///
 /// # Errors
-///
 /// When the files contradict each other or exceed what Steam takes.
 fn resolve(whole: &mut Listed) -> Result<(), String> {
     for wanted in &mut whole.achievements {
@@ -812,8 +736,6 @@ fn resolve(whole: &mut Listed) -> Result<(), String> {
                     wanted.api_name, progress.at, stat.api_name
                 ));
             }
-            // A bar that fills in one step only ever shows empty, so an achievement unlocked by
-            // the first step above where every player starts is a single moment.
             let moment = stat.whole == Some(true)
                 && stat
                     .default
@@ -851,13 +773,7 @@ fn resolve(whole: &mut Listed) -> Result<(), String> {
     Ok(())
 }
 
-/// Keeps each text under the context its file names, by its English.
-///
-/// Otherwise by `id` under games-kit's `achievement.name`, `achievement.description` or
-/// `achievement_set.name`, else by its English in [`CONTEXT`], as `text --template` gives it.
-///
 /// # Errors
-///
 /// When a localisation translates them too, or a catalogue lacks, empties or marks fuzzy a text.
 pub fn translate(listed: &mut Listed, catalogues: &[Catalogued]) -> Result<(), Vec<String>> {
     if catalogues.is_empty() {
@@ -870,7 +786,6 @@ pub fn translate(listed: &mut Listed, catalogues: &[Catalogued]) -> Result<(), V
                 .to_owned(),
         ]);
     }
-    // None stands for English, which the files themselves give.
     let mut columns: Vec<Option<&Catalogued>> = catalogues.iter().map(Some).collect();
     columns.push(None);
     columns.sort_by_key(|column| column.map_or("english", |from| from.language));
@@ -954,8 +869,6 @@ pub fn translate(listed: &mut Listed, catalogues: &[Catalogued]) -> Result<(), V
     Ok(())
 }
 
-/// The context a catalogue translates an achievement's or a set's text under, by its English,
-/// when its file gives it neither a context nor a record `id`.
 pub const CONTEXT: &str = "steam achievements";
 
 #[derive(Clone, Copy)]
@@ -968,7 +881,6 @@ enum Key<'text> {
 }
 
 /// # Errors
-///
 /// When the catalogue lacks the text, empties it or marks it fuzzy.
 fn found(
     from: &Catalogued,
@@ -995,8 +907,6 @@ fn found(
     }
 }
 
-/// The `english` under the context the file `named`, or else the record's `id` when there is one,
-/// or else the `english` under [`CONTEXT`].
 fn key<'text>(
     named: Option<&'text String>,
     id: Option<&'text String>,
@@ -1027,27 +937,22 @@ fn once<'name>(
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Drift {
-    /// Steam holds none of a `kind` at all, and the file `count` of them: said once, not once for
-    /// each.
-    NoneOnSteam { count: usize, kind: &'static str },
-    /// In the file, not on Steam.
+    NoneOnSteam {
+        count: usize,
+        kind: &'static str,
+    },
     NotOnSteam(String),
-    /// On Steam, not in the file.
     NotInFile(String),
-    /// A field that is one thing on Steam and another in the file.
     Differs {
         api_name: String,
         field: &'static str,
         steam: String,
         file: String,
     },
-    /// An icon Steam has none of.
     NoIcon {
         api_name: String,
         which: &'static str,
     },
-    /// A name or description in one language that is one thing on Steam and another in the
-    /// localisation.
     Translation {
         api_name: String,
         language: String,
@@ -1055,22 +960,20 @@ pub enum Drift {
         steam: String,
         file: String,
     },
-    /// A name or description the localisation has in a language and Steam does not, which Steam
-    /// answers with the English one instead.
     Untranslated {
         api_name: String,
         language: String,
         field: &'static str,
         file: String,
     },
-    /// A language Steam holds no text in at all, so it answers each of these achievements in
-    /// English.
     NoLanguage {
         language: String,
         api_names: Vec<String>,
     },
-    /// The code finding it puts it in words: `how`, said after the API name.
-    Worded { api_name: String, how: String },
+    Worded {
+        api_name: String,
+        how: String,
+    },
 }
 
 impl fmt::Display for Drift {
@@ -1170,8 +1073,6 @@ pub fn stat_line(stat: &Stat, total: Option<&str>) -> String {
     line
 }
 
-/// An icon Steam gave none of, and a
-/// share or total it gave none of, is null.
 #[must_use]
 pub fn json(app: u32, held: &Schema, global: &Global) -> Value {
     let icon = |address: &str| (!address.is_empty()).then(|| address.to_owned());
@@ -1210,7 +1111,6 @@ pub fn json(app: u32, held: &Schema, global: &Global) -> Value {
     json!({ "app": app, "achievements": achievements, "stats": stats })
 }
 
-/// Whether a stat is aggregated is compared where the file says and Steam's `totalled` does.
 #[must_use]
 pub fn compare_stats(
     wants: &[WantedStat],
@@ -1238,8 +1138,6 @@ pub fn compare_stats(
                 file: name.clone(),
             });
         }
-        // Steam and the file both write a whole number with no fraction, or the same fraction,
-        // so an exact comparison is what each says.
         #[expect(
             clippy::float_cmp,
             reason = "both are the value as written, not computed"
@@ -1273,7 +1171,6 @@ pub fn compare_stats(
     drift
 }
 
-/// When Steam holds none, the one drift that says so.
 #[must_use]
 pub fn compare(wants: &[Wanted], held: &[Achievement]) -> Vec<Drift> {
     if held.is_empty() && !wants.is_empty() {
@@ -1330,10 +1227,6 @@ pub fn compare(wants: &[Wanted], held: &[Achievement]) -> Vec<Drift> {
     drift
 }
 
-/// Steam answers an untranslated text with the English one, from `english`.
-///
-/// So a text that is English there and not in the localisation is said to be missing, and a language
-/// Steam answers wholly in English is said once.
 #[must_use]
 pub fn compare_translations(
     translations: &[Translated],
@@ -1423,10 +1316,6 @@ pub fn compare_translations(
     drift
 }
 
-/// How many of the `wanted` `kind` match Steam's.
-///
-/// Those that do not are counted once however many ways they differ, so the line sizes a list too
-/// long to count by eye.
 #[must_use]
 pub fn tally(drift: &[Drift], wanted: usize, kind: &str) -> String {
     let mut differing: Vec<&str> = Vec::new();
@@ -1949,7 +1838,6 @@ mod tests {
         );
     }
 
-    /// Records as `read` takes them, with the cellar's achievements in a set.
     const INN: &str = r#"[
         {"type": "stat", "id": "base:floors", "steam": "floors", "kind": "int"},
         {"type": "achievement_set", "id": "base:cellar", "steam": 1, "name": "The Cellar"},
@@ -2919,7 +2807,6 @@ mod tests {
         );
     }
 
-    /// The column heads Steamworks' achievement editor exports its localisation under.
     const HEADS: &str = "api_name (required; must match an api_name from the definitions CSV),\
                          field (name or description)";
 
