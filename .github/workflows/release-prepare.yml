@@ -162,7 +162,7 @@ jobs:
             --arg repository "${GITHUB_REPOSITORY}" \
             --arg branch "${BRANCH}" \
             --arg head "${GITHUB_SHA}" \
-            --arg headline "Release v${VERSION}" \
+            --arg headline "chore(release): release v${VERSION}" \
             --arg manifest "$(base64 -w0 Cargo.toml)" \
             --arg lock "$(base64 -w0 Cargo.lock)" \
             '{
@@ -190,7 +190,7 @@ jobs:
           set -euo pipefail
           url="$(gh pr list --head "${BRANCH}" --state open --json url --jq '.[0].url // empty')"
           if [[ -z "${url}" ]]; then
-            url="$(gh pr create --base main --head "${BRANCH}" --title "Release v${VERSION}" \
+            url="$(gh pr create --base main --head "${BRANCH}" --title "chore(release): release v${VERSION}" \
               --body "Raises the version to ${VERSION}. This merges itself once every required check has passed, which tags v${VERSION} and builds, signs and publishes the release.")"
           fi
           gh pr merge "${url}" --auto --squash

@@ -149,7 +149,7 @@ jobs:
               gh api --paginate "repos/${GH_REPO}/commits?sha=${GITHUB_REF_NAME}&since=${since}&per_page=100" \
                 --jq '.[].commit.message | split("\n")[0]' \
                 | tac \
-                | { grep -Ev '^(Release v[0-9]|Package v[0-9].* for Homebrew and Scoop)' || true; } \
+                | { grep -Ev '^(chore\(release\): release v[0-9]|chore\(packages\): package v[0-9]|Release v[0-9]|Package v[0-9].* for Homebrew and Scoop)' || true; } \
                 | sed 's/^/- /'
             else
               echo '- The first release.'

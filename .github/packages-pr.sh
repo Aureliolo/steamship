@@ -50,7 +50,7 @@ open_pr() {
     --arg repository "${GH_REPO}" \
     --arg branch "${branch}" \
     --arg main "${main}" \
-    --arg headline "Package v${version} for Homebrew and Scoop" \
+    --arg headline "chore(packages): package v${version} for Homebrew and Scoop" \
     --arg formula "${formula}" \
     --arg manifest "${manifest}" \
     '{
@@ -72,7 +72,7 @@ open_pr() {
   pr="$(gh pr list --head "${branch}" --state open --json number --jq '.[0].number // empty')"
   if [[ -z "${pr}" ]]; then
     pr="$(gh pr create --base main --head "${branch}" \
-      --title "Package v${version} for Homebrew and Scoop" \
+      --title "chore(packages): package v${version} for Homebrew and Scoop" \
       --body "The Homebrew formula and the Scoop manifest for v${version}, written by the release from its signed checksums. It merges once every required check passes." \
       | sed -E 's|.*/pull/([0-9]+)$|\1|')"
   fi
