@@ -1,5 +1,3 @@
-//! `steamship ci`: the saved login packed into a GitHub secret, and the workflow step for it.
-
 use std::io::{self, IsTerminal as _};
 use std::path::{self, Path, PathBuf};
 use std::process::{self, ExitCode};
@@ -39,8 +37,6 @@ pub(crate) fn try_ci(setup: &Setup<'_>) -> Result<ExitCode, ExitCode> {
     }
     let root = repository_root(Path::new("."));
     let script = ci_script(setup.app, root.as_deref())?;
-    // CI is set up before it has built anything, and a checkout seldom holds the build, so the
-    // content is left to the check each upload makes.
     drop(checked(&script, true, None)?);
     show::field("content", "not checked (each upload checks it)");
     let repository = match setup.output {
@@ -254,7 +250,6 @@ fn fits_a_secret(packed: &str) -> Result<(), ExitCode> {
     Err(ExitCode::from(FAILED))
 }
 
-/// `gh` reads the secret from its input, so it is never on a command line or on the screen.
 fn set_secret(repository: &str, secret: &str, packed: &str) -> Result<(), ExitCode> {
     let spinner = Spinner::start(
         "secret",
@@ -316,7 +311,6 @@ fn set_secret(repository: &str, secret: &str, packed: &str) -> Result<(), ExitCo
     }
 }
 
-/// The release's tag alone when GitHub cannot be asked.
 fn pinned_action() -> (String, String) {
     let release = format!("v{}", env!("CARGO_PKG_VERSION"));
     let commit = run::output(run::command("gh").args([

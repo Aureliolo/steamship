@@ -1,5 +1,3 @@
-//! `steamship leaderboards`.
-
 use std::fs;
 use std::path::Path;
 use std::time::Duration;
@@ -307,7 +305,6 @@ fn a_leaderboard_the_file_no_longer_holds_is_deleted_only_while_the_app_is_unrel
 
 #[test]
 fn a_dated_board_a_template_made_is_checked_against_it_and_never_made_or_deleted() {
-    // No steamcmd is installed in the home: asking whether the app is released would fail.
     let home = tempfile::tempdir().unwrap();
     let files = tempfile::tempdir().unwrap();
     let records = files.path().join("boards.json");
@@ -356,7 +353,6 @@ fn a_dated_board_a_template_made_is_checked_against_it_and_never_made_or_deleted
 
 #[test]
 fn delete_missing_with_nothing_to_delete_asks_steamcmd_nothing() {
-    // No steamcmd is installed in the home: asking whether the app is released would fail.
     let home = tempfile::tempdir().unwrap();
     let files = tempfile::tempdir().unwrap();
     let file = leaderboards_file(files.path(), true);
@@ -449,7 +445,6 @@ fn games_kits_leaderboard_records_are_checked_and_a_leaderboard_in_two_files_is_
 fn a_leaderboards_file_that_is_not_one_is_refused_before_steam_and_create_needs_check() {
     let home = tempfile::tempdir().unwrap();
     let files = tempfile::tempdir().unwrap();
-    // No stand-in is given: asking Steam would be a failure to reach it, exit 1, not 2.
     let set = [
         ("STEAMSHIP_WEB_API_KEY", KEY),
         ("STEAMSHIP_NO_UPDATE_CHECK", "1"),

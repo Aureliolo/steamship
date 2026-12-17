@@ -1,6 +1,3 @@
-//! An API name, a stat and two texts, split at NUL. Any text is read as the achievement editor's
-//! tables without a panic. An achievement written to them reads back as it was written, whatever
-//! characters it holds, and its two texts still differ once they change places.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;

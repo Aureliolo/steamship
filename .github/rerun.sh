@@ -1,18 +1,10 @@
 #!/usr/bin/env bash
-# Re-runs, once, the failed jobs of a run that a 504 from GitHub alone failed, an hour after it
-# ended. Every job that failed must have ended at a recorded 504 line, and the run must still be
-# the newest of its branch, so a newer commit's checks are never cancelled by a re-run of an
-# older one. Only the GitHub API and the failed log are read before the one re-run call.
-#
 #   .github/rerun.sh <run id> <wait seconds>
 #   .github/rerun.sh --dry-run <run id>
-#
-# GITHUB_REPOSITORY names the repository. A dry run prints what it would do and writes nothing.
 set -euo pipefail
 shopt -s inherit_errexit
 export LC_ALL=C
 
-# The workflows whose runs are asked. rerun.yml lists the same four.
 workflows=(Binaries CI CodeQL Packages)
 
 usage() {
@@ -39,9 +31,6 @@ repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY names the repository the run belong
 run_json=""
 reason=""
 
-# Prints yes when every step of the job's log that holds an error line also holds one of the
-# lines GitHub's 504 leaves, as the whole line, and at least one step failed. A step starts at a
-# group line that opens a run block, whichever way the log names its steps.
 ended_at_network_step() {
   JOB="${1}" awk '
     BEGIN {
@@ -103,7 +92,6 @@ ended_at_network_step() {
   ' <<< "${log}"
 }
 
-# Sets reason to why the run is not one to re-run, from what the run itself says.
 scope_reason() {
   local name repository event branch attempt conclusion listed=0 candidate
   name="$(jq -r '.name // ""' <<< "${run_json}")"
@@ -131,8 +119,6 @@ scope_reason() {
   fi
 }
 
-# Sets reason when a newer run of the same workflow, event and branch exists. An answer without
-# a run id is an error, never "no newer run".
 newer_reason() {
   local workflow_id branch event answer newest
   workflow_id="$(jq -r '.workflow_id // ""' <<< "${run_json}")"

@@ -1,9 +1,3 @@
-//! The system's real credential store, as the library keeps a key in it, on a home of each test's own.
-//!
-//! On Linux the store is a gnome-keyring of this process's own. The `steamship` command's keeping
-//! is tested in `steamship/commands/`: a macOS Keychain item answers the program that made it, so a
-//! key this test program kept is not one `steamship` may remove.
-
 pub mod common;
 
 use std::env;
@@ -34,9 +28,8 @@ fn store() {
     static SET: Once = Once::new();
     SET.call_once(|| {
         let address = common::store::secret_service();
-        // SAFETY: every test here calls this before anything else, and `Once` holds each one
-        // until the first has set it, so no thread of this process reads the environment while
-        // it changes.
+        // SAFETY: every test calls this first, and `Once` holds each until the first has set it,
+        // so no thread reads the environment while it changes.
         unsafe {
             env::set_var("DBUS_SESSION_BUS_ADDRESS", address);
         }
@@ -251,13 +244,8 @@ fn a_new_home_forgets_what_is_kept_for_temp_homes_that_are_gone_and_for_no_other
     }
 }
 
-/// Set for the copy of this test program that
-/// `a_failing_test_that_leaves_a_branch_password_kept_fails_for_its_own_reason` starts, in which
-/// that test fails for real.
 const FAILING: &str = "STEAMSHIP_TEST_FAILING_WITH_A_LEAK";
 
-// A panic while a panic unwinds ends the whole program, so the failing test runs in a copy of
-// this one, where that would show as the copy's crash rather than end this run.
 #[test]
 fn a_failing_test_that_leaves_a_branch_password_kept_fails_for_its_own_reason() {
     store();
@@ -304,8 +292,6 @@ fn a_failing_test_that_leaves_a_branch_password_kept_fails_for_its_own_reason() 
 #[test]
 fn a_gone_home_outside_the_swept_folder_keeps_its_secrets_through_a_sweep() {
     store();
-    // A folder of the test's own is swept, since the system's temp folder may hold the whole
-    // build, as a mutation run's copy of the repository does.
     let swept = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
     let path = outside.path().to_path_buf();
@@ -328,13 +314,8 @@ fn a_gone_home_outside_the_swept_folder_keeps_its_secrets_through_a_sweep() {
     assert_eq!(common::store::kept_for(&path).unwrap(), Vec::new());
 }
 
-/// Set for the copy of this test program that
-/// `a_new_home_keeps_the_secrets_of_a_gone_home_outside_the_temp_folder` starts, with a temp
-/// folder of its own, in which that test only makes a home.
 const SWEEPING: &str = "STEAMSHIP_TEST_SWEEPING_ITS_OWN_TEMP";
 
-// The copy's temp folder is one of the test's own, so the gone home stands outside it however the
-// system's temp folder lies, and the copy's lock file is its own too.
 #[test]
 fn a_new_home_keeps_the_secrets_of_a_gone_home_outside_the_temp_folder() {
     store();

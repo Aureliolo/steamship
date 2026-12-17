@@ -1,10 +1,6 @@
 name: Dependency review
 
-# Refuses a pull request that brings in a dependency with a known advisory of any severity,
-# checked against GitHub's advisory database, beside cargo-deny's RustSec one. Licences are
-# cargo-deny's alone, from deny.toml.
 on:
-  # Every pull request, whatever it targets, so that one stacked on another is checked too.
   pull_request:
 
 permissions: {}

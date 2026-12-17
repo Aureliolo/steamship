@@ -1,31 +1,9 @@
 name: Mutants
 
-# Coverage says a line ran; this says a test would notice if it were wrong. cargo-mutants changes
-# the code one small way at a time (a condition flipped, a return value replaced) and fails when
-# the tests still pass. A pull request is held to it on the lines it changes; the whole crate is
-# run weekly, which is where anything the diffs never touched turns up.
-#
-# Code for one system is compiled only there, and mutating code that is not compiled would always
-# look missed. So Linux mutates everything but the Windows and macOS modules, and Windows and macOS
-# each mutate their own module alone: the code the systems share is mutated once, on Linux, where
-# the tests that run the whole command against a stand-in steamcmd can run.
-#
-# A mutant that makes the downloader retry sits through its real waits, about a minute in all,
-# before the test fails; the minimum timeout is set above that so such a mutant counts as caught
-# rather than timed out. Two mutants are built and tested at a time, one for each pair of the
-# runner's four cores.
-#
-# The whole crate is too much for one job: Linux's share was 3,805 mutants on 2026-11-20, at about
-# 20 s each with two at a time. So the weekly run splits each system's share into shards of what
-# that system's runner gets through in about an hour, dealt out in turn so that the slow mutants
-# spread across them, and gives each two hours. The plan counts each share afresh, since a fixed
-# number of shards would outgrow its two hours as the crate grows.
 on:
-  # Every pull request, whatever it targets, so that one stacked on another is checked too.
   pull_request:
   schedule:
     - cron: '41 3 * * 2'
-  # The weekly run, started by hand.
   workflow_dispatch:
 
 permissions: {}
@@ -35,13 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # A pull request that leaves a system's own module alone gives that system nothing to mutate,
-  # and macOS would still spend a scarce runner building cargo-mutants to find so.
   plan:
     name: mutants plan
-    # A release's own pull requests, opened by the packaging app on a branch of this repository,
-    # change no code to mutate: they raise the version, or write the Homebrew and Scoop files.
-    # The passed job below counts a skipped one as passed.
     if: >-
       ${{ !(github.event.pull_request.head.repo.full_name == github.repository
       && (startsWith(github.head_ref, 'packages/v') || startsWith(github.head_ref, 'release/v'))
@@ -64,8 +37,6 @@ jobs:
         if: github.event_name != 'pull_request'
         run: bash .github/rust-install.sh
 
-      # Listing reads the source without compiling it, so Linux lists each system's share, its own
-      # module included.
       - name: Install cargo-mutants
         if: github.event_name != 'pull_request'
         env:
@@ -99,8 +70,6 @@ jobs:
             changed="$(gh api --paginate "repos/${REPOSITORY}/pulls/${PULL_REQUEST}/files" \
               --jq '.[].filename')"
           fi
-          # A shard holds what its system's runner mutates in about an hour, as measured on
-          # 2026-11-20: Linux about 20 s a mutant, Windows about 40 s, macOS about 30 s.
           systems="$(jq -cn --arg changed "${changed}" --arg pull "${PULL_REQUEST}" \
             '($changed | split("\n")) as $changed
              | [{platform: "linux", runner: env.LINUX_RUNNER, per_shard: 180,
@@ -130,7 +99,6 @@ jobs:
           echo "jobs=${jobs}" >> "${GITHUB_OUTPUT}"
 
   mutants:
-    # A pull request's one job for each system is named by the system alone.
     name: mutants (${{ matrix.platform }}${{ github.event_name != 'pull_request' && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
     needs: [plan]
     strategy:
@@ -180,8 +148,6 @@ jobs:
           "${SYSTEMROOT:?}/System32/tar.exe" -xf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}"
           echo "${RUNNER_TEMP}" >> "${GITHUB_PATH}"
 
-      # No arm64 macOS build is released, so it is built from source at an exact version, every
-      # dependency held to the hashes in its lock file.
       - name: Install cargo-mutants
         if: runner.os == 'macOS'
         env:
@@ -189,8 +155,6 @@ jobs:
           CARGO_MUTANTS_VERSION: 27.1.0
         run: cargo install cargo-mutants --version "${CARGO_MUTANTS_VERSION}" --locked
 
-      # Each run of the tests starts a keyring of its own from these, so that one a mutant brings
-      # down cannot take the runs after it down too.
       - name: Install the test prerequisites
         id: prerequisites
         uses: ./.github/actions/test-prerequisites # zizmor: ignore[self-repository]
@@ -230,11 +194,9 @@ jobs:
           path: mutants.out/
           if-no-files-found: ignore
 
-  # The one check the ruleset requires of this workflow, as ci.yml's passed job explains.
   passed:
     name: mutants passed
     if: always()
-    # The plan too: had it failed, the runs would be skipped rather than failed.
     needs: [plan, mutants]
     runs-on: ubuntu-26.04
     timeout-minutes: 5

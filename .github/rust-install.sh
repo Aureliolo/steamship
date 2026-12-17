@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Installs the toolchain rust-toolchain.toml pins, and each target named, through the runner's
-# rustup, which checks every component against the hashes in Rust's release manifest. rustup's own
-# retries follow each other at once, so a runner without DNS for a few seconds would fail the job.
-# Each step is asked again over about a minute.
-#
 #   .github/rust-install.sh [target ...]
 set -euo pipefail
 

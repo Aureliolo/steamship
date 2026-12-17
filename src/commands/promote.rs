@@ -1,5 +1,3 @@
-//! `steamship promote`: a build set live on a branch.
-
 use std::process::ExitCode;
 
 use steamship::branch;

@@ -1,5 +1,3 @@
-//! Windows' error dialogues, in a test process of their own: the setting is process-wide, and a
-//! test beside this one that ran a program would set it too and hide a failure here.
 #![cfg(windows)]
 #![expect(
     unsafe_code,

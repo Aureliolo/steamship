@@ -1,15 +1,5 @@
 name: Prepare release
 
-# Cutting a tag by hand is the one release step nobody can check afterwards, and it is the step
-# most often done at the wrong time, from the wrong branch, against the wrong version. This puts
-# it behind a button: pick the bump, and out comes a branch with the signed version commit and a
-# pull request for it, which merges itself once every required check has passed. The tagging and
-# publishing follow, with nobody typing a version again.
-#
-# The pull request is opened as the packaging app rather than with the job token: GitHub holds the
-# checks of anything a workflow opens with its own token until someone approves them, and a merge
-# made with that token starts no workflow on main, so the tag would never come. Only the
-# repository's owner may start it, since what it starts ends in a published release.
 on:
   workflow_dispatch:
     inputs:
@@ -38,7 +28,6 @@ jobs:
     name: prepare
     runs-on: ubuntu-26.04
     timeout-minutes: 30
-    # The app's key is a secret of this environment, which only main can deploy to.
     environment: release-prepare
     permissions:
       contents: read # Reads main, and whether a version's tag is taken; the app does the writing.
@@ -66,9 +55,6 @@ jobs:
             exit 1
           fi
 
-      # The release pull request is not tested again, as it raises the version alone, so the
-      # commit it starts from must have passed on main. A run started just after a merge waits for
-      # those checks rather than failing.
       - name: Wait for main's checks to pass
         env:
           GH_TOKEN: ${{ github.token }}
@@ -100,8 +86,6 @@ jobs:
       - name: Install Rust
         run: bash .github/rust-install.sh
 
-      # The raise below runs offline, so that it can change nothing but the version; what it reads
-      # has to be here first, exactly as the lock file names it.
       - name: Fetch the locked crates
         run: cargo fetch --locked
 
@@ -125,7 +109,6 @@ jobs:
             echo "${next} is not a version of three numbers." >&2
             exit 1
           fi
-          # The package's own version is the first `version` line in Cargo.toml.
           sed -i "0,/^version = \"${current}\"$/s//version = \"${next}\"/" Cargo.toml
           cargo update --workspace --offline
           changed="$(git diff --name-only | sort | tr '\n' ' ')"
@@ -138,9 +121,6 @@ jobs:
             echo "branch=release/v${next}"
           } >> "${GITHUB_OUTPUT}"
 
-      # A tag rather than a release: a version can be tagged with no release attached, and the tag
-      # ruleset lets nothing move or delete one, so that number is spent either way. Matching refs
-      # answer an empty list when there is none, so a failed request fails rather than reads free.
       - name: Refuse a version whose tag is taken
         env:
           GH_TOKEN: ${{ github.token }}
@@ -164,8 +144,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
-      # Committed through the API rather than pushed: GitHub signs what it commits itself, and the
-      # branch ruleset on main takes only signed commits.
+      # Committed through the API, which GitHub signs: main takes only signed commits.
       - name: Commit the bump on a branch of its own
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -174,7 +153,6 @@ jobs:
         run: |
           set -euo pipefail
           if gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${BRANCH}" > /dev/null 2>&1; then
-            # Left by a run that stopped part way: this run starts it again from main.
             gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/heads/${BRANCH}" \
               -f "sha=${GITHUB_SHA}" -F force=true > /dev/null
           else
@@ -202,8 +180,6 @@ jobs:
           gh api graphql --input commit.json --jq .data.createCommitOnBranch.commit.oid
           rm commit.json
 
-      # Auto-merge waits for every check the ruleset on main requires, and merges only when all
-      # have passed; one that fails leaves the pull request open, and nothing is released.
       - name: Open the release pull request, to merge itself once its checks pass
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -212,7 +188,6 @@ jobs:
           VERSION: ${{ steps.bump.outputs.version }}
         run: |
           set -euo pipefail
-          # One already open for the branch, from an earlier run, carries the new commit as it is.
           url="$(gh pr list --head "${BRANCH}" --state open --json url --jq '.[0].url // empty')"
           if [[ -z "${url}" ]]; then
             url="$(gh pr create --base main --head "${BRANCH}" --title "Release v${VERSION}" \

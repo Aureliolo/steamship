@@ -1,5 +1,3 @@
-//! The code a command exits with, and the refusal it prints on the way.
-
 use std::fmt::Display;
 use std::process::ExitCode;
 
@@ -24,7 +22,6 @@ pub(crate) fn fail(error: &dyn Display, code: u8) -> ExitCode {
     ExitCode::from(code)
 }
 
-/// `UNFINISHED` when the run left something a second run would duplicate, otherwise `code`.
 pub(crate) fn late(code: ExitCode, again: bool) -> ExitCode {
     if again {
         ExitCode::from(UNFINISHED)

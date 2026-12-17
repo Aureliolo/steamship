@@ -1,5 +1,3 @@
-//! `steamship assets`.
-
 use std::fs;
 use std::io::{self, Write as _};
 
@@ -150,7 +148,6 @@ fn the_mac_and_linux_icons_are_checked_with_every_wrong_file_in_the_zip_named() 
         ("icons/16.png", png_header(16, 16)),
         ("icons/32.png", png_header(32, 32)),
     ]);
-    // An Apple icon of one 128x128 image, with a byte of it.
     fs::write(
         folder.path().join("mac_icon.icns"),
         b"icns\x00\x00\x00\x11it32\x00\x00\x00\x09\x00",

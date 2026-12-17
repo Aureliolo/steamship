@@ -30,9 +30,10 @@ messages.
 
 ## Code
 
-- Comments say why, never what. One that restates the line below it goes.
-- A comment speaks to the next reader, without "changed to", "now uses", "previously" or issue
-  numbers. The history records what changed.
+- Code carries almost no comments. One stays only for a platform or tool workaround and what
+  breaks without it, an outside rule the code obeys, a `SAFETY:` note or the reason a lint is off.
+  It is one or two lines, without history such as "changed to", dates or issue numbers.
+- Items carry no doc comments, apart from clap's help text and the sections clippy demands.
 - Tests are named as sentences that say what holds, and assert on what a person sees.
 - `Cargo.toml` turns on clippy's pedantic, nursery, cargo and restriction groups. The few lints
   allowed are listed there with the reason.

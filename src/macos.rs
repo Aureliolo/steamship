@@ -1,7 +1,3 @@
-//! What only macOS does: the Keychain, which keeps the Web API key there. Kept in a module of its
-//! own so that everything here is compiled, tested and mutation-tested on the system where it
-//! runs.
-
 use std::path::Path;
 
 use security_framework::base::Error as Status;
@@ -15,8 +11,6 @@ use crate::keychain::{BRANCH_KIND, BRANCH_LABEL, Error, Item, KEY_KIND, LABEL, s
 
 const NOT_FOUND: i32 = -25_300;
 
-/// errSecNoDefaultKeychain and errSecInteractionNotAllowed: no Keychain to use, as when no one is
-/// logged in at the Mac.
 const UNAVAILABLE: [i32; 2] = [-25_307, -25_308];
 
 fn failed(status: Status) -> Error {
@@ -36,7 +30,6 @@ fn answered<Found>(answer: Result<Found, Status>, missing: Found) -> Result<Foun
 }
 
 /// # Errors
-///
 /// When the Keychain cannot be searched.
 pub fn has_secret(item: &Item) -> Result<bool, Error> {
     // Attributes alone, never the secret, so the Keychain has nothing to ask permission for.
@@ -51,7 +44,6 @@ pub fn has_secret(item: &Item) -> Result<bool, Error> {
 }
 
 /// # Errors
-///
 /// When the Keychain cannot be read.
 pub fn kept_secret(item: &Item) -> Result<Option<Zeroizing<Vec<u8>>>, Error> {
     answered(
@@ -61,21 +53,16 @@ pub fn kept_secret(item: &Item) -> Result<Option<Zeroizing<Vec<u8>>>, Error> {
     )
 }
 
-/// Replaces any secret kept before.
-///
 /// # Errors
-///
 /// When the Keychain refuses it.
 pub fn keep_secret(item: &Item, secret: &[u8]) -> Result<(), Error> {
     let mut options = PasswordOptions::new_generic_password(item.label, &item.account());
     options.set_label(item.label);
-    // Kept on this Mac alone, never synchronised to iCloud.
     options.set_access_synchronized(Some(false));
     set_generic_password_options(secret, options).map_err(failed)
 }
 
 /// # Errors
-///
 /// When the Keychain cannot be searched.
 pub fn branch_items(home: &Path) -> Result<Vec<Item>, Error> {
     let mut items = listed(BRANCH_KIND, BRANCH_LABEL)?;
@@ -84,7 +71,6 @@ pub fn branch_items(home: &Path) -> Result<Vec<Item>, Error> {
 }
 
 /// # Errors
-///
 /// When the Keychain cannot be searched.
 pub fn all_items() -> Result<Vec<Item>, Error> {
     let mut items = listed(KEY_KIND, LABEL)?;
@@ -116,10 +102,7 @@ fn listed(kind: &str, label: &str) -> Result<Vec<Item>, Error> {
     )
 }
 
-/// Says whether it was kept.
-///
 /// # Errors
-///
 /// When the Keychain refuses.
 pub fn forget_secret(item: &Item) -> Result<bool, Error> {
     answered(
@@ -132,8 +115,6 @@ pub fn forget_secret(item: &Item) -> Result<bool, Error> {
 mod tests {
     use super::*;
 
-    /// The codes as Apple's Security framework defines them, written out so that a wrong constant
-    /// shows.
     #[test]
     fn no_keychain_to_use_is_no_store_and_anything_else_a_failure() {
         for code in [-25_307_i32, -25_308_i32] {

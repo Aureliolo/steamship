@@ -1,5 +1,3 @@
-//! What every command gets ready before it runs steamcmd.
-
 #[cfg(unix)]
 use std::ffi::OsStr;
 use std::fs;
@@ -56,7 +54,6 @@ enum Starter {
 }
 
 impl Starter {
-    /// Whether its step says how long steamcmd took, which the others have no clock for.
     const fn timed(self) -> bool {
         !matches!(self, Self::Status | Self::Settings)
     }
@@ -134,8 +131,6 @@ fn assert_cannot_start(starter: Starter) {
     }
 }
 
-/// steamcmd is not known to print a saved login. The `ERROR! ` prefix is what makes steamship
-/// show a line at these commands, so the test stands for the worst case.
 fn renewing() -> String {
     let [token, _] = SECRETS;
     format!(

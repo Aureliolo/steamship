@@ -43,10 +43,6 @@ runs:
         SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" PATH="${RUNNER_TEMP}/nfpm:${PATH}" \
           "${GITHUB_ACTION_PATH}/../../linux-packages.sh" "${VERSION}" "${ARCHIVE}" "${OUT}"
 
-    # Each on a bare system of its kind: linted there by that system's own lintian or rpmlint,
-    # with its policy, then installed where nothing but the package's own dependencies brings the
-    # 32-bit libraries steamcmd loads. steamship installs steamcmd and uploads a preview of
-    # Valve's test app anonymously, which Steam refuses only once steamcmd is running.
     - name: Lint and install each on a bare Debian and Fedora, and upload with it
       shell: bash
       env:
@@ -54,13 +50,11 @@ runs:
         OUT: ${{ inputs.out }}
         # renovate: datasource=docker depName=debian
         DEBIAN: debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
-        # Docker Hub numbers rawhide too, so Fedora's tags come from renovate.json's own list of
-        # its releases.
+        # Docker Hub numbers rawhide too, so Fedora's tags come from renovate.json's list.
         # renovate: datasource=custom.fedora depName=fedora
         FEDORA: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
-      # Without Docker's seccomp filter, which answers the socket call 32-bit steamcmd makes with
-      # ENOSYS: steamcmd then says "CreateBoundSocket: failed to create socket" and never reaches
-      # Steam. A system of its own, which these stand in for, has no such filter.
+      # Docker's seccomp filter answers 32-bit steamcmd's socket call with ENOSYS, and steamcmd then
+      # says "CreateBoundSocket: failed to create socket".
       run: |
         set -euo pipefail
         try() {

@@ -1,5 +1,3 @@
-//! `steamship leaderboards`: Steam's leaderboards listed, saved, compared with the files and made.
-
 use std::fmt::Display;
 use std::fs;
 use std::path::{Path, PathBuf};

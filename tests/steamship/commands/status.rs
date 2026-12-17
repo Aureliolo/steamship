@@ -1,5 +1,3 @@
-//! `steamship status`.
-
 #[cfg(windows)]
 use std::env;
 use std::fs;
@@ -160,8 +158,6 @@ fn status_in_ci_logs_in_with_the_login_handed_over_and_puts_it_where_steamcmd_lo
     );
 }
 
-/// A steamcmd stopped from outside as it starts: exit 137, with a line added to its own
-/// connection log and nothing said of why.
 const KILLED: &str = "#!/bin/sh\n\
     logs=\"$HOME/Steam/logs\"\n\
     [ \"$(uname)\" = Darwin ] && logs=\"$HOME/Library/Application Support/Steam/logs\"\n\
@@ -201,7 +197,6 @@ fn a_login_check_that_fails_without_a_reason_shows_steams_logs_in_actions() {
     assert!(stderr.contains("this run: connecting"), "{stderr}");
     assert!(!stderr.contains("an older run"), "{stderr}");
 
-    // Outside Actions nothing is dumped, as for an upload.
     let (_, quiet, _) = steamship(
         &["status"],
         Some(home.path()),

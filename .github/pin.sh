@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Prints one value of .github/tools.env. The value is checked for its kind (a tag or a SHA-256)
-# before it is used, so a step never passes an odd string on to a download or a shell.
-#
 #   .github/pin.sh <NAME_TAG | NAME_SHA256>
 set -euo pipefail
 

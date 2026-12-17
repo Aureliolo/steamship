@@ -7,7 +7,6 @@ on:
 
 permissions: {}
 
-# A newer run's completion cancels an older one's wait.
 concurrency:
   group: re-run-${{ github.event.workflow_run.workflow_id }}-${{ github.event.workflow_run.event }}-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: true
@@ -34,8 +33,7 @@ jobs:
           sparse-checkout: .github/rerun.sh
           persist-credentials: false
 
-      # Waits an hour first: github.com's 504s on 2026-11-08 lasted up to 64 minutes, and a re-run
-      # inside one fails the same way.
+      # Waits an hour first: github.com's 504s have lasted up to 64 minutes.
       - name: Re-run the run if a 504 alone failed it
         env:
           RUN_ID: ${{ github.event.workflow_run.id }}

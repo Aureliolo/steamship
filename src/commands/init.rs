@@ -1,5 +1,3 @@
-//! `steamship init`: the first build scripts for an app.
-
 use std::env;
 use std::fs;
 use std::io;
@@ -27,8 +25,6 @@ pub(crate) fn run_init(app: u32, mut depots: Vec<init::Depot>, folder: &Path) ->
             folder: "build".to_owned(),
         });
     }
-    // The game's branch is read from its steamship.toml once the scripts are there, so a file that
-    // cannot be read is refused before anything is written.
     if let Some(Err(why)) = env::current_dir().ok().map(|here| Project::find(&here)) {
         return fail(&why, REFUSED);
     }
@@ -40,7 +36,6 @@ pub(crate) fn run_init(app: u32, mut depots: Vec<init::Depot>, folder: &Path) ->
         .into_iter()
         .map(|(name, text)| (folder.join(name), text))
         .collect();
-    // All or nothing: a script already there is someone's, and half a set would not check.
     if let Some((there, _)) = paths.iter().find(|(path, _)| path.exists()) {
         return fail(
             &format!(
@@ -65,7 +60,6 @@ pub(crate) fn run_init(app: u32, mut depots: Vec<init::Depot>, folder: &Path) ->
         show::field("wrote", &path.display().to_string());
     }
     let app_script = folder.join("app_build.vdf");
-    // Which game a script belongs to, if any, shows only once it is there to be found.
     if let Some(branch) = branch_of_game(&app_script) {
         let set = init::scripts(app, &depots, folder, Some(&branch))
             .map_err(|why| fail(&why, REFUSED))

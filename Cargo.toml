@@ -20,39 +20,26 @@ include = [
 ]
 
 [dependencies]
-# Already in the tree through clap: colour that turns itself off when the output is not a
-# terminal, or NO_COLOR is set.
 anstream = "1.0.1"
 anstyle = "1.0.15"
 clap = { version = "4.6.10", features = ["derive", "env"] }
-# Reads the localisation Steamworks' achievement editor exports, whose texts hold commas, quotes
-# and line breaks.
 csv = "1.4.0"
-# Decodes an achievement icon and the JPEG Steam serves of it, to compare their pixels; the PNG and
-# JPEG decoders alone, both pure Rust.
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 sha2 = "0.11.3"
-# Reads the partner Web API's answers, which are JSON.
 serde_json = "1.0.157"
-# Reads a game's steamship.toml; parsing alone, into a table steamship reads key by key.
 toml = { version = "1.2.3", default-features = false, features = ["std", "parse", "serde"] }
 ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
-# Valve's packages use only stored and deflated entries, so one pure-Rust decoder is all it needs.
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-# Wipes the typed password from memory once it has been passed to steamcmd.
 zeroize = "1.9.2"
 clap_complete = "4.6.12"
 
 [target.'cfg(unix)'.dependencies]
-# Already in the tree through zip and sha2; stopping a process group has no std API.
 libc = "0.2.191"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-# The Keychain, which keeps the Web API key; its API is Core Foundation's, which this wraps.
 security-framework = "3.7.0"
 
 [target.'cfg(windows)'.dependencies]
-# Already in the tree through zip, so Windows' own APIs cost no crate that was not there.
 windows-sys = { version = "0.61.2", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
@@ -75,11 +62,6 @@ windows-sys = { version = "0.61.2", features = [
 ] }
 
 [features]
-# Lets the tests run a fake steamcmd script on Windows, which cannot start a script itself, in
-# place of steamcmd.exe. It also lets a test's stand-in say when it is ready, and the limits of its
-# run count from then. On Windows it also lets them name the folder Microsoft's console is loaded
-# from. Only the tests turn it on, through the dev-dependency below: a release is
-# built without it, and its code is not compiled in.
 fake-steamcmd = []
 
 [dev-dependencies]
@@ -88,8 +70,6 @@ steamship = { path = ".", features = ["fake-steamcmd"] }
 tempfile = "3.27.0"
 
 [target.'cfg(windows)'.dev-dependencies]
-# Windows' own argument parser, which the tests hold the command line steamship writes against,
-# and the rights they ask for on a window station of their own.
 windows-sys = { version = "0.61.2", features = [
   "Win32_Globalization",
   "Win32_UI_Shell",
@@ -99,26 +79,13 @@ windows-sys = { version = "0.61.2", features = [
 [lints]
 workspace = true
 
-# The fuzz harness is a member so that it is held to the same lints from the one table below.
-# Plain cargo commands build only this crate; the harness needs libFuzzer and is built by
-# cargo-fuzz.
 [workspace]
 members = [".", "docs-site", "fuzz"]
 default-members = ["."]
 
-# Every lint group is on, the restriction group included, and CI turns every warning into an
-# error. The exceptions below are the only ones, and each says why, so a future exception has to
-# argue for itself rather than being appended quietly.
-
 [workspace.lints.rust]
-# unused_crate_dependencies and dead_code_pub_in_binary are left off: each judges every target
-# alone, so clap counts as unused in the library and a pub item the tests share as dead in each test
-# binary. cargo-machete checks the manifest as a whole in CI, and dead_code the library.
-# missing_docs is left off for the reason missing_docs_in_private_items is, under clippy below.
-# Off because stable rustc does not know them without a nightly feature: deprecated_llvm_intrinsic,
-# implicit_provenance_casts, multiple_supertrait_upcastable, must_not_suspend,
-# non_exhaustive_omitted_patterns, resolving_to_items_shadowing_supertrait_items,
-# shadowing_supertrait_items, unqualified_local_imports.
+# unused_crate_dependencies and dead_code_pub_in_binary judge each target alone, so cargo-machete
+# covers them. Nightly-only lints and missing_docs stay off.
 unsafe_code = "deny"
 absolute_paths_not_starting_with_crate = "warn"
 ambiguous_negative_literals = "warn"
@@ -176,67 +143,53 @@ pedantic = { level = "warn", priority = -1 }
 nursery = { level = "warn", priority = -1 }
 cargo = { level = "warn", priority = -1 }
 restriction = { level = "warn", priority = -1 }
-# Clippy warns against enabling the whole restriction group because some of its lints contradict
-# each other or Rust's own idioms. It is enabled on purpose; the ones that do are the ones below.
+# The restriction group is on by choice, and its lints that contradict Rust's idioms are allowed below.
 blanket_clippy_restriction_lints = "allow"
-# Each of these has an opposite in the same group (needless_return, unseparated_literal_suffix,
-# pub_without_shorthand, unneeded_field_pattern, the other byte order), so one of every pair has
-# to go. The halves kept are the idiomatic ones.
+# Each has an opposite in the same group, and the idiomatic half is kept.
 implicit_return = "allow"
 separated_literal_suffix = "allow"
 pub_with_shorthand = "allow"
 rest_pattern_accessible_field = "allow"
-# The ELF reader reads a format that states its own byte order in its header, so both orders are
-# spelled out on purpose; host_endian_bytes, the one that would be a bug, stays on.
+# ELF states its own byte order, so the reader spells both out. host_endian_bytes stays on.
 big_endian_bytes = "allow"
 little_endian_bytes = "allow"
 # `?` is how an error travels as a value. Banning it means a match per call doing the same.
 question_mark_used = "allow"
-# A comment earns its place by saying something the code does not. A doc comment on every private
-# item mostly restates the item's name, which is the noise that rule exists to prevent.
+# A doc comment on every private item would restate the item's name.
 missing_docs_in_private_items = "allow"
-# Items read top down, the entry point first and its helpers after; alphabetical order would put
-# them anywhere.
+# Items read top down, the entry point first.
 arbitrary_source_item_ordering = "allow"
 # A hint for callers in other crates, and this library has none (see src/lib.rs).
 missing_inline_in_public_items = "allow"
 # A function that is called once still names a step, which is why it was split out.
 single_call_fn = "allow"
-# Unit tests in an inline `mod tests` is the Rust convention; integration tests live in tests/,
-# which is a crate of its own and so is "outside a cfg(test) module" by construction.
+# Unit tests sit in an inline `mod tests`, and tests/ is a crate of its own.
 inline_modules = "allow"
 tests_outside_test_module = "allow"
 # Match ergonomics are the language's default way to match on a reference.
 pattern_type_mismatch = "allow"
 # Asks every trait implementation to restate the trait's default methods.
 missing_trait_methods = "allow"
-# The library API is internal and changes with any release (see src/lib.rs), so there is no
-# downstream to protect by marking types non-exhaustive.
+# The library API is internal (see src/lib.rs), with no downstream to protect.
 exhaustive_enums = "allow"
 exhaustive_structs = "allow"
 # This is a std program for three desktop systems, never no_std.
 std_instead_of_alloc = "allow"
 std_instead_of_core = "allow"
-# Rebinding a value to its refined form (`let text = text.trim()`) keeps the raw one out of reach.
-# Shadowing with an unrelated value, the kind that misleads, stays refused.
+# Rebinding a value to its refined form keeps the raw one out of reach.
 shadow_reuse = "allow"
-# A module's error type is called Error, as the standard library's io::Error and fmt::Error are.
-# module_name_repetitions refuses the alternative (download::DownloadError), so one has to go.
+# A module's error type is called Error, as io::Error is, since module_name_repetitions refuses
+# the other name.
 error_impl_error = "allow"
-# cargo-deny's bans check owns duplicate versions: its exceptions name the exact version with a
-# reason, and fail once they stop matching, where this lint could only be silenced by crate name.
+# cargo-deny's bans check owns duplicate versions, each exception named with its exact version.
 multiple_crate_versions = "allow"
 
 [package.metadata.binstall]
-# `cargo binstall steamship` downloads this repository's own release archive, never a build from
-# a third-party host; a target with no archive falls back to building from source.
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ version }-{ target }.tar.gz"
 pkg-fmt = "tgz"
 bin-dir = "{ name }-{ version }-{ target }/{ bin }{ binary-ext }"
 disabled-strategies = ["quick-install"]
 
-# The one Linux archive is static, and serves a glibc system as well. It is named without Rust's
-# placeholder vendor, so no Linux target's name matches it.
 [package.metadata.binstall.overrides.x86_64-unknown-linux-gnu]
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ version }-x86_64-linux-musl.tar.gz"
 bin-dir = "{ name }-{ version }-x86_64-linux-musl/{ bin }{ binary-ext }"
@@ -253,13 +206,8 @@ pkg-fmt = "zip"
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ version }-{ target }.zip"
 pkg-fmt = "zip"
 
-# Unoptimised, SHA-256 runs at a fraction of its speed, and the tests hash whole programs, the
-# largest being a Linux build carrying its debug information.
 [profile.dev.package.sha2]
 opt-level = 3
 
-# The release archives and `cargo install` alike. No link-time optimisation: fat LTO with one
-# codegen unit made the binary 3 % smaller for nearly four times the build, and thin LTO was
-# slower to build for at most half a percent less.
 [profile.release]
 strip = true

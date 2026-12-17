@@ -1,5 +1,3 @@
-//! What only Windows does. Kept in a module of its own so that everything here is compiled,
-//! tested and mutation-tested on the system where it runs.
 #![expect(
     unsafe_code,
     reason = "Windows' own APIs are the only way to ask Windows these questions"
@@ -100,21 +98,14 @@ use windows_sys::Win32::Security::WinTrust::{
 };
 use windows_sys::core::BOOL;
 
-/// Numbers each desktop this process makes, so that no two runs share one: a desktop goes away
-/// when its last handle closes, and a run opening one by the same name at that moment is refused.
 static DESKTOPS: AtomicU64 = AtomicU64::new(0);
 
-/// Held while a handle is marked to be handed down and while the standard library starts a program,
-/// which hands a program every handle marked at that moment: one started then would hold a run's
-/// output open for as long as it ran.
 static HANDING_DOWN: Mutex<()> = Mutex::new(());
 
 pub fn handing_down() -> MutexGuard<'static, ()> {
-    // The lock guards no data, so one a panic left is as good as any.
     HANDING_DOWN.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// [`crate::run::run`] on a desktop of its own, inside a job, with only input and output handed down.
 /// # Errors
 /// When the desktop, the job or the process cannot be made, or the output cannot be read.
 pub fn run(
@@ -140,7 +131,6 @@ pub fn run(
         &job,
         Streams::Handles([input.as_raw_handle(), writer.as_raw_handle()]),
     )?;
-    // The child has its own copies now. Holding ours would keep the output open after it ends.
     drop(writer);
     drop(input);
     let seen = Arc::new(AtomicBool::new(false));
@@ -151,8 +141,6 @@ pub fn run(
         job.stop_all();
         process.ended();
     }
-    // Whatever the program started and left running ends with the job, which is also what lets
-    // the reading finish: a straggler would hold the output open.
     drop(job);
     let output = reading
         .join()
@@ -161,8 +149,6 @@ pub fn run(
     Ok(Finished { code, output })
 }
 
-/// What told steamship to stop while a program ran: on Windows, nothing does, since Ctrl+C ends
-/// steamship and the job then ends the program.
 #[must_use]
 pub const fn told() -> Option<&'static str> {
     None
@@ -170,14 +156,11 @@ pub const fn told() -> Option<&'static str> {
 
 pub const fn end_as_told() {}
 
-/// Keeps Windows from showing a dialogue when a program crashes or cannot find a disk or file.
-/// The setting is inherited, so it reaches steamcmd and everything steamcmd starts.
 pub fn silence_error_dialogues() {
     // SAFETY: changes one process-wide flag and returns the previous one. No memory is involved.
     let _: u32 = unsafe { SetErrorMode(NO_DIALOGUES) };
 }
 
-/// Holds steamship and its programs to the first `cores` processors, giving how many, of how many.
 /// # Errors
 /// When Windows will not say which processors steamship may run on, or not hold it to some.
 pub fn hold_to(cores: usize) -> io::Result<(usize, usize)> {
@@ -203,10 +186,8 @@ pub fn hold_to(cores: usize) -> io::Result<(usize, usize)> {
     Ok((held.len(), processors.len()))
 }
 
-/// The seconds from 1601, where Windows counts a file's times from, to 1970.
 const FROM_1601: u64 = 11_644_473_600;
 
-/// The later of change and creation time: a copy keeps its source's other times (`shutil.copy2`).
 /// # Errors
 /// When it cannot be opened to read its times.
 pub fn changed(path: &Path) -> io::Result<SystemTime> {
@@ -231,7 +212,6 @@ pub fn changed(path: &Path) -> io::Result<SystemTime> {
     // SAFETY: the call succeeded, so it wrote the whole of `info`.
     let times = unsafe { info.assume_init() };
     let ticks = times.ChangeTime.max(times.CreationTime);
-    // Ticks are a hundred nanoseconds each, which in nanoseconds a u64 holds to the year 2185.
     let since_1601 = u64::try_from(ticks)
         .ok()
         .and_then(|ticks| ticks.checked_mul(100))
@@ -251,49 +231,30 @@ pub fn changed(path: &Path) -> io::Result<SystemTime> {
 const NO_DIALOGUES: THREAD_ERROR_MODE =
     SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX;
 
-/// A job that ends every process in it when steamship lets go of it, however steamship ends, and
-/// ends a process that crashes rather than leaving it at Windows' crash handling.
 const JOB_LIMITS: JOB_OBJECT_LIMIT =
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
 
-/// How a program is started. It is suspended until it is in the job, so that nothing it does
-/// happens outside it. Its environment block is UTF-16, and the attribute list limits what it
-/// inherits.
 const CREATION: PROCESS_CREATION_FLAGS =
     CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT;
 
-/// A program given pipes has no console window either, which on a desktop nobody sees would
-/// only be waste. One on a pseudo console must not be told so: it would get a console of its own
-/// in place of the pseudo console, and nothing it wrote would arrive.
 const PIPED: PROCESS_CREATION_FLAGS = CREATION | CREATE_NO_WINDOW;
 
-/// Made on a station without display, since each desktop made on `WinSta0` leaves an entry in the
-/// Desktop Window Manager's table that outlives it, and the screen stalls once there are thousands.
-/// Its name carries the station: a bare name is looked up on `WinSta0` in a signed-in session.
 #[derive(Debug)]
 struct Desktop {
     handle: HDESK,
     name: Vec<u16>,
 }
 
-/// The station without input every desktop is made on. Windows lets a user make only an unnamed one,
-/// the logon session's, so every steamship in the logon shares it, opened once and held. Its default
-/// security lets everyone in, so each desktop gets `access` instead.
 #[derive(Debug)]
 struct Station {
     handle: HWINSTA,
     name: Vec<u16>,
-    /// The access list every desktop is made with: the user and the system, nobody else. The
-    /// user's SID rather than the logon's, since the user owns the desktop and an owner can
-    /// rewrite its access list whatever it says.
     access: Vec<u32>,
 }
 
 // SAFETY: the process's handle, valid on any thread and never closed, used only under `STATION`'s lock.
 unsafe impl Send for Station {}
 
-/// Moves the process back onto the station it was on when dropped, so that nothing, a panic
-/// included, leaves it on another.
 struct Back(HWINSTA);
 
 impl Drop for Back {
@@ -303,8 +264,6 @@ impl Drop for Back {
     }
 }
 
-/// The station, once opened. Its lock is also held for as long as the process is moved onto the
-/// station, since the move holds for every thread in the process.
 static STATION: Mutex<Option<Station>> = Mutex::new(None);
 
 impl Station {
@@ -330,7 +289,6 @@ impl Station {
         })
     }
 
-    /// The process must be on the station.
     fn make(&self, bare: &[u16]) -> io::Result<HDESK> {
         let mut descriptor = SECURITY_DESCRIPTOR::default();
         let pointer: PSECURITY_DESCRIPTOR = (&raw mut descriptor).cast();
@@ -366,8 +324,6 @@ impl Station {
         }
     }
 
-    /// Does `work` with the process moved onto the station, which is where `CreateDesktopW` and
-    /// `OpenDesktopW` look. A thread stays on the desktop it already runs on.
     fn holding<T>(&self, work: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
         // SAFETY: takes no arguments. The handle belongs to the process and is never closed.
         let own = unsafe { GetProcessWindowStation() };
@@ -390,7 +346,6 @@ fn on_station<T>(work: impl FnOnce(&Station) -> io::Result<T>) -> io::Result<T> 
         None => held.insert(Station::open()?),
     };
     let done = station.holding(|| work(station));
-    // Let go only once the process is back on its own station.
     drop(held);
     done
 }
@@ -496,7 +451,6 @@ impl Process {
 
     fn ended_within(&self, pause: Duration) -> io::Result<Option<i32>> {
         let handle = self.0.as_raw_handle();
-        // A pause too long to count in milliseconds becomes no wait, which is still at most the pause.
         let milliseconds = u32::try_from(pause.as_millis()).unwrap_or(0);
         // SAFETY: the process handle is open for as long as `self`.
         match unsafe { WaitForSingleObject(handle, milliseconds) } {
@@ -513,22 +467,15 @@ impl Process {
     }
 }
 
-/// A program on a pseudo console, which it takes for a terminal.
-///
-/// It shows prompts at once and hides what is typed at a password. Dropped before it is waited
-/// for, it ends the program and everything it started.
 #[derive(Debug)]
 pub struct Terminal {
     process: Process,
-    /// Closes the console once the program ends, which is what ends its output: the console
-    /// keeps it open for as long as the console is open.
     closing: Option<JoinHandle<()>>,
     job: Job,
     _desktop: Desktop,
 }
 
 impl Terminal {
-    /// Starts `program` and answers it with its output, escapes and all, and what it reads as typed.
     /// # Errors
     /// When the console, the desktop, the job or the process cannot be made.
     pub fn start(
@@ -550,7 +497,6 @@ impl Terminal {
                 Y: ROWS.cast_signed(),
             },
         )?;
-        // The console holds its own copies now. Ours would keep the output open after it closes.
         drop(typed);
         drop(written);
         let process = spawn(
@@ -564,9 +510,8 @@ impl Terminal {
         )?;
         let watched = Process(process.0.try_clone()?);
         let leftovers = job.try_clone()?;
-        // Whatever the program left running is still attached to the console, and closing the
-        // console only asks it to go, which a busy machine can leave unanswered for as long as
-        // it likes. So it is ended first, and the output ends with the program.
+        // Closing the console only asks what is still attached to go, which a busy machine can
+        // leave unanswered, so the program is ended first.
         let closing = thread::spawn(move || {
             watched.ended();
             leftovers.stop_all();
@@ -582,7 +527,6 @@ impl Terminal {
     }
 
     /// # Errors
-    ///
     /// When the exit code cannot be read.
     pub fn wait(mut self) -> io::Result<Option<i32>> {
         if let Some(closing) = self.closing.take() {
@@ -595,8 +539,6 @@ impl Terminal {
 }
 
 impl Drop for Terminal {
-    /// Ends the job outright: the thread closing the console holds the job open too, so its
-    /// ending cannot be left to the last handle closing.
     fn drop(&mut self) {
         self.job.stop_all();
     }
@@ -605,21 +547,14 @@ impl Drop for Terminal {
 type CreateConsole = unsafe extern "system" fn(COORD, HANDLE, HANDLE, u32, *mut HPCON) -> i32;
 type CloseConsole = unsafe extern "system" fn(HPCON);
 
-/// The two entry points of Microsoft's `conpty.dll`, which make a pseudo console the same way
-/// Windows' own do, but through the `OpenConsole.exe` beside the library.
 #[derive(Clone, Copy)]
 struct Conpty {
     create: CreateConsole,
     close: CloseConsole,
 }
 
-/// The maker of every pseudo console in this process, or why Windows' own is used. Filled at the
-/// first console, or at the first [`console`].
 static CONSOLE: OnceLock<Result<Conpty, String>> = OnceLock::new();
 
-/// Loads the `conpty.dll` in `folder` and makes sure the `OpenConsole.exe` beside it hosts a
-/// console, since the library falls back to Windows' own host without saying so when it finds
-/// none.
 fn shipped(folder: &Path) -> Result<Conpty, String> {
     if !folder.join("conpty.dll").is_file() {
         return Err("conpty.dll is not beside steamship.exe".to_owned());
@@ -665,9 +600,6 @@ fn shipped(folder: &Path) -> Result<Conpty, String> {
     Ok(conpty)
 }
 
-/// Where the shipped console is looked for: the folder of the program itself, links followed, as
-/// winget and Homebrew install it. A test build takes the folder `STEAMSHIP_TEST_CONPTY` names
-/// when it is set, since a copy of the tree has no files beside its programs.
 fn folder() -> Option<PathBuf> {
     #[cfg(feature = "fake-steamcmd")]
     if let Some(folder) = env::var_os("STEAMSHIP_TEST_CONPTY") {
@@ -686,7 +618,6 @@ fn maker() -> &'static Result<Conpty, String> {
 }
 
 /// # Errors
-///
 /// The reason the shipped console is not used.
 pub fn console() -> Result<(), &'static str> {
     maker().as_ref().map(drop).map_err(String::as_str)
@@ -745,8 +676,6 @@ impl Drop for PseudoConsole {
     }
 }
 
-/// The keyboard, one character at a time as it is typed and without the console showing it.
-/// The console's echo, line editing and Ctrl+C handling are off until this is dropped.
 #[derive(Debug)]
 pub struct Keys {
     input: HANDLE,
@@ -754,7 +683,6 @@ pub struct Keys {
 }
 
 impl Keys {
-    /// None when input does not come from a console.
     /// # Errors
     /// When the console will not change modes.
     pub fn open() -> io::Result<Option<Self>> {
@@ -773,7 +701,6 @@ impl Keys {
         Ok(Some(Self { input, mode }))
     }
 
-    /// None when input has ended.
     /// # Errors
     /// When the console cannot be read.
     pub fn read_key(&mut self) -> io::Result<Option<char>> {
@@ -798,7 +725,6 @@ impl Keys {
                 return Ok(None);
             }
             units.push(unit);
-            // A high surrogate is half a character. The other half is the next unit.
             if !(0xd800..=0xdbff).contains(&unit) {
                 let decoded = char::decode_utf16(units.iter().copied()).next();
                 units.fill(0);
@@ -821,15 +747,10 @@ impl Drop for Keys {
 
 #[derive(Clone, Copy)]
 enum Streams {
-    /// These handles, handed down: its input first, then the one its output and errors both go
-    /// to.
     Handles([RawHandle; 2]),
     Console(HPCON),
 }
 
-/// In a test build whose test names a shell in `STEAMSHIP_FAKE_STEAMCMD`, that shell running the
-/// test's fake `steamcmd.sh` with `args`, in place of the `steamcmd.exe` beside it that `program`
-/// names. Windows cannot start a script itself, and a release build never has a fake to run.
 #[cfg_attr(
     not(feature = "fake-steamcmd"),
     expect(
@@ -856,7 +777,6 @@ fn faked(program: &Path, args: &[OsString]) -> Option<(PathBuf, Vec<OsString>)> 
     shell
 }
 
-/// Starts `program` suspended and lets it run only once it is in `job`, with nothing else handed down.
 fn spawn(
     program: &Path,
     args: &[OsString],
@@ -915,9 +835,8 @@ fn spawn(
     let mut line = command_line(program.as_os_str(), args);
     let directory = wide(directory.as_os_str());
     let mut started = PROCESS_INFORMATION::default();
-    // SAFETY: every buffer is NUL-terminated and outlives the call, the environment block ends in
-    // two NULs, `line` is writable, `info` describes a live attribute list that limits the handed-down
-    // handles to exactly those (with a console none), and `started` receives the handles.
+    // SAFETY: every buffer is NUL-terminated and outlives the call, the environment block ends
+    // in two NULs, `line` is writable and `info` limits the handed-down handles.
     let created = unsafe {
         CreateProcessW(
             application.as_ptr(),
@@ -957,10 +876,8 @@ fn spawn(
     }
     // SAFETY: the thread handle is open. It was created suspended once, so one resume starts it.
     match unsafe { ResumeThread(thread.as_raw_handle()) } {
-        // The count it was suspended by before this resume: once, since it was made that way.
         1 => Ok(process),
         u32::MAX => Err(io::Error::last_os_error()),
-        // It was running already, so it may have done something before it was in the job.
         count => {
             // SAFETY: as above. The program is ended rather than left running outside the rules.
             let _: i32 = unsafe { TerminateProcess(process.0.as_raw_handle(), 1) };
@@ -971,12 +888,8 @@ fn spawn(
     }
 }
 
-/// A process-thread attribute list with one attribute: the only handles a new process inherits,
-/// or the pseudo console it runs on.
 struct AttributeList {
-    /// Pointer-aligned storage for the list, which Windows sizes.
     storage: Vec<usize>,
-    /// The handles the list points at, when it hands any down, kept for as long as the list.
     _handles: Option<Box<[RawHandle; 2]>>,
 }
 
@@ -992,7 +905,6 @@ impl AttributeList {
         )
     }
 
-    /// The pseudo console attribute's value is the console handle itself, not a pointer to it.
     fn on_console(console: HPCON) -> io::Result<Self> {
         let value = ptr::without_provenance(console.cast_unsigned());
         Self::with(
@@ -1058,7 +970,6 @@ impl Drop for AttributeList {
     }
 }
 
-/// Each argument is quoted the way Windows' own argument parser reads it back.
 fn command_line(program: &OsStr, args: &[OsString]) -> Vec<u16> {
     let mut line = Vec::new();
     quote(program, &mut line);
@@ -1070,8 +981,6 @@ fn command_line(program: &OsStr, args: &[OsString]) -> Vec<u16> {
     line
 }
 
-/// Appends `arg` to `line`, quoted when it needs to be. Inside quotes, a run of backslashes is
-/// doubled when a quote follows it, and so is one at the end, since the closing quote follows.
 fn quote(arg: &OsStr, line: &mut Vec<u16>) {
     let units: Vec<u16> = arg.encode_wide().collect();
     let [backslash, quote_mark, space, tab] = b"\\\" \t".map(u16::from);
@@ -1103,8 +1012,6 @@ fn quote(arg: &OsStr, line: &mut Vec<u16>) {
     line.push(quote_mark);
 }
 
-/// steamship's own environment with `changes` made to it, as the block `CreateProcessW` takes,
-/// or none when there are no changes and the program inherits steamship's as it stands.
 fn environment_block(changes: &[(OsString, OsString)]) -> Option<Vec<u16>> {
     if changes.is_empty() {
         return None;
@@ -1156,14 +1063,12 @@ fn store_failed(error: &io::Error) -> keychain::Error {
 }
 
 /// # Errors
-///
 /// When the Credential Manager cannot be read.
 pub fn has_secret(item: &keychain::Item) -> Result<bool, keychain::Error> {
     Ok(kept_secret(item)?.is_some())
 }
 
 /// # Errors
-///
 /// When the Credential Manager cannot be read.
 pub fn kept_secret(item: &keychain::Item) -> Result<Option<Zeroizing<Vec<u8>>>, keychain::Error> {
     let target = target(item);
@@ -1209,7 +1114,6 @@ impl Drop for Credential {
     }
 }
 
-/// Replaces any secret kept as `item`, for this user on this machine only.
 /// # Errors
 /// When the Credential Manager refuses it, or took it but had not shown it after [`SETTLE`].
 pub fn keep_secret(item: &keychain::Item, secret: &[u8]) -> Result<(), keychain::Error> {
@@ -1223,7 +1127,6 @@ pub fn keep_secret(item: &keychain::Item, secret: &[u8]) -> Result<(), keychain:
             .ok()
             .ok_or_else(|| keychain::Error::Failed("the secret is too long".to_owned()))?,
         CredentialBlob: secret.as_ptr().cast_mut(),
-        // Kept for this user on this machine, never carried along with a roaming profile.
         Persist: CRED_PERSIST_LOCAL_MACHINE,
         UserName: label.as_mut_ptr(),
         ..CREDENTIALW::default()
@@ -1244,7 +1147,6 @@ pub fn keep_secret(item: &keychain::Item, secret: &[u8]) -> Result<(), keychain:
     }
 }
 
-/// Another program changing credentials at once can still make a key show late or return.
 /// # Errors
 /// When the Credential Manager refuses, or still showed `item` [`SETTLE`] after removing it.
 pub fn forget_secret(item: &keychain::Item) -> Result<bool, keychain::Error> {
@@ -1264,7 +1166,6 @@ pub fn forget_secret(item: &keychain::Item) -> Result<bool, keychain::Error> {
 }
 
 /// # Errors
-///
 /// When the Credential Manager cannot be read.
 pub fn branch_items(home: &Path) -> Result<Vec<keychain::Item>, keychain::Error> {
     let kind = format!("steamship:{}:", keychain::BRANCH_KIND);
@@ -1277,7 +1178,6 @@ pub fn branch_items(home: &Path) -> Result<Vec<keychain::Item>, keychain::Error>
 }
 
 /// # Errors
-///
 /// When the Credential Manager cannot be read.
 pub fn all_items() -> Result<Vec<keychain::Item>, keychain::Error> {
     Ok(target_names("steamship:*")?
@@ -1289,8 +1189,6 @@ pub fn all_items() -> Result<Vec<keychain::Item>, keychain::Error> {
         .collect())
 }
 
-/// Matches letter by letter whatever the case, so a home spelt in another case is the same home,
-/// and forgetting only one spelling would leave the other's secrets found.
 #[must_use]
 pub fn same_home(listed: &str, home: &Path) -> bool {
     let home = home.display().to_string();
@@ -1309,8 +1207,6 @@ fn upper(letter: char) -> char {
     }
 }
 
-/// The names of the generic credentials that match `filter`. Windows takes only a trailing `*` as
-/// a wildcard and may read others as one too, so a caller reads each name again.
 fn target_names(filter: &str) -> Result<Vec<String>, keychain::Error> {
     let filter = wide(OsStr::new(filter));
     let mut count = 0_u32;
@@ -1336,7 +1232,6 @@ fn target_names(filter: &str) -> Result<Vec<String>, keychain::Error> {
     Ok(unsafe { names_of(credentials) })
 }
 
-/// Each credential's secret is wiped first.
 /// # Safety
 /// Each pointer is to a credential as Windows writes one, which nothing else uses meanwhile.
 unsafe fn names_of(credentials: &[*mut CREDENTIALW]) -> Vec<String> {
@@ -1359,7 +1254,6 @@ unsafe fn names_of(credentials: &[*mut CREDENTIALW]) -> Vec<String> {
 }
 
 /// # Safety
-///
 /// `name` points at UTF-16 units that end in a NUL, all readable.
 unsafe fn text_at(name: *const u16) -> String {
     let mut length = 0_usize;
@@ -1392,9 +1286,6 @@ const TURN: &str = "Local\\steamship-credentials";
 
 const TURN_WAIT: Duration = Duration::from_secs(30);
 
-/// A turn at changing credentials, since the Credential Manager can undo a change another process
-/// makes at the same moment. steamship cannot hold off other programs, but its own runs, such as
-/// parallel CI jobs, take turns.
 #[derive(Debug)]
 struct Turn(OwnedHandle);
 
@@ -1408,11 +1299,9 @@ impl Turn {
         }
         // SAFETY: CreateMutexW gave back a handle that nothing else closes.
         let mutex = unsafe { OwnedHandle::from_raw_handle(mutex) };
-        // A wait too long to count in milliseconds becomes none, which is still at most the wait.
         let milliseconds = u32::try_from(wait.as_millis()).unwrap_or(0);
         // SAFETY: the mutex handle is open for as long as `mutex`.
         match unsafe { WaitForSingleObject(mutex.as_raw_handle(), milliseconds) } {
-            // An abandoned turn is one whose run ended without giving it back. It is this run's.
             WAIT_OBJECT_0 | WAIT_ABANDONED => Ok(Self(mutex)),
             WAIT_TIMEOUT => Err(keychain::Error::Failed(format!(
                 "another steamship run has been changing credentials for {} s. Run this \
@@ -1445,8 +1334,6 @@ fn delete(item: &keychain::Item) -> Result<bool, keychain::Error> {
     Ok(true)
 }
 
-/// How long the Credential Manager is given to show a change it has taken: a key has read back
-/// only 220 ms after `CredWriteW` returned.
 pub const SETTLE: Duration = Duration::from_secs(2);
 
 const POLL: Duration = Duration::from_millis(10);
@@ -1483,7 +1370,6 @@ fn settles(
     }
 }
 
-/// Windows walks all the folder holds to carry an entry down, so it is only done when needed.
 /// # Errors
 /// When the folder's permissions cannot be read or set.
 pub fn restrict(folder: &Path) -> io::Result<bool> {
@@ -1495,12 +1381,9 @@ pub fn restrict(folder: &Path) -> io::Result<bool> {
     allow_alone(&name, &[user.sid()]).map(|()| true)
 }
 
-/// The file's permissions are its own, not its folder's, before anything is in it.
 /// # Errors
 /// When the file cannot be opened, or its permissions cannot be set.
 pub fn create_private(path: &Path) -> io::Result<File> {
-    // Nobody else can open the file while it is held, so nobody can in the moment between its
-    // being made with its folder's permissions and its getting its own.
     let file = OpenOptions::new()
         .write(true)
         .create(true)
@@ -1526,7 +1409,6 @@ pub fn create_private(path: &Path) -> io::Result<File> {
     Ok(file)
 }
 
-/// One entry for each of `sids` allows everything and is passed down, nothing inherited.
 fn allow_alone(name: &[u16], sids: &[PSID]) -> io::Result<()> {
     let list = list_allowing(
         sids,
@@ -1548,7 +1430,6 @@ fn allow_alone(name: &[u16], sids: &[PSID]) -> io::Result<()> {
     win32(status)
 }
 
-/// The local system's SID, held in words so that it is aligned as a SID must be.
 fn system_sid() -> io::Result<Vec<u32>> {
     let mut sid =
         vec![0_u32; usize::try_from(SECURITY_MAX_SID_SIZE.div_ceil(4)).map_err(io::Error::other)?];
@@ -1568,8 +1449,6 @@ fn system_sid() -> io::Result<Vec<u32>> {
     Ok(sid)
 }
 
-/// An access list with one entry for each of `sids`, allowing `access`, with `flags`. It is held
-/// in words so that it is aligned as an ACL must be.
 fn list_allowing(sids: &[PSID], flags: u32, access: u32) -> io::Result<Vec<u32>> {
     // An entry's size counts its SID in place of the SidStart field that marks where it begins.
     let entry = size_of_u32::<ACCESS_ALLOWED_ACE>().saturating_sub(size_of_u32::<u32>());
@@ -1602,7 +1481,6 @@ fn win32(status: WIN32_ERROR) -> io::Result<()> {
 }
 
 struct User {
-    /// A `TOKEN_USER` and the SID it points into, as Windows wrote them, pointer-aligned.
     storage: Vec<usize>,
 }
 
@@ -1654,9 +1532,7 @@ impl User {
 }
 
 struct Security {
-    /// Freed with `LocalFree`; `acl` points into it.
     descriptor: PSECURITY_DESCRIPTOR,
-    /// None for a null list, which Windows reads as everyone being allowed everything.
     acl: Option<NonNull<ACL>>,
 }
 
@@ -1702,7 +1578,6 @@ impl Security {
         self.entries_for(user.sid())
     }
 
-    /// Each entry's type, flags and access, and whether it is for `whom`.
     fn entries_for(&self, whom: PSID) -> Vec<(u32, u32, u32, bool)> {
         let Some(acl) = self.acl else {
             return Vec::new();
@@ -1744,8 +1619,6 @@ impl Security {
     }
 }
 
-/// Whether permissions that are `protected` from the parent's, with `entries`, leave a folder to
-/// its user alone: one entry, allowing that user everything, passed down to all it holds.
 fn only(protected: bool, entries: &[(u32, u32, u32, bool)]) -> bool {
     protected
         && entries
@@ -1764,14 +1637,12 @@ impl Drop for Security {
     }
 }
 
-/// Windows has no executable bit, so there is nothing to mark.
 /// # Errors
 /// Never. The signature is shared by every system.
 pub const fn mark_if_program(_: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Only macOS packages hold links, so one in a package for Windows is refused.
 /// # Errors
 /// Always.
 pub fn make_link(_: &str, _: &Path) -> io::Result<()> {
@@ -1783,13 +1654,8 @@ pub fn make_link(_: &str, _: &Path) -> io::Result<()> {
 
 pub const VALVE: &str = "Valve Corp.";
 
-/// Valve's web UI beside steamcmd bundles Microsoft's runtime (signed by Microsoft) and third-party
-/// libraries (unsigned). steamship never runs it: its files are held to their pinned SHA-256 but not
-/// to Valve's signature.
 const NOT_VALVES: &str = "siteserverui/";
 
-/// Every one of `files` under `root` that is steamcmd's own program or library and does not carry
-/// a valid signature from `signer`, [`VALVE`] for steamcmd, each said as a change to the install.
 pub fn unsigned<'file, Files>(root: &Path, files: Files, signer: &str) -> Vec<String>
 where
     Files: IntoIterator<Item = &'file String>,
@@ -1824,12 +1690,9 @@ where
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Signature {
     Signed(String),
-    /// Windows did not accept the file's signature, or found none. This is its answer.
     Refused(u32),
 }
 
-/// No window, ever, and revocation checked for every certificate in the chain but the root's.
-/// Neither shows unless a certificate is revoked or someone is there to answer a dialogue.
 const fn quietly_to_the_root(data: &mut WINTRUST_DATA) {
     data.dwUIChoice = WTD_UI_NONE;
     data.fdwRevocationChecks = WTD_REVOKE_WHOLECHAIN;
@@ -1855,9 +1718,8 @@ pub fn signature(path: &Path) -> Signature {
     };
     quietly_to_the_root(&mut data);
     let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
-    // SAFETY: `data` and the `file` it points to are fully initialised and outlive the call, and
-    // `wide` is a NUL-terminated path that outlives both. An invalid window handle and
-    // WTD_UI_NONE together tell WinTrust there is nobody to show anything to.
+    // SAFETY: `data`, its `file` and the NUL-terminated `wide` are initialised and outlive the call.
+    // An invalid window handle with WTD_UI_NONE tells WinTrust nobody can see a dialogue.
     let status = unsafe {
         WinVerifyTrust(
             INVALID_HANDLE_VALUE,
@@ -1953,8 +1815,6 @@ mod tests {
     use windows_sys::Win32::UI::Shell::CommandLineToArgvW;
     use windows_sys::Win32::UI::WindowsAndMessaging::WSF_VISIBLE;
 
-    /// A library Windows installs with a signature of its own inside it, rather than in a
-    /// catalogue, which is the kind steamcmd's files carry.
     fn signed_by_microsoft() -> PathBuf {
         Path::new(&env::var_os("SystemRoot").unwrap()).join("System32/vcruntime140.dll")
     }
@@ -2069,8 +1929,6 @@ mod tests {
         read
     }
 
-    /// The name of the window station or desktop behind `object`. It is read apart from
-    /// `station_name`, whose answer the test below holds it against.
     fn name_of(object: HANDLE) -> String {
         let mut needed = 0_u32;
         // SAFETY: a zero-length buffer asks for the size needed and fails as expected.
@@ -2104,8 +1962,6 @@ mod tests {
         println!("runs on {}\\{}", name_of(station), name_of(desktop));
     }
 
-    /// This test binary says where it runs and makes no window: a window of its own would appear in front
-    /// of whoever is at the machine whenever a fault left it off its desktop.
     #[test]
     fn a_program_runs_on_the_desktop_made_for_it() {
         let desktop = Desktop::create().unwrap();
@@ -2128,9 +1984,7 @@ mod tests {
             Streams::Handles([input.as_raw_handle(), writer.as_raw_handle()]),
         )
         .unwrap();
-        // The program has its own copy. Holding this one would keep the output open after it ends.
         drop(writer);
-        // A program that hangs fails the test rather than holding it up for good.
         let (sender, receiver) = mpsc::channel();
         let _reading = thread::spawn(move || {
             let mut said = String::new();
@@ -2233,8 +2087,6 @@ mod tests {
         .unwrap()
     }
 
-    /// The Desktop Window Manager keeps an entry for every desktop ever made on a station with a
-    /// display, and the screen stalls once there are thousands.
     #[test]
     fn a_desktop_is_made_on_a_station_with_no_display() {
         let desktop = Desktop::create().unwrap();
@@ -2261,8 +2113,6 @@ mod tests {
         assert_eq!(flags & WSF_VISIBLE.cast_unsigned(), 0, "{name:?}");
     }
 
-    /// This process's token with the user's and the logon's SIDs left only to deny, which
-    /// stands for a program another account runs in the same session.
     fn another_account() -> OwnedHandle {
         let mut token: HANDLE = ptr::null_mut();
         // SAFETY: returns a pseudo handle for this process, which needs no closing.
@@ -2345,8 +2195,6 @@ mod tests {
         unsafe { OwnedHandle::from_raw_handle(restricted) }
     }
 
-    /// The error `token` is refused with when it asks to hook the input of the desktop `name`,
-    /// on the station desktops are made on. None when it is allowed.
     fn hooking_refused(token: Option<&OwnedHandle>, name: &[u16]) -> Option<i32> {
         on_station(|_| {
             if let Some(token) = token {
@@ -2379,7 +2227,6 @@ mod tests {
         let (_, rest) = desktop.name.split_at(slash.saturating_add(1));
         let stranger = another_account();
         assert_eq!(hooking_refused(None, rest), None);
-        // 5 is ERROR_ACCESS_DENIED.
         assert_eq!(hooking_refused(Some(&stranger), rest), Some(5_i32));
     }
 
@@ -2409,11 +2256,7 @@ mod tests {
             acl: NonNull::new(unsafe { acl.assume_init() }),
         };
         let user = User::current().unwrap();
-        // S-1-5-18 is written out, since a wrong SID from `system_sid` would match the desktop it
-        // made. Revision 1 with one sub-authority, the NT authority 5 in big-endian bytes, then
-        // the sub-authority 18.
         let mut system: [u32; 3] = [0x0000_0101, 0x0500_0000, 18];
-        // GENERIC_ALL as a desktop reads it: every desktop right and the standard ones.
         let all = 0x000f_01ff;
         assert_eq!(
             security.entries_for(user.sid()),
@@ -2433,10 +2276,7 @@ mod tests {
 
     #[test]
     fn making_a_desktop_leaves_the_process_on_its_own_station() {
-        // Handles, not names: a process already on the logon session's station, as under a service,
-        // makes its desktops on a station of the same name.
         let before = {
-            // Held so that no other test has moved the process meanwhile.
             let _held = STATION.lock().unwrap_or_else(PoisonError::into_inner);
             // SAFETY: takes no arguments. The handle belongs to the process and is never closed.
             unsafe { GetProcessWindowStation() }
@@ -2449,8 +2289,6 @@ mod tests {
             (after, held.as_ref().map(|station| station.handle))
         };
         assert_eq!(after, before);
-        // An earlier desktop test may have left the process on the station already, which
-        // `before` then holds too.
         assert_ne!(Some(after), made_on);
     }
 
@@ -2523,7 +2361,6 @@ mod tests {
         assert!(said.contains('\\'), "{said}");
         let (terminal, mut output, _input) =
             Terminal::start(&whoami, &[], &[], &env::temp_dir()).unwrap();
-        // A console that is never closed leaves its output open for good.
         let _: usize = within(
             Duration::from_secs(30),
             "the output of a program on a terminal to end",
@@ -2650,9 +2487,6 @@ mod tests {
         folder
     }
 
-    /// What `work` gives, which a test waits `limit` for on a thread of its own. Whatever blocks
-    /// it, such as a dialogue nobody answers, then fails the test naming `what` it waited for. The
-    /// thread is left behind.
     fn within<Done, Work>(limit: Duration, what: &str, work: Work) -> Done
     where
         Done: Send + 'static,
@@ -2705,7 +2539,6 @@ mod tests {
             Some(0_i32)
         );
         drop(console);
-        // Output that never ends fails the test rather than holding it up for good.
         let (sender, receiver) = mpsc::channel();
         let _reading = thread::spawn(move || {
             let mut seen = Vec::new();
@@ -2715,7 +2548,6 @@ mod tests {
             .recv_timeout(Duration::from_secs(30))
             .expect("the output never ended")
             .unwrap();
-        // Only Microsoft's host asks a terminal what it is, and Windows' own never does.
         assert!(
             seen.windows(3).any(|window| window == b"\x1b[c"),
             "{:?}",
@@ -2792,8 +2624,6 @@ mod tests {
             &folder.path().join("conpty.dll"),
         );
         fs::write(folder.path().join("OpenConsole.exe"), "not a program").unwrap();
-        // A dialogue about the program that nobody answers would hold the start for good, and
-        // with it the lock every other start takes.
         let reason = within(
             Duration::from_secs(30),
             "OpenConsole.exe to be refused",
@@ -2888,7 +2718,6 @@ mod tests {
 
     #[test]
     fn a_credential_windows_cannot_hold_is_an_error_not_one_missing() {
-        // Longer than any generic credential's name may be.
         let item = keychain::Item::key(Path::new(&"x".repeat(40_000)));
         assert!(matches!(
             kept_secret(&item),
@@ -2904,8 +2733,6 @@ mod tests {
         ));
     }
 
-    /// What [`settles`] did with reads that show `shown` from the read numbered `from` on, as
-    /// (its answer, the reads it made, the pauses it took). The clock moves only by the pauses.
     fn settling(from: Option<usize>) -> (Result<bool, keychain::Error>, usize, usize) {
         let clock = Cell::new(Instant::now());
         let reads = Cell::new(0_usize);
@@ -2971,7 +2798,6 @@ mod tests {
                 // closes, Windows drops the mutex and a turn never given back goes unseen.
                 thread::sleep(Duration::from_millis(200));
                 drop(turn);
-                // Alive until the end, so that a turn not given back is never abandoned.
                 ended.recv().unwrap();
             })
         };
@@ -3156,7 +2982,6 @@ mod tests {
     }
 
     proptest! {
-        // A case that fails waits out its limit, and shrinking would wait it out again.
         #![proptest_config(ProptestConfig {
             cases: 4,
             max_shrink_iters: 0,
@@ -3226,7 +3051,6 @@ mod tests {
                     }
                 },
             );
-            // Every program is still running, so a write end it inherited is still open.
             let pipes: Vec<_> = mem::take(&mut *readers.lock().unwrap());
             let (sender, receiver) = mpsc::channel();
             let waiting = pipes.len();

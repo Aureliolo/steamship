@@ -1,9 +1,3 @@
-//! How steamship's commands look.
-//!
-//! A title, then one aligned line per step, a tick or a cross at the end, and a spinner while
-//! steamcmd is silent. Colour and the spinner appear only on a terminal, and colour not with
-//! `NO_COLOR` set. Written anywhere else, the same lines are plain.
-
 use std::io::{self, IsTerminal as _, Write};
 use std::mem;
 use std::panic;
@@ -23,15 +17,10 @@ const RED: Style = AnsiColor::Red.on_default();
 const YELLOW: Style = AnsiColor::Yellow.on_default();
 const CYAN: Style = AnsiColor::Cyan.on_default();
 
-/// The width labels are padded to, so that what follows them lines up.
 const LABEL: usize = 10;
 
-/// Whether what is shown for a person goes to standard error, leaving standard output to what a
-/// program reads, as `--json` asks.
 static DIVERTED: AtomicBool = AtomicBool::new(false);
 
-/// Standard output then holds only what a program reads: a summary, and GitHub Actions' workflow
-/// commands, which it reads from standard output alone.
 pub fn divert() {
     DIVERTED.store(true, Ordering::Relaxed);
 }
@@ -41,10 +30,8 @@ pub fn diverted() -> bool {
     DIVERTED.load(Ordering::Relaxed)
 }
 
-/// What a [`failure`] is shown under as a [`note`], once [`failures_as_notes`] has set it.
 static NOTES_ONLY: Mutex<Option<String>> = Mutex::new(None);
 
-/// Shows each failure from now on as a note that opens with `unmade`, what was not done.
 pub fn failures_as_notes(unmade: &str) {
     if let Ok(mut held) = NOTES_ONLY.lock() {
         *held = Some(unmade.to_owned());
@@ -90,8 +77,6 @@ const FRAMES: [char; 10] = [
 
 const BLUE: Style = AnsiColor::Blue.on_default();
 
-/// The colours of `--help`: headings bold, commands and options as the hints show a command,
-/// and what to fill in dim.
 pub const HELP: Styles = Styles::styled()
     .header(BOLD)
     .usage(BOLD)
@@ -101,7 +86,6 @@ pub const HELP: Styles = Styles::styled()
     .invalid(YELLOW)
     .error(RED.bold());
 
-/// steamship's ship, a line at a time, as the banner draws it: mast, sail, deck, hull and sea.
 pub const SHIP: [&str; 5] = [
     "      |\\",
     "      | \\",
@@ -125,7 +109,6 @@ pub fn banner() -> String {
     )
 }
 
-/// The banner and a blank line, on a terminal only: a log has no use for it.
 pub fn banner_on_terminal() {
     if io::stdout().is_terminal() {
         anstream::println!("{}\n", banner());
@@ -168,7 +151,6 @@ pub fn failed(label: &str, value: &str) {
 }
 
 /// # Errors
-///
 /// When it cannot be shown.
 pub fn prompt<Out>(out: &mut Out, label: &str) -> io::Result<()>
 where
@@ -185,8 +167,6 @@ pub fn success(headline: &str, detail: &str) {
     }
 }
 
-/// The command's outcome, when it is not. `hint`, if any, says what to do, with its `command`
-/// set apart. After [`failures_as_notes`], it is shown as a note.
 pub fn failure(headline: &str, reason: &str, hint: Option<Hint<'_>>) {
     let reason = if reason.is_empty() {
         String::new()
@@ -208,14 +188,10 @@ pub fn hint(hint: Hint<'_>) {
     hinted(hint);
 }
 
-/// Text for the program reading steamship's output rather than a person, as it is: the one line of
-/// JSON a command prints under `--json`.
 pub fn plain(text: &str) {
     anstream::print!("{text}");
 }
 
-/// The runner reads them from standard output and standard error alike, so they go to standard
-/// error and standard output holds only what a program reads.
 pub fn workflow(text: &str) {
     anstream::eprint!("{text}");
 }
@@ -272,7 +248,6 @@ pub fn counted(count: usize, noun: &str) -> String {
     format!("{grouped} {noun}{plural}")
 }
 
-/// `items` read aloud, the last two joined by `word`: `a`, `a and b`, `a, b and c`.
 #[must_use]
 pub fn listed<Item>(items: &[Item], word: &str) -> String
 where
@@ -285,7 +260,6 @@ where
     }
 }
 
-/// A duration as a person reads it: seconds up to two minutes, then whole minutes.
 #[must_use]
 pub fn took(elapsed: Duration) -> String {
     let seconds = elapsed.as_secs();
@@ -298,9 +272,6 @@ pub fn took(elapsed: Duration) -> String {
 
 const FRAME: Duration = Duration::from_millis(90);
 
-/// Draws a spinner on `out` until `running` goes false, then clears its line. Each frame is drawn
-/// over the last from the start of the line, and the line is cleared by writing spaces over it:
-/// with `NO_COLOR` set every escape sequence is left out, the one that clears a line included.
 fn spin<Out>(
     out: &mut Out,
     running: &AtomicBool,
@@ -335,28 +306,23 @@ where
     out.flush()
 }
 
-/// Standard output, when it is a terminal a spinner can be drawn on.
 fn terminal() -> Option<AutoStream<io::Stdout>> {
     io::stdout()
         .is_terminal()
         .then(|| AutoStream::auto(io::stdout()))
 }
 
-/// Standard error, when it is a terminal a spinner can be drawn on, for output [`divert`]ed.
 fn error_terminal() -> Option<AutoStream<io::Stderr>> {
     io::stderr()
         .is_terminal()
         .then(|| AutoStream::auto(io::stderr()))
 }
 
-/// A step under way, with a spinner and how long it has taken, redrawn on a terminal. Anywhere
-/// else it is written once, and its end once more.
 #[derive(Debug)]
 pub struct Spinner {
     label: String,
     started: Instant,
     running: Arc<AtomicBool>,
-    /// Output that could not be written ends the drawing early, with nowhere left to show it.
     drawing: Option<JoinHandle<io::Result<()>>>,
 }
 
@@ -401,8 +367,6 @@ impl Spinner {
         self.started.elapsed()
     }
 
-    /// Stops the spinner, and waits for its line to be cleared so that nothing written after is
-    /// cleared with it.
     fn halt(&mut self) {
         self.running.store(false, Ordering::Relaxed);
         if let Some(drawing) = self.drawing.take()
@@ -525,7 +489,6 @@ mod tests {
         }
     }
 
-    /// Output a test can read back while a spinner still holds it.
     #[derive(Clone, Default)]
     struct Shared(Arc<Mutex<Vec<u8>>>);
 
@@ -568,7 +531,6 @@ mod tests {
         assert!(drawn.starts_with(&first), "{drawn:?}");
         let second = format!("\u{2819}{YELLOW:#} uploading");
         assert!(drawn.contains(&second), "{drawn:?}");
-        // As wide as "  steam     ⠋ uploading 0 s", the widest frame.
         assert!(
             drawn.ends_with(&format!("\r{}\r", " ".repeat(27))),
             "{drawn:?}"

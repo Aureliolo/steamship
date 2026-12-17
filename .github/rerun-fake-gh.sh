@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# A stand-in for gh that rerun-test.sh puts first on PATH. It records every call and answers from
-# fixture files, so the test never reaches GitHub. A call it has no answer for exits 99.
-#
 #   FAKE_CALLS   file that every call is appended to
 #   FAKE_DIR     folder of the fixtures:
 #                  run.json, jobs.json, failed.log, newest.json   the answers to the reads
@@ -20,8 +17,6 @@ if [[ -f "${FAKE_CALLS}" ]]; then
 fi
 echo "gh ${call}" >> "${FAKE_CALLS}"
 
-# Answers the call from <stem>.<extension>, or <stem>-2.<extension> on a second read when that
-# exists, and fails first when the matching .fail file exists.
 answer() {
   local stem="${1}" extension="${2}" chosen="${1}"
   if ((earlier > 0)) && [[ -e "${FAKE_DIR}/${stem}-2.${extension}" || -e "${FAKE_DIR}/${stem}-2.fail" ]]; then

@@ -1,5 +1,3 @@
-//! A pattern and a text, split at the first NUL. Matching never panics, ignoring case only ever
-//! adds matches, and text with no wildcards in it always matches itself.
 #![no_main]
 
 use std::str;

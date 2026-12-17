@@ -1,5 +1,3 @@
-//! `steamship check`: a script, a build's folder or the game, checked before anything is sent.
-
 use std::env;
 use std::fmt::Display;
 use std::fs;
@@ -117,9 +115,6 @@ pub(crate) fn snapshot_sound(
     Err(ExitCode::from(REFUSED))
 }
 
-/// The full game ships whatever is wrong with the demo's script, such as an app ID of 0 held
-/// until the demo's app exists: steamship cannot upload that script, so it cannot take the full
-/// game's place.
 pub(crate) fn apart(game: &Project) -> Result<(), ExitCode> {
     let (full_path, demo_path) = match (&game.full, &game.demo) {
         (Some(full), _) => (full.clone(), game.script.clone()),
@@ -289,7 +284,6 @@ fn compared_presence(
     Ok(first_failure(codes))
 }
 
-/// A comparison left out must never be taken for one that passed.
 fn unchecked(command: &str, why: &str) {
     show::title(command);
     show::field("unchecked", why);
@@ -313,8 +307,6 @@ fn try_game_check(demo: bool, content_root: Option<&Path>) -> Result<ExitCode, E
     snapshot_sound(&game, &script, false)?;
     let app = script_named(&game);
     let compared = compared(&game, &app)?;
-    // A released app's uploads never set its default branch live, so nothing live there is a
-    // fault for it.
     let builds = either(if game.released {
         try_builds(&app, 10, false)
     } else {
@@ -353,7 +345,6 @@ pub(crate) fn built(game: &Project, content_root: Option<&Path>) -> Result<(), E
             .args(args)
             .current_dir(&game.root)
             .stdin(process::Stdio::null())
-            // Standard output is kept for what steamship itself answers, such as --json's line.
             .stdout(io::stderr()),
     )
     .and_then(|mut child| child.wait());
@@ -494,15 +485,10 @@ const UNCHECKED_BRANCH: &str = "a branch the app does not have leaves the build 
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Branch {
-    /// Found on Steam, or left for Steam to judge.
     Ready,
-    /// Not there yet: the app has no build live on its default branch, and Steam gives it no other
-    /// branch until it has.
     Unbranched,
 }
 
-/// Valve would otherwise report a `SetLive` branch the app lacks only after the whole upload.
-/// Steam is asked only with a key already at hand, never one typed for the purpose.
 fn live_branch_found(script: &Path, app: u32, branch: &str) -> Result<Branch, ExitCode> {
     let Some(api) = key_at_hand()? else {
         show::field(
@@ -604,8 +590,6 @@ fn run_check_folder(folder: &Path, scripts_only: bool, demo: bool) -> ExitCode {
     either(try_check_folder(folder, scripts_only, demo))
 }
 
-/// A demo can tick fewer redistributables than the full game, so its build is judged against the
-/// demo's settings snapshot.
 fn try_check_folder(folder: &Path, scripts_only: bool, demo: bool) -> Result<ExitCode, ExitCode> {
     if scripts_only {
         return Err(fail(
@@ -629,11 +613,7 @@ fn try_check_folder(folder: &Path, scripts_only: bool, demo: bool) -> Result<Exi
             } else {
                 game
             };
-            // A push gate checks a build offline, so the rich presence the build will show is
-            // read here too rather than left to the check that asks Steam.
             let presence = game.presence().map_err(|why| fail(&why, REFUSED))?;
-            // The build is checked before the app exists too, so an app script naming none is
-            // left to the commands that upload.
             if let Some(app) = scripts::app_named(&game.script) {
                 let path = game.snapshot();
                 let snapshot = if path.is_file() {

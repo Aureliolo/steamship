@@ -1,5 +1,3 @@
-//! `steamship settings`: an app's settings shown, saved and compared with a snapshot.
-
 use std::fmt::Display;
 use std::fs;
 use std::path::Path;

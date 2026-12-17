@@ -1,5 +1,3 @@
-//! `steamship install`: the pinned steamcmd, installed or verified.
-
 use std::process::ExitCode;
 
 use steamship::install;

@@ -1,25 +1,14 @@
-//! What a picture file is and how large, from its header alone.
-//!
-//! PNG, JPEG, and Windows and Apple icons, the formats Steamworks takes. Nothing is decoded, so a
-//! hostile file costs no more than walking its headers.
-
 use std::fmt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
-    /// A PNG, and whether it can be see-through: an alpha channel, or a transparent colour.
-    Png {
-        transparent: bool,
-    },
+    Png { transparent: bool },
     Jpeg,
-    /// A Windows icon, whose size is its largest image's.
     Ico,
-    /// An Apple icon, ICNS, whose size is its largest image's.
     Icns,
 }
 
 impl Format {
-    /// The format as a sentence says it after "is" or "not": "a PNG", "an Apple icon".
     #[must_use]
     pub const fn with_article(self) -> &'static str {
         match self {
@@ -52,7 +41,6 @@ pub struct Picture {
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// # Errors
-///
 /// When they are none of the four formats, or their header is cut short or says no size.
 pub fn read(bytes: &[u8]) -> Result<Picture, String> {
     type Reader = fn(&[u8]) -> Result<Picture, String>;
@@ -78,8 +66,6 @@ fn be16(bytes: &[u8], at: usize) -> Option<u16> {
     Some(u16::from_be_bytes(slice.try_into().ok()?))
 }
 
-/// A PNG after its signature: `IHDR` first, then any chunks up to the image data, among which a
-/// `tRNS` makes a colour see-through.
 fn png(mut rest: &[u8]) -> Result<Picture, String> {
     let cut = || "is a PNG cut short".to_owned();
     let mut header: Option<(u32, u32, u8)> = None;
@@ -111,7 +97,6 @@ fn png(mut rest: &[u8]) -> Result<Picture, String> {
             .ok_or_else(cut)?;
     }
     let (width, height, colour) = header.ok_or_else(cut)?;
-    // Colour types 4 and 6 carry an alpha channel.
     let transparent = matches!(colour, 4 | 6) || transparent_colour;
     sized(Format::Png { transparent }, width, height)
 }
@@ -132,7 +117,6 @@ fn jpeg(mut rest: &[u8]) -> Result<Picture, String> {
             0xd9 | 0xda => return Err("is a JPEG with no frame header".to_owned()),
             _ => {
                 let length = usize::from(be16(rest, 0).ok_or_else(cut)?);
-                // Frame headers: every SOF marker, but not DHT, JPG or DAC among them.
                 if matches!(marker, 0xc0..=0xcf) && !matches!(marker, 0xc4 | 0xc8 | 0xcc) {
                     let height = be16(rest, 3).ok_or_else(cut)?;
                     let width = be16(rest, 5).ok_or_else(cut)?;
@@ -144,7 +128,6 @@ fn jpeg(mut rest: &[u8]) -> Result<Picture, String> {
     }
 }
 
-/// A size of 0 in an icon's entry stands for 256.
 fn ico(rest: &[u8]) -> Result<Picture, String> {
     let cut = || "is a Windows icon cut short".to_owned();
     let [low, high, ..] = *rest else {
@@ -162,8 +145,6 @@ fn ico(rest: &[u8]) -> Result<Picture, String> {
     sized(Format::Ico, width, height)
 }
 
-/// The side in pixels of each kind of image an Apple icon can hold, by its type. Masks, the table
-/// of contents and the version say no size of their own.
 const ICNS_SIDES: [(&[u8; 4], u32); 30] = [
     (b"ics#", 16),
     (b"ics4", 16),
@@ -197,7 +178,6 @@ const ICNS_SIDES: [(&[u8; 4], u32); 30] = [
     (b"ic10", 1024),
 ];
 
-/// Both lengths count the eight bytes that say them.
 fn icns(rest: &[u8]) -> Result<Picture, String> {
     let cut = || "is an Apple icon cut short".to_owned();
     let length = be32(rest, 0)
@@ -365,7 +345,6 @@ mod tests {
 
     #[test]
     fn an_apple_icon_is_as_large_as_its_largest_image_whatever_else_it_holds() {
-        // The kinds of element a real Steam Mac icon holds, the largest image not last.
         let icon = icns_of(&[
             (b"TOC ", 80),
             (b"is32", 782),

@@ -1,8 +1,3 @@
-//! The `steamship` command itself: what it prints and the code it exits with.
-//!
-//! These run after the library's own tests on purpose: a change that broke the installer would
-//! send `install` here to Valve's CDN, and the unit tests that fail at once on such a change are
-//! the ones that should say so.
 #[path = "../common/mod.rs"]
 pub mod common;
 
@@ -61,8 +56,6 @@ use steamship::webapi::STAND_IN;
 use steamship::windows::Terminal;
 use steamship::{ci, steamcmd};
 
-/// The `steamship` built for these tests, which on Linux finds this process's own Secret Service
-/// and never the session's.
 fn steamship_command() -> Command {
     let mut command = run::command(env!("CARGO_BIN_EXE_steamship"));
     let _: &mut Command = command.envs(common::store::environment());
@@ -138,7 +131,6 @@ fn set_up(
         Some(home) => command.env("STEAMSHIP_HOME", home),
         None => command.env_clear(),
     };
-    // After the environment may have been cleared, so that nothing reaches the session's store.
     let _: &mut Command = command.envs(common::store::environment());
     #[cfg(windows)]
     if let Some(home) = home
@@ -148,13 +140,10 @@ fn set_up(
             .env("STEAMSHIP_FAKE_STEAMCMD", shell())
             .env("HOME", home);
     }
-    // Last, so that a test can name a shell that does not exist.
     let _: &mut Command = command.envs(variables.iter().copied());
     command
 }
 
-/// Git's `sh`, which runs a fake steamcmd on Windows: the one on the PATH, or else the one beside
-/// the `git` on it.
 #[cfg(windows)]
 fn shell() -> PathBuf {
     let path = env::var_os("PATH").unwrap_or_default();
@@ -407,9 +396,6 @@ fn faked_with(script: &str) -> tempfile::TempDir {
     home
 }
 
-/// Writes `program` as an executable from a process of its own. Written here, its handle would
-/// be open in this process while another test's thread started a program, which holds a copy of
-/// every handle until it runs. Running `program` in those moments fails with "Text file busy".
 #[cfg(unix)]
 fn write_program(program: &Path, script: &str) {
     let mut writer = run::spawn(
@@ -428,7 +414,6 @@ fn write_program(program: &Path, script: &str) {
     assert!(writer.wait().unwrap().success(), "{}", program.display());
 }
 
-/// Writes `program`, which Windows runs through Git's `sh` and so needs no executable bit.
 #[cfg(windows)]
 fn write_program(program: &Path, script: &str) {
     fs::write(program, script).unwrap();
@@ -448,7 +433,6 @@ impl Session {
         Self::start_with(line, home, &[("STEAMSHIP_NO_UPDATE_CHECK", "1")])
     }
 
-    /// [`Session::start`] with `variables` set instead. On Windows, a home with a fake steamcmd takes its line in Git's `sh`, as on Unix.
     fn start_with(line: &str, home: &Path, variables: &[(&str, &str)]) -> Self {
         #[cfg(windows)]
         let fake = home.join(install::FOLDER).join("steamcmd.sh").is_file();
@@ -653,8 +637,6 @@ const SECRETS: [&str; 2] = [
     "localconfig_secret_value_0123456789",
 ];
 
-/// Every file under `folder` but those in `except`, relative to `folder` with `/` between its
-/// folders on every system, with its contents.
 fn written(folder: &Path, except: &[&str]) -> Vec<(String, Vec<u8>)> {
     let mut found = Vec::new();
     let mut pending = vec![folder.to_path_buf()];
@@ -681,7 +663,6 @@ fn written(folder: &Path, except: &[&str]) -> Vec<(String, Vec<u8>)> {
 }
 
 fn assert_no_secret_in(what: &str, contents: &[u8]) {
-    // A failure names the secret by its place in SECRETS: printing it would be the leak itself.
     for (index, secret) in SECRETS.iter().enumerate() {
         assert!(
             !contents
@@ -729,8 +710,6 @@ const BUILDS: &str = r#"{"response": {"builds": {"7": {"Description": "0.1.0"}}}
 
 const SET_LIVE: &str = r#"{"response": {"result": 1}}"#;
 
-/// A stand-in for Steam's partner Web API, which a debug build is sent to through `STEAMSHIP_WEB_API_STAND_IN`.
-/// A status can carry header lines after it, as Steam's service methods give their result in one.
 fn web_api<Body>(answers: Vec<(&'static str, Body)>) -> (String, mpsc::Receiver<String>)
 where
     Body: AsRef<[u8]> + Send + 'static,
@@ -750,7 +729,6 @@ where
     let _serving = thread::spawn(move || {
         for (status, body) in answers {
             let (mut stream, _) = listener.accept().unwrap();
-            // The head first, then as much body as it says there is, which can come later.
             let mut received = Vec::new();
             let mut chunk = [0_u8; 8192];
             let request = loop {
@@ -786,8 +764,6 @@ where
     (format!("http://{address}"), requests)
 }
 
-/// A home whose key `steamship logout` forgets once the test is done with it, since on macOS only
-/// the program that kept a key may remove it.
 fn forgetting_home() -> common::store::Home {
     common::store::Home::new(logout)
 }
@@ -1000,7 +976,6 @@ fn pushed(root: &Path, message: &str) {
     );
 }
 
-/// The run's current folder is the one the system reports, which on macOS reads `/var` as `/private/var`.
 fn spelt(root: &Path, given: &str) -> String {
     #[cfg(unix)]
     let root = fs::canonicalize(root).unwrap();

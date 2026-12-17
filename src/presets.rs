@@ -1,6 +1,3 @@
-//! A Godot game's export presets, read for where each export goes and the custom features it is
-//! made with, so that a build marked as the demo's ships only as the demo.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -12,13 +9,11 @@ pub const FILE: &str = "export_presets.cfg";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Preset {
     pub name: String,
-    /// Its custom features, which the exported game tells with `OS.has_feature`.
     pub features: Vec<String>,
     pub export: PathBuf,
 }
 
 /// # Errors
-///
 /// When the presets file is there and cannot be read.
 pub fn read(root: &Path) -> Result<Vec<Preset>, String> {
     let path = root.join(FILE);
@@ -50,7 +45,6 @@ pub fn parse(root: &Path, text: &str) -> Vec<Preset> {
             .and_then(|rest| rest.strip_suffix(']'))
         {
             finish(current.take());
-            // A preset's options are a section of their own, `[preset.0.options]`.
             let preset = section.strip_prefix("preset.").is_some_and(|index| {
                 !index.is_empty() && index.bytes().all(|digit| digit.is_ascii_digit())
             });

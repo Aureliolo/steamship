@@ -1,5 +1,3 @@
-//! `steamship ci`.
-
 #[cfg(windows)]
 use std::env;
 use std::fs;
@@ -20,8 +18,6 @@ use crate::{
     Session, answering, checking, failure, packed_login, project, steamship, steamship_in,
 };
 
-/// A packed login without the day it was packed, for one `steamship ci` packed today, which a
-/// test cannot know ahead.
 fn undated(packed: &str) -> String {
     let rest = packed.strip_prefix("steamship-login-2:").unwrap();
     rest.split_once(':').unwrap().1.to_owned()
@@ -233,7 +229,6 @@ fn ci_says_whether_its_account_was_named_or_remembered() {
     );
 }
 
-/// The game's repository from [`project`], cloned from GitHub as far as its `origin` says.
 fn github_project() -> (tempfile::TempDir, PathBuf) {
     let (project, _) = project(true);
     let root = project.path().join("gate (x86) 1a2b");
@@ -249,11 +244,6 @@ fn github_project() -> (tempfile::TempDir, PathBuf) {
     (project, root)
 }
 
-/// A stand-in for the GitHub command line, first on a `PATH` that is otherwise the test's own.
-/// `gh secret set` keeps what it was given and how beside itself, and refuses when
-/// `STEAMSHIP_FAKE_GH_REFUSE` is set; `gh api` answers a commit, `STEAMSHIP_FAKE_GH_COMMIT` if
-/// set, or fails when `STEAMSHIP_FAKE_GH_OFFLINE` is set. Unix only: Windows would not start
-/// the script, and would find the real `gh` behind it.
 #[cfg(unix)]
 fn fake_gh() -> (tempfile::TempDir, String) {
     use std::env;
@@ -591,7 +581,6 @@ fn ci_on_a_terminal_asks_which_script_when_there_are_several() {
     .unwrap();
     let home = tempfile::tempdir().unwrap();
     let steamship = env!("CARGO_BIN_EXE_steamship");
-    // As in login_then_look: `cmd` reads no quoting, so the path is written without.
     #[cfg(windows)]
     let line = format!(
         "cd /d {} & {steamship} ci --account build_bot",

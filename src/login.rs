@@ -1,6 +1,3 @@
-//! Logging in: steamcmd's side of the conversation read as it comes, and the person's answers
-//! passed to it. A password or code goes straight to steamcmd's input and is wiped once written.
-
 use std::io::{self, Read, Write};
 
 use zeroize::Zeroizing;
@@ -10,12 +7,10 @@ use crate::terminal::{Event, Reader};
 
 pub trait Person {
     /// # Errors
-    ///
     /// When it cannot be read, or the person gives up.
     fn password(&mut self) -> io::Result<Zeroizing<String>>;
 
     /// # Errors
-    ///
     /// As for [`Person::password`].
     fn code(&mut self) -> io::Result<Zeroizing<String>>;
 
@@ -23,23 +18,18 @@ pub trait Person {
 
     fn approved(&mut self);
 
-    /// steamcmd logged in with the login it saved and asked for nothing.
     fn saved(&mut self);
 
-    /// steamcmd said something steamship has no meaning for.
     fn said(&mut self, line: &str);
 }
 
-/// How the conversation ended, before steamcmd's exit code is known.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ending {
-    /// steamcmd ended without refusing anything.
     Finished,
     Refused(String),
 }
 
 /// # Errors
-///
 /// When the output cannot be read, the input cannot be written, or `person` gives no answer.
 pub fn converse<Output, Input, Someone>(
     output: &mut Output,
@@ -53,8 +43,6 @@ where
 {
     let mut reader = Reader::default();
     let mut refused = None;
-    // A prompt is seen again each time more output arrives before the line ends, as when the
-    // cursor is moved. It is answered once.
     let mut answered = false;
     let mut chunk = [0_u8; 4096];
     loop {
@@ -92,7 +80,6 @@ where
     Ok(refused.map_or(Ending::Finished, Ending::Refused))
 }
 
-/// Enter is a carriage return, as a terminal sends it.
 fn answer<Input>(input: &mut Input, text: &str) -> io::Result<()>
 where
     Input: Write,
@@ -297,7 +284,6 @@ mod tests {
             cuts in prop::collection::vec(any::<usize>(), 0..12),
         ) {
             let mut bytes = Vec::new();
-            // A prompt is seen only where a piece of output ends in it, so each is cut after.
             let mut cut_at = Vec::new();
             let mut seen = Vec::new();
             let mut input = Vec::new();

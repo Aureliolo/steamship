@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-  # Every pull request, whatever it targets, so that one stacked on another is checked too.
   pull_request:
 
 permissions: {}
@@ -17,15 +16,8 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # Named by platform rather than by runner image, so an image raise leaves the name as it was.
   rust:
     name: rust (${{ matrix.platform }})
-    # A release's own pull requests, opened by the packaging app on a branch of this repository,
-    # are not tested again. The release pull request raises the version alone, on a main that took
-    # each change only once it was up to date and had passed here, and Prepare release refuses a
-    # main whose checks have not passed. The Homebrew and Scoop pull request changes those two
-    # files alone, and packages.yml checks them against the release's signed checksums. The passed
-    # job at the end counts a skipped job as passed.
     if: >-
       ${{ !(github.event.pull_request.head.repo.full_name == github.repository
       && (startsWith(github.head_ref, 'packages/v') || startsWith(github.head_ref, 'release/v'))
@@ -33,10 +25,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Renovate reads a runner out of `runs-on:` but not out of a matrix, so each of these
-        # carries its own line for it; the Windows Arm runner has no image Renovate tracks. There
-        # is no Arm Linux entry: Valve's steamcmd for Linux is an x86 program, so steamship on Arm
-        # Linux could not upload.
+        # Renovate reads a runner from `runs-on:` but not from a matrix, so each entry carries its own
+        # line for it. The Windows Arm runner has no image Renovate tracks.
         include:
           - platform: linux
             # renovate: datasource=github-runners depName=ubuntu
@@ -60,12 +50,8 @@ jobs:
       run:
         shell: bash
     env:
-      # The release's C runtime, with Spectre mitigations, so that a runner without it fails
-      # here rather than at a release; see .cargo/config.toml.
       VSCMD_ARG_VCVARS_SPECTRE: ${{ matrix.spectre }}
-      # Twice the runner's four cores: the integration tests mostly wait on the programs they
-      # start, and on Windows on Arm, where Git Bash runs emulated, 8 threads take them from
-      # 103 s to 64 s. Linux and macOS take as long either way.
+      # Twice the runner's four cores: the integration tests mostly wait on the programs they start.
       RUST_TEST_THREADS: 8
 
     steps:
@@ -74,14 +60,9 @@ jobs:
         with:
           persist-credentials: false
 
-      # The toolchain rust-toolchain.toml pins, fetched by the runner's rustup, which checks every
-      # component against the hashes in Rust's release manifest.
       - name: Install Rust
         run: bash .github/rust-install.sh
 
-      # The dependencies as main last compiled them, for this job and system. Only a run on main
-      # saves them, so a pull request reads what main built and writes nothing main reads; the
-      # release builds restore no cache at all.
       - name: Restore the compiled dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -91,9 +72,6 @@ jobs:
         id: prerequisites
         uses: ./.github/actions/test-prerequisites # zizmor: ignore[self-repository]
 
-      # The pinned steamcmd, installed for real from Valve's CDN on each system, then installed
-      # again, which must find it as pinned. These steps run first and in turn, each needing the
-      # one before; the checks after them run whatever these found.
       - name: Install steamcmd, then verify it
         run: |
           set -euo pipefail
@@ -103,13 +81,7 @@ jobs:
           cargo run --locked -- install | tee "${RUNNER_TEMP}/second.txt"
           grep -q ', pinned and verified$' "${RUNNER_TEMP}/second.txt"
 
-      # The whole of an upload but the login, against Valve's own test app: steamcmd run out of
-      # sight on this system, given the copy of the script, and refused by Steam, since an
-      # anonymous account may not build. Had steamcmd updated itself, the check after the run
-      # would exit 4 rather than 1.
       - name: Upload a preview anonymously, which Steam refuses
-        # Refused within a minute; a steamcmd that hangs instead is stopped here, before the job's
-        # own limit, so that the step below still runs and shows where it stopped.
         timeout-minutes: 8
         run: |
           set -euo pipefail
@@ -121,10 +93,6 @@ jobs:
           test "${status}" -eq 1
           grep -q '^  ✗ Failed to initialize build on server (Access Denied)$' "${RUNNER_TEMP}/upload.txt"
 
-      # steamship is to stop a steamcmd that has not added to its connection log within a minute,
-      # as one that never started. The pinned steamcmd, held at its prompt, must add to that log
-      # while it still runs: one that wrote it only as it ended would be stopped in every run past
-      # a minute. So must a second one beside it, unless steamship turns that one away.
       - name: Hold steamcmd at its prompt, which must add to its connection log meanwhile
         timeout-minutes: 10
         env:
@@ -134,8 +102,6 @@ jobs:
           export STEAMSHIP_HOME="${RUNNER_TEMP}/steamship home"
           cargo test --locked --test pinned_steamcmd -- --ignored
 
-      # steamship shows steamcmd's logs itself when steamcmd fails, but not when steamcmd hangs and
-      # is stopped from outside. The account is anonymous, so the logs hold no login.
       - name: Show steamcmd's logs when the upload did not end as it should
         if: failure()
         run: |
@@ -147,10 +113,6 @@ jobs:
             echo "::endgroup::"
           done
 
-      # steamcmd keeps its login in a config.vdf whose place differs by system. This is where each
-      # system shows the one it uses, which must be the one steamship reads to redact and to pack
-      # for CI, and writes a login handed over back to. And nothing of steamcmd's may land in the
-      # runner's own home, which would be the user's.
       - name: Find steamcmd's login file where steamship looks, and nowhere else
         env:
           PLATFORM: ${{ matrix.platform }}
@@ -175,9 +137,6 @@ jobs:
             fi
           done
 
-      # Steam's partner Web API, asked with a key of the right form that no publisher holds: it
-      # refuses the key, which `builds` says, exiting 1. The key travels in a header, so this is
-      # also where Steam shows it reads one there.
       - name: Have the partner Web API refuse a key that is not one
         if: matrix.platform == 'linux'
         run: |
@@ -189,16 +148,12 @@ jobs:
           test "${status}" -eq 1
           grep -q '^  ✗ Steam refused the Web API key\. ' "${RUNNER_TEMP}/builds.txt"
 
-      # A key kept as a Linux desktop keeps one: libsecret's own secret-tool stores it in GNOME
-      # Keyring, steamship finds it for its home and has Steam refuse it as above, then `logout`
-      # forgets it, which secret-tool must see too. The bus and the keyring are this step's own.
       - name: Use a key GNOME Keyring keeps, then forget it
         if: matrix.platform == 'linux'
         run: |
           dbus-run-session -- bash <<'SESSION'
           set -euo pipefail
           printf 'ci' | gnome-keyring-daemon --unlock --components=secrets --daemonize > /dev/null
-          # A home of its own: `logout` here must not take the anonymous login the next step packs.
           export STEAMSHIP_HOME="${RUNNER_TEMP}/key home"
           printf '00000000000000000000000000000000' | secret-tool store \
             --label='steamship Web API key' \
@@ -217,9 +172,6 @@ jobs:
           fi
           SESSION
 
-      # The login the anonymous run saved, packed by `steamship ci` as for a CI secret, then handed
-      # to an upload in a home of its own through STEAMSHIP_LOGIN alone: the account comes from
-      # it, and steamcmd, given it back where it reads it, gets as far as Steam's refusal again.
       - name: Pack the login for CI, then upload with nothing but it
         env:
           PLATFORM: ${{ matrix.platform }}
@@ -248,35 +200,28 @@ jobs:
         if: '!cancelled()'
         run: cargo fmt --all --check
 
-      # The fuzz harness too, so the targets are held to the same lints as the crate.
       - name: Lint
         if: '!cancelled()'
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
-      # On every system, since a link can name an item that only one system builds.
       - name: Check the API docs
         if: '!cancelled()'
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --locked --workspace --no-deps --document-private-items
 
-      # Not on Linux, where coverage runs these tests on the same target and the static build's
-      # run below tests the binary that ships.
       - name: Test
         if: '!matrix.musl && !cancelled()'
         env:
           STEAMSHIP_TEST_CONPTY: ${{ steps.prerequisites.outputs.conpty }}
         run: cargo test --locked
 
-      # musl-gcc, for the C and assembly in aws-lc.
       - name: Install musl-gcc
         if: matrix.musl && !cancelled()
         uses: ./.github/actions/apt-packages # zizmor: ignore[self-repository]
         with:
           packages: musl-tools
 
-      # The Linux release binary is the static musl build, so it is tested as such on every change
-      # rather than first at a release.
       - name: Test the static Linux build
         if: matrix.musl && !cancelled()
         env:
@@ -286,17 +231,12 @@ jobs:
           bash .github/rust-install.sh "${MUSL}"
           cargo test --locked --target "${MUSL}"
 
-      # The crate as crates.io would receive it, built from its package alone: a file the build
-      # reads but the package leaves out fails here rather than at publishing.
       - name: Build the published package
         if: '!cancelled()'
         run: cargo publish --dry-run --locked
 
-  # A floor on the lines the tests run, measured on Linux, where the Unix-only checks run too. A
-  # change that adds code without tests for it fails here.
   coverage:
     name: coverage
-    # As rust: not for a release's own pull requests.
     if: >-
       ${{ !(github.event.pull_request.head.repo.full_name == github.repository
       && (startsWith(github.head_ref, 'packages/v') || startsWith(github.head_ref, 'release/v'))
@@ -315,7 +255,6 @@ jobs:
       - name: Install Rust
         run: bash .github/rust-install.sh
 
-      # As rust.
       - name: Restore the compiled dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -338,8 +277,6 @@ jobs:
       - name: Measure
         run: cargo llvm-cov --locked --fail-under-lines 97
 
-  # The checks that take seconds share one runner rather than each waiting for its own, every one
-  # run whatever an earlier one found, so a pull request sees all its failures at once.
   static:
     name: static checks
     runs-on: ubuntu-26.04
@@ -356,7 +293,6 @@ jobs:
       - name: Install Rust
         run: bash .github/rust-install.sh
 
-      # Spelling in British English everywhere, the code included.
       - name: Check spelling
         env:
           GH_TOKEN: ${{ github.token }}
@@ -369,7 +305,6 @@ jobs:
           tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}" ./typos
           "${RUNNER_TEMP}/typos"
 
-      # No em dash anywhere, and no en dash standing in for one.
       - name: Check for dashes
         if: '!cancelled()'
         # The dashes are built from their UTF-8 bytes, so this file holds none for the search to
@@ -383,8 +318,6 @@ jobs:
             exit 1
           fi
 
-      # No marketing filler. The words are listed in .github/hype-words.txt, one to a line, matched
-      # whole and in any case; the list is the one file left out of the search.
       - name: Check for hype
         if: '!cancelled()'
         run: |
@@ -409,10 +342,6 @@ jobs:
             exit 1
           fi
 
-      # Each pin against the manifest Valve serves now. At the same version they must be the same
-      # bytes: a Renovate raise moves only the version, and pins.yml finishes it on Renovate's
-      # branch, so a pin that still differs is one that was not finished. When Valve is ahead,
-      # Renovate raises the pin, so that is a notice rather than a failure.
       - name: Compare the pins with Valve's manifests
         if: '!cancelled()'
         run: |
@@ -446,12 +375,10 @@ jobs:
           tar -xzf "${RUNNER_TEMP}/${name}.tar.gz" -C "${RUNNER_TEMP}"
           echo "${RUNNER_TEMP}/${name}" >> "${GITHUB_PATH}"
 
-      # A dependency the code no longer uses is attack surface for nothing.
       - name: Check for unused dependencies
         if: '!cancelled()'
         run: cargo machete
 
-      # The release archive, refused unless it matches the digest in .github/tools.env.
       - name: Install cargo-deny
         if: '!cancelled()'
         env:
@@ -465,18 +392,13 @@ jobs:
           tar -xzf "${RUNNER_TEMP}/${name}.tar.gz" -C "${RUNNER_TEMP}"
           echo "${RUNNER_TEMP}/${name}" >> "${GITHUB_PATH}"
 
-      # Licences, advisories, duplicate crates and where every crate comes from, across the whole
-      # workspace: without --workspace only the default member would be checked.
+      # Without --workspace cargo-deny checks only the default member.
       - name: Check the dependencies
         if: '!cancelled()'
         run: cargo deny --workspace --locked check --deny warnings
 
-  # The .deb and the .rpm, from a Linux archive packed as the release packs it, linted and then
-  # installed and used on bare Debian and Fedora, so a change that breaks them fails here rather
-  # than at a release.
   linux-packages:
     name: linux packages
-    # As rust: not for a release's own pull requests.
     if: >-
       ${{ !(github.event.pull_request.head.repo.full_name == github.repository
       && (startsWith(github.head_ref, 'packages/v') || startsWith(github.head_ref, 'release/v'))
@@ -497,13 +419,11 @@ jobs:
           set -euo pipefail
           bash .github/rust-install.sh x86_64-unknown-linux-musl
 
-      # musl-gcc, for the C and assembly in aws-lc.
       - name: Install musl-gcc
         uses: ./.github/actions/apt-packages # zizmor: ignore[self-repository]
         with:
           packages: musl-tools
 
-      # As rust.
       - name: Restore the compiled dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -527,13 +447,8 @@ jobs:
           archive: ${{ steps.pack.outputs.archive }}
           out: packages
 
-  # The parsers read files and output steamship did not write, so each gets a minute of libFuzzer
-  # per run, as many at once as the runner has cores: one build serves them all.
-  # Linux only: on Windows the coverage instrumentation links only against the AddressSanitizer
-  # runtime, and a sanitiser adds nothing here, where no fuzzed code is unsafe.
   fuzz:
     name: fuzz
-    # As rust: not for a release's own pull requests.
     if: >-
       ${{ !(github.event.pull_request.head.repo.full_name == github.repository
       && (startsWith(github.head_ref, 'packages/v') || startsWith(github.head_ref, 'release/v'))
@@ -552,13 +467,11 @@ jobs:
       - name: Install Rust
         run: bash .github/rust-install.sh
 
-      # As rust; cargo-fuzz too, which is installed into the cargo home it keeps.
       - name: Restore the compiled dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      # From source at an exact version, every dependency held to the hashes in its lock file.
       - name: Install cargo-fuzz
         env:
           # renovate: datasource=crate depName=cargo-fuzz
@@ -568,8 +481,6 @@ jobs:
       - name: Build the targets
         run: cargo fuzz build --sanitizer none
 
-      # Each target's output goes to its own log, shown only when it fails, since the runs
-      # interleave. Every target runs to its minute whatever another finds.
       - name: Fuzz
         run: |
           set -euo pipefail
@@ -601,9 +512,8 @@ jobs:
           path: fuzz/artifacts/
           if-no-files-found: ignore
 
-  # The one check the ruleset requires of this workflow. A job skipped by its condition reports
-  # under its matrix's unexpanded name, which a required check of each system's name would wait
-  # for for ever; here a skipped job passes and any other result fails.
+  # The ruleset's one required check: a skipped job reports under the matrix's unexpanded name,
+  # which a required check per system would wait on for ever.
   passed:
     name: ci passed
     if: always()

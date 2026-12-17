@@ -1,5 +1,3 @@
-//! `steamship text`: a game's English and catalogues as the text Steam shows.
-
 use std::fmt::Display;
 use std::fs;
 use std::io;
@@ -318,7 +316,6 @@ pub(crate) fn text_english(game: &Project, folder: &Path) -> Result<text::Englis
     Ok(english)
 }
 
-/// None when the game keeps no achievements.
 fn text_achievements(game: &Project) -> Result<Vec<text::Entry>, ExitCode> {
     let paths = game
         .records(project::ACHIEVEMENTS)

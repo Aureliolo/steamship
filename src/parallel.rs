@@ -1,11 +1,7 @@
-//! Work over many files spread across the machine's cores, as checking steamcmd's install on every
-//! run hashes and asks Windows about each of its files.
-
 use std::num::NonZeroUsize;
 use std::panic;
 use std::thread;
 
-/// Results come back in the order of `items`.
 pub fn map<Item, Out, Each>(items: &[Item], each: Each) -> Vec<Out>
 where
     Item: Sync,

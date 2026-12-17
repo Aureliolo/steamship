@@ -1,11 +1,7 @@
-//! What kind of file a file is, from its first bytes.
-
 use std::fs::File;
 use std::io::{self, Read as _};
 use std::path::Path;
 
-/// How a program starts on any of the three systems: a Windows executable, an ELF or Mach-O file
-/// (32-bit, 64-bit and universal, in either byte order), or a script.
 const PROGRAM_STARTS: [&[u8]; 9] = [
     b"MZ",
     b"#!",
@@ -19,7 +15,6 @@ const PROGRAM_STARTS: [&[u8]; 9] = [
 ];
 
 /// # Errors
-///
 /// When `path` cannot be read.
 pub fn looks_like_program(path: &Path) -> io::Result<bool> {
     let start = start(path)?;
@@ -27,7 +22,6 @@ pub fn looks_like_program(path: &Path) -> io::Result<bool> {
 }
 
 /// # Errors
-///
 /// When `path` cannot be read.
 pub fn looks_like_windows_program(path: &Path) -> io::Result<bool> {
     Ok(start(path)?.starts_with(b"MZ"))

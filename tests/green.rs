@@ -1,4 +1,3 @@
-//! Which commits an upload may ship: those on origin's `green` branch.
 pub mod common;
 
 use common::git::{commit, git, head, with_origin};

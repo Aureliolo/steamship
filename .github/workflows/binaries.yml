@@ -1,9 +1,5 @@
 name: Binaries
 
-# Microsoft's BinSkim over the programs as the release builds them, on the systems they are for:
-# the exploit mitigations and build hygiene its rules check, with every result in the Security
-# tab. tests/hardening.rs asserts the mitigations steamship relies on; this is the wider,
-# independent look. No paths filter: a required check a filter skipped never reports.
 on:
   push:
     branches:
@@ -19,9 +15,6 @@ concurrency:
 jobs:
   binskim:
     name: binskim (${{ matrix.platform }})
-    # A release's own pull requests, opened by the packaging app on a branch of this repository,
-    # change no code to build: they raise the version, or write the Homebrew and Scoop files.
-    # The passed job below counts a skipped one as passed.
     if: >-
       ${{ !(github.event.pull_request.head.repo.full_name == github.repository
       && (startsWith(github.head_ref, 'packages/v') || startsWith(github.head_ref, 'release/v'))
@@ -36,14 +29,10 @@ jobs:
             target: x86_64-pc-windows-msvc
             program: steamship.exe
             binskim: win-x64/BinSkim.exe
-            # Several PE rules read the program database, so line tables are kept for it.
             debug: line-tables-only
-            # BA2014, functions without /GS stack cookies: the static C runtime makes BinSkim read
-            # the program as C++, and Rust has no /GS; the rule then lists Rust's own functions.
-            # The C runtime's objects are built with /GS, which BinSkim's other rules confirm.
+            # BA2014: the static C runtime makes BinSkim read the program as C++, and Rust has no /GS.
             accepted: BA2014
-            # The C runtime linked in is the one built with Spectre mitigations (BA2024), which
-            # the runner's Visual Studio has.
+            # BA2024: the C runtime built with Spectre mitigations, which the runner's Visual Studio has.
             spectre: spectre
           - platform: linux
             # renovate: datasource=github-runners depName=ubuntu
@@ -51,10 +40,8 @@ jobs:
             target: x86_64-unknown-linux-musl
             program: steamship
             binskim: linux-x64/BinSkim
-            # Stripped, as the release ships it.
             debug: none
-            # BA3003, stack canaries: Rust's -Z stack-protector is unstable, and safe Rust does not
-            # write past a buffer's end. Stack clash protection, which Rust does have, is BA3005.
+            # BA3003: Rust's -Z stack-protector is unstable. Stack clash protection is BA3005.
             accepted: BA3003
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -89,16 +76,12 @@ jobs:
           VSCMD_ARG_VCVARS_SPECTRE: ${{ matrix.spectre }}
         run: cargo build --locked --release --target "${TARGET}"
 
-      # Beside the checkout by a relative path, since the runner's own folders there start with a
-      # drive letter, which bash cannot glob.
+      # A relative path, since bash cannot glob the runner's drive-letter folders.
       - name: Install BinSkim
         run: bash .github/binskim.sh .binskim
 
-      # Findings are judged from the results below rather than BinSkim's exit code, which does
-      # not tell a finding from the tool failing. Messages are written out in full, which code
-      # scanning requires, and each accepted rule is dropped with its reason given above. So is
-      # BA2004, MD5 source checksums in the debug information, while every module it names was
-      # assembled by NASM: aws-lc's assembly is, and NASM writes CodeView with MD5 alone.
+      # BinSkim's exit code does not tell a finding from the tool failing, so results are judged here.
+      # BA2004 is dropped where NASM assembled every module: NASM writes CodeView with MD5 alone.
       - name: Analyse
         env:
           TARGET: ${{ matrix.target }}
@@ -113,8 +96,6 @@ jobs:
             --insert FlattenedMessages --quiet || status=$?
           echo "BinSkim exited with ${status}."
           jq -e 'all(.runs[].invocations[]; .executionSuccessful)' raw.sarif > /dev/null
-          # A result BinSkim left as a reference to its rule's wording gets that wording, with its
-          # arguments put in, since code scanning takes only text.
           jq --arg accepted "${ACCEPTED}" \
             '($accepted | split(" ")) as $accepted
              | .runs[] |= (
@@ -148,7 +129,6 @@ jobs:
           sarif_file: binskim.sarif
           category: binskim-${{ matrix.platform }}
 
-      # A warning is refused as an error is: each is a mitigation missing from what ships.
       - name: Refuse anything BinSkim found
         run: |
           set -euo pipefail
@@ -157,7 +137,6 @@ jobs:
           # Decided by jq's own exit status: its text ends in a carriage return on Windows.
           jq -e "${found} | length == 0" binskim.sarif > /dev/null
 
-  # The one check the ruleset requires of this workflow, as ci.yml's passed job explains.
   passed:
     name: binskim passed
     if: always()

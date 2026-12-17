@@ -1,5 +1,3 @@
-//! `steamship settings`.
-
 use std::fs;
 
 use steamship::platform::Platform;
@@ -208,7 +206,6 @@ fn a_snapshot_is_named_after_the_app() {
 
 #[test]
 fn settings_in_ci_are_asked_for_as_the_account_handed_over() {
-    // No login saved and no account remembered: only what `steamship ci` packed.
     let home = faked_with(&app_info("spacewar"));
     let (code, stdout, stderr) = steamship(
         &["settings", "1000"],
@@ -248,7 +245,6 @@ fn a_snapshot_for_another_app_is_refused_before_steamcmd_and_an_app_steam_hides_
 
     let (hidden, _, why) = steamship(&["settings", "1000"], Some(home.path()), &quiet);
     assert_eq!(hidden, Some(1_i32), "{why}");
-    // Running it again would show the same, so the step is the one the message gives.
     assert!(
         why.contains("Steam shows the build account no settings for app 1000: ")
             && why.contains("permission group that holds the app")

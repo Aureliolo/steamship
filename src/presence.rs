@@ -1,14 +1,9 @@
-//! Rich presence localisation: Valve's per-language token files, checked before they replace what
-//! Steam holds. Each upload replaces a language's tokens, so a token removed from a file is gone
-//! from Steam.
-
 use serde_json::{Value as Json, json};
 
 use crate::vdf::{self, Value};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Language {
-    /// Steam's name for the language, such as `english` or `schinese`.
     pub language: String,
     pub tokens: Vec<(String, String)>,
 }
@@ -24,7 +19,6 @@ pub fn not_language(name: &str) -> String {
 }
 
 /// # Errors
-///
 /// When the text is not such a file, or a language, token or text in it is one Steam cannot take.
 pub fn read(text: &str) -> Result<Language, String> {
     let document = vdf::parse(text).map_err(|error| error.to_string())?;
@@ -74,11 +68,7 @@ pub fn read(text: &str) -> Result<Language, String> {
     Ok(Language { language, tokens })
 }
 
-/// Steam fills `%field%` and `{#Token_%field%}` and shows the rest as written, so any other
-/// `{...}`, a lone `}` or a stray `%` would show broken text to players.
-///
 /// # Errors
-///
 /// When `value` holds such a slot. The error quotes it.
 pub fn fillable(value: &str) -> Result<(), String> {
     let word = |letter: char| letter.is_ascii_alphanumeric() || letter == '_';
@@ -105,8 +95,6 @@ pub fn fillable(value: &str) -> Result<(), String> {
             let inner = from.get(2..).unwrap_or_default();
             let close = inner.find('}').unwrap_or(inner.len());
             let reference = inner.get(..close).unwrap_or_default();
-            // Split at each %, a reference alternates name text and fields: the name and every
-            // field need a word, while the text after a field may be empty.
             let parts: Vec<&str> = reference.split('%').collect();
             let shaped = inner
                 .get(close..)
@@ -138,8 +126,6 @@ pub fn fillable(value: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The token names a text refers to, such as `#season_` in `{#season_%season%}`: up to the first
-/// `%` or the closing brace.
 fn references(value: &str) -> Vec<&str> {
     value
         .match_indices("{#")

@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Lands a release's Homebrew formula and Scoop manifest on main through a pull request that
-# merges once every required check passes, for release.yml's packages (main) job.
-#
 #   .github/packages-pr.sh open <version> <folder>  opens the pull request, or finds the one open;
 #                                                   prints pr= and head=, or done=true when main
 #                                                   already holds these files
@@ -9,8 +6,6 @@
 #                                                   behind or merged; anything else fails
 #   .github/packages-pr.sh act <pr> <state>         merges a clean one, brings a behind one up to
 #                                                   date with main
-#
-# Every refusal ends the job with the reason: a formula that never reaches main has to be seen.
 set -euo pipefail
 : "${GH_REPO:?GH_REPO names the repository}"
 
@@ -40,7 +35,6 @@ open_pr() {
     return
   fi
 
-  # Left by an earlier run: started again from main, so the pull request carries one commit.
   if gh api "repos/${GH_REPO}/git/ref/heads/${branch}" > /dev/null 2>&1; then
     gh api -X PATCH "repos/${GH_REPO}/git/refs/heads/${branch}" -f "sha=${main}" -F force=true > /dev/null
   else
@@ -91,9 +85,8 @@ wait_for() {
   local deadline=$((SECONDS + 100 * 60))
   local view state head held failed decision merge unanswered=0
   while ((SECONDS < deadline)); do
-    # GitHub sometimes cuts a reply short (gh then says "unexpected end of JSON input"). Over a
-    # wait this long one such reply is likely, so it is asked again next round; only a run of
-    # them ends the wait, rather than leaving the release's packages off main.
+    # GitHub sometimes cuts a reply short ("unexpected end of JSON input"), so only a run of
+    # them ends the wait.
     if ! view="$(gh pr view "${pr}" --json state,mergeStateStatus,reviewDecision,headRefOid,statusCheckRollup)" \
       || ! jq -e . <<< "${view}" > /dev/null 2>&1; then
       unanswered=$((unanswered + 1))
@@ -150,7 +143,6 @@ wait_for() {
         return
         ;;
       DIRTY) fail "Pull request #${pr} conflicts with main." ;;
-      # Checks still running, or GitHub still working out whether it can merge.
       *) ;;
     esac
     sleep 30

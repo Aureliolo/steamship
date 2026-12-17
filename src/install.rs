@@ -1,9 +1,3 @@
-//! Installing steamcmd from the pinned manifest.
-//!
-//! Every unpacked file is recorded with its SHA-256 in an inventory beside it and checked after
-//! every run, since steamcmd could update itself. The `config` folder, where steamcmd keeps the
-//! login token, is never recorded and survives a reinstall.
-
 use std::collections::BTreeMap;
 use std::error;
 use std::fmt;
@@ -19,8 +13,6 @@ use crate::download;
 use crate::magic;
 use crate::manifest::{Manifest, Package};
 use crate::parallel;
-// What each system does differently lives in a module of its own, which is how every line of it
-// is compiled, tested and mutation-tested on the system it is for.
 #[cfg(unix)]
 use crate::unix as native;
 #[cfg(windows)]
@@ -33,9 +25,6 @@ pub const STAGING: &str = "steamcmd.new";
 pub const PREVIOUS: &str = "steamcmd.old";
 pub const DOWNLOADS: &str = "downloads";
 const LOCK: &str = "steamship.lock";
-/// The settings file steamcmd's bootstrapper reads beside itself. Without it steamcmd replaces
-/// itself with whatever Valve serves, and the pin would hold only until then. A raise of the pin
-/// is how it changes instead.
 const SETTINGS: &str = "steam.cfg";
 const NO_UPDATES: &str = "BootStrapperInhibitAll=enable\n";
 
@@ -48,8 +37,6 @@ pub enum Outcome {
 #[derive(Debug)]
 pub enum Error {
     Download(download::Error),
-    /// Valve's CDN no longer has a package of the pinned steamcmd. It keeps old builds for a
-    /// while, then deletes them, and only a newer steamship, pinning a newer build, installs again.
     Withdrawn {
         version: u64,
         system: String,
@@ -119,8 +106,6 @@ fn at(path: &Path) -> impl FnOnce(io::Error) -> Error {
     move |error| Error::Io { path, error }
 }
 
-/// [`at`], plus the step to take. The system's error gives no step, and for a folder it does not
-/// say that an entry inside it caused the refusal.
 fn stuck(path: &Path, folder: bool) -> impl FnOnce(io::Error) -> Error {
     let path = path.to_path_buf();
     move |error| {
@@ -137,8 +122,6 @@ fn stuck(path: &Path, folder: bool) -> impl FnOnce(io::Error) -> Error {
     }
 }
 
-/// A home no other steamship is using, so two steamcmd never write one login and logs.
-/// The system lets go when the process ends, so a crash never leaves it held.
 #[derive(Debug)]
 pub struct Held {
     home: PathBuf,
@@ -152,18 +135,13 @@ impl Held {
     }
 }
 
-/// Holds `home`, made if it is not there yet. When another steamship holds it, `waiting` is told
-/// before this waits for that one to let go.
-///
 /// # Errors
-///
 /// When the home or its lock file cannot be made or locked.
 pub fn hold<Waiting>(home: &Path, waiting: Waiting) -> Result<Held, Error>
 where
     Waiting: FnOnce(),
 {
     fs::create_dir_all(home).map_err(at(home))?;
-    // The home holds steamcmd's login token, which can publish builds.
     let _: bool = native::restrict(home).map_err(at(home))?;
     let path = home.join(LOCK);
     let file = File::options()
@@ -187,7 +165,6 @@ where
 }
 
 /// # Errors
-///
 /// When a package cannot be fetched or is not the pinned one, or the install there was altered.
 pub fn install(held: &Held, manifest: &Manifest) -> Result<Outcome, Error> {
     using(held, manifest, |package, into| {
@@ -197,7 +174,6 @@ pub fn install(held: &Held, manifest: &Manifest) -> Result<Outcome, Error> {
 }
 
 /// # Errors
-///
 /// As [`install`], and whatever `fetch` returns.
 pub fn using<Fetch>(held: &Held, manifest: &Manifest, fetch: Fetch) -> Result<Outcome, Error>
 where
@@ -215,7 +191,6 @@ where
 }
 
 /// # Errors
-///
 /// When there is no install of that version, or it has been altered since it was installed.
 pub fn verify(held: &Held, manifest: &Manifest) -> Result<(), Error> {
     let root = held.home().join(FOLDER);
@@ -233,17 +208,12 @@ pub fn verify(held: &Held, manifest: &Manifest) -> Result<(), Error> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
-    /// Nothing installed yet. The first login or upload installs it.
     Missing,
-    /// Another version, installed under an earlier pin. The next login or upload replaces it.
     Earlier,
     Pinned,
 }
 
-/// Changes nothing.
-///
 /// # Errors
-///
 /// When the pinned version is installed but has been altered since.
 pub fn state(home: &Path, manifest: &Manifest) -> Result<State, Error> {
     match recorded(home) {
@@ -255,7 +225,6 @@ pub fn state(home: &Path, manifest: &Manifest) -> Result<State, Error> {
     }
 }
 
-/// A package the CDN does not have becomes [`Error::Withdrawn`]. Anything else stays as it is.
 fn withdrawn(error: Error, manifest: &Manifest, package: &Package) -> Error {
     if matches!(
         error,
@@ -306,7 +275,6 @@ where
     let copy = bookkeeping.join(format!("steam_cmd_{}.manifest", manifest.system));
     fs::write(&copy, &manifest.text).map_err(at(&copy))?;
     let inventory = Inventory::take(&staging, manifest)?;
-    // Removed first, so a steamship with another pin never checks a half-replaced install against it.
     let record = home.join(INVENTORY);
     match fs::remove_file(&record) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => {
@@ -323,11 +291,7 @@ where
     clear(&downloads)
 }
 
-/// Moves each top-level entry of `from` into `into`, except a `config` folder, which holds
-/// steamcmd's login and stays put. `walk` records any other entry called `config`, so that one
-/// moves with the install.
 fn shift(from: &Path, into: &Path) -> Result<(), Error> {
-    // Listed first, since entries leave the folder as it is read.
     let entries = fs::read_dir(from)
         .and_then(Iterator::collect::<Result<Vec<_>, _>>)
         .map_err(at(from))?;
@@ -350,10 +314,7 @@ fn recorded(home: &Path) -> Option<Inventory> {
     }
 }
 
-/// Only `steamcmd.new` and `steamcmd.old`. Both are tried, and the first failure is the one given.
-///
 /// # Errors
-///
 /// When a folder cannot be removed.
 pub fn clear_working(home: &Path) -> Result<(), Error> {
     let staging = clear(&home.join(STAGING));
@@ -425,8 +386,6 @@ fn unpack(archive: &Path, into: &Path, name: &str) -> Result<(), Error> {
             continue;
         }
         let mut out = File::create(&target).map_err(at(&target))?;
-        // The zip reader checks each entry's CRC as it is read, so a short or damaged entry
-        // fails here rather than being counted.
         let _: u64 = io::copy(&mut entry, &mut out)
             .map_err(|error| refuse(format!("cannot be unpacked: {error}")))?;
         out.flush().map_err(at(&target))?;
@@ -453,8 +412,6 @@ fn stays_inside(entry: &Path, target: &str) -> bool {
     true
 }
 
-/// What was unpacked: every file with its SHA-256 and every link with its target, by path from
-/// steamcmd's folder, written with `/` on every system.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Inventory {
     system: String,
@@ -516,8 +473,6 @@ impl Inventory {
         fs::rename(&part, path).map_err(stuck(path, false))
     }
 
-    /// The inventory at `path`, or none when there is none or it cannot be read as one, either
-    /// of which means installing afresh from the pinned packages.
     fn read(path: &Path) -> Option<Self> {
         let text = fs::read_to_string(path).ok()?;
         let mut lines = text.lines();
@@ -548,9 +503,6 @@ impl Inventory {
         Some(inventory)
     }
 
-    /// Every way the install at `root` differs from this record. A file steamcmd writes as it
-    /// runs (a log, a cache) is its business. A new program is not, since that is what an update
-    /// looks like.
     fn check(&self, root: &Path) -> Result<(), Error> {
         let mut changes = Vec::new();
         let pinned_files: Vec<_> = self.files.iter().collect();
@@ -585,8 +537,6 @@ impl Inventory {
                 changes.push(format!("{relative} is new"));
             }
         }
-        // With every file as recorded, what remains to ask is whether the pinned files are
-        // Valve's at all, which a tampered pin would otherwise carry through unnoticed.
         #[cfg(windows)]
         if changes.is_empty() {
             changes.extend(native::unsigned(root, self.files.keys(), native::VALVE));
@@ -608,8 +558,6 @@ enum Kind {
     Link,
 }
 
-/// Every file and link under `root`, by path from it with `/` between names, leaving out the
-/// top-level `config` folder. Links are listed and never followed.
 fn walk(root: &Path) -> Result<Vec<(String, Kind)>, Error> {
     let mut found = Vec::new();
     let mut pending = vec![(root.to_path_buf(), String::new())];

@@ -1,14 +1,7 @@
 name: Release build
 
-# Everything that makes a release's bytes, and the signature over them, in one reusable
-# workflow. That is what SLSA Build Level 3 asks of GitHub Actions: the certificate Sigstore
-# issues names this file as the builder, so a verifier that insists on it (`--signer-workflow`)
-# is insisting on these build steps, which no caller can change. release.yml only decides when
-# a release happens and publishes what comes out.
-#
-# The build and the signing are separate jobs. A job granted `id-token: write` exposes the token
-# to every step it runs, and building runs the build scripts of every crate; only the attest job,
-# which downloads the bytes and signs them, can ever mint one.
+# SLSA Build Level 3: Sigstore's certificate names this reusable workflow as the builder.
+# Only the attest job holds `id-token: write`, since building runs every crate's build script.
 on:
   workflow_call:
     outputs:
@@ -46,8 +39,6 @@ jobs:
             exit 1
           fi
 
-      # The branch ruleset requires signed commits on main, so this only fails if that ruleset
-      # was bypassed or removed. That is exactly when you want to hear about it.
       - name: Verify the release commit is signed
         env:
           GH_TOKEN: ${{ github.token }}
@@ -74,10 +65,6 @@ jobs:
           fi
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
 
-  # Each binary is built on the system it is for, from the same tagged commit. No cache here on
-  # purpose: a cache entry can be written by any job on any branch, including a pull request
-  # from a fork, and a release build is the last place to accept bytes whose provenance is a
-  # cache key.
   build:
     name: build (${{ matrix.target }})
     needs: verify
@@ -85,8 +72,6 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          # Linked statically against musl, so the binary runs on any x86-64 Linux whatever its
-          # glibc, and the runner it is built on sets no floor.
           - target: x86_64-unknown-linux-musl
             # renovate: datasource=github-runners depName=ubuntu
             runner: ubuntu-26.04
@@ -94,9 +79,6 @@ jobs:
             # renovate: datasource=github-runners depName=windows
             runner: windows-2025
             spectre: spectre
-          # Windows on Arm, native, while steamcmd runs there as the x86 program it is, emulated by
-          # Windows. There is no Arm Linux build: steamcmd for Linux is x86 alone. The Arm image
-          # is not one Renovate tracks.
           - target: aarch64-pc-windows-msvc
             runner: windows-11-arm
             spectre: spectre
@@ -114,8 +96,6 @@ jobs:
       run:
         shell: bash
     env:
-      # On Windows, the C runtime linked in is Visual Studio's build of it with Spectre
-      # mitigations, which the runners have; see .cargo/config.toml.
       VSCMD_ARG_VCVARS_SPECTRE: ${{ matrix.spectre }}
 
     steps:
@@ -129,8 +109,6 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: bash .github/rust-install.sh "${TARGET}"
 
-      # musl's C compiler wrapper, for the C and assembly in aws-lc, from the image's own signed
-      # Ubuntu archive.
       - name: Install musl-gcc
         if: endsWith(matrix.target, '-musl')
         run: |
@@ -138,9 +116,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends musl-tools
 
-      # The project's own build for the runner, refused unless it matches the digest in
-      # .github/tools.env, in seconds where building it from source took up to half a minute on
-      # each system.
       - name: Install cargo-auditable
         env:
           GH_TOKEN: ${{ github.token }}
@@ -166,8 +141,6 @@ jobs:
             "${digest}" "${RUNNER_TEMP}"
           tool="${RUNNER_TEMP}/cargo-auditable"
           mkdir -p "${tool}"
-          # The Windows archives hold the program at their top; the others in a folder of the
-          # target's name.
           if [[ "${RUNNER_OS}" == Windows ]]; then
             # Windows' own tar reads a zip, and unzip is missing from some of GitHub's Windows images.
             "${SYSTEMROOT:?}/System32/tar.exe" -xf "${RUNNER_TEMP}/${archive}" -C "${tool}"
@@ -176,14 +149,6 @@ jobs:
           fi
           echo "${tool}" >> "${GITHUB_PATH}"
 
-      # No tests here: main takes a pull request only once it is up to date and every check has
-      # passed, so the tagged tree is the one CI tested on each of these systems.
-      # The release profile, as `cargo install` builds it. Windows' flags come from
-      # .cargo/config.toml, which CI's tests are built with too. The docs generator, which writes
-      # the archive's man pages and completions, is built beside it, filling the cores the
-      # binary's last crates leave idle; the pack step then only runs it. Its target folder is outside target/: cargo makes each
-      # target folder from a temporary one renamed into place, and with one inside the other,
-      # the two builds making theirs at the same moment can lose the inner one's temporary folder.
       - name: Build
         env:
           TARGET: ${{ matrix.target }}
@@ -214,8 +179,6 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
           VERSION: ${{ needs.verify.outputs.version }}
-          # Where the build step built the docs generator; the binary is read from target/ by
-          # its path, whatever this says.
           CARGO_TARGET_DIR: ${{ runner.temp }}/docs-target
         run: |
           set -euo pipefail
@@ -232,9 +195,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      # The .deb and the .rpm, from the Linux archive just packed, so they hold that very binary.
-      # Built here rather than in a job of their own, which would wait for the slower systems'
-      # builds as well.
       - name: Build, lint and install the Linux packages
         if: endsWith(matrix.target, '-musl')
         uses: ./.github/actions/linux-packages # zizmor: ignore[self-repository]
@@ -255,8 +215,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # One SBOM for the release, read from the five binaries themselves. Then the job checks the
-  # SBOM says what it should, because an SBOM that lists nothing looks exactly like a passing step.
   sbom:
     name: sbom
     needs: [verify, build]
@@ -278,8 +236,6 @@ jobs:
           path: dist
           merge-multiple: true
 
-      # The packages hold the Linux archive's binary, which is checked here, so the SBOM read
-      # from the archives describes them too.
       - name: Verify the archives and packages, and lay out what syft reads
         env:
           VERSION: ${{ needs.verify.outputs.version }}
@@ -309,7 +265,6 @@ jobs:
           mkdir sbom-input unpacked-deb unpacked-rpm
           for archive in dist/*.tar.gz; do tar -xzf "${archive}" -C sbom-input; done
           for archive in dist/*.zip; do unzip -q "${archive}" -d sbom-input; done
-          # rpm2cpio from the image's own signed Ubuntu archive.
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends rpm2cpio cpio
           dpkg-deb --extract "dist/${deb}" unpacked-deb
@@ -319,8 +274,6 @@ jobs:
           cmp "${linux}" unpacked-rpm/usr/bin/steamship
           rm -rf unpacked-deb unpacked-rpm
 
-      # Scoop installs from this file by the release's address, so it ships in the release and is
-      # signed with it, written from the checksums just checked.
       - name: Write the Scoop manifest
         env:
           VERSION: ${{ needs.verify.outputs.version }}
@@ -348,9 +301,6 @@ jobs:
       - name: Install Rust
         run: bash .github/rust-install.sh
 
-      # Every crate linked into each binary, as the lock file resolves it for that target, listed
-      # at its exact version; and every file shipped, with a SHA-256. Procedural macros run while
-      # compiling and are not in the binary, so they are not asked for.
       - name: Check the SBOM lists what ships
         env:
           VERSION: ${{ needs.verify.outputs.version }}
@@ -429,10 +379,6 @@ jobs:
             dist/steamship-*.rpm
           sbom-path: dist/steamship-${{ needs.verify.outputs.version }}.spdx.json
 
-      # The attestations are stored on the repository too, but only a verifier with GitHub's API
-      # reaches them there. A copy beside the archives verifies from the file alone
-      # (`gh attestation verify --bundle`), and it is the only form OpenSSF Scorecard counts as a
-      # signed release.
       - name: Gather the signed attestations into one file
         env:
           PROVENANCE: ${{ steps.provenance.outputs.bundle-path }}

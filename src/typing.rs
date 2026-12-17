@@ -1,6 +1,3 @@
-//! What a person types at one of steamship's prompts: shown as typed, or as a dot a character
-//! when it is a password, and wiped from memory once it has been used.
-
 use std::io::{self, BufRead, Write};
 
 use zeroize::Zeroizing;
@@ -11,13 +8,10 @@ use crate::unix as native;
 #[cfg(windows)]
 use crate::windows as native;
 
-/// Steam allows 64 in a password. The room for this many is set aside at once, so the text is
-/// never moved to a larger buffer, which would leave a copy behind that nothing wipes.
 const LONGEST: usize = 256;
 
 pub trait Keyboard {
     /// # Errors
-    ///
     /// When input cannot be read.
     fn key(&mut self) -> io::Result<Option<char>>;
 }
@@ -35,7 +29,6 @@ pub enum Echo {
 }
 
 /// # Errors
-///
 /// When input ends early, is given up, or cannot be read or shown.
 pub fn line<Keys, Shown>(
     keys: &mut Keys,
@@ -80,7 +73,6 @@ where
 }
 
 /// # Errors
-///
 /// When input ends before a line or cannot be read.
 pub fn piped<Input>(input: &mut Input) -> io::Result<Zeroizing<String>>
 where
@@ -95,11 +87,7 @@ where
     Ok(read)
 }
 
-/// The keyboard is taken before the prompt is shown, so that nothing typed in answer to it reaches
-/// the terminal's own handling first, where Ctrl+C would end steamship and Backspace be applied twice.
-///
 /// # Errors
-///
 /// As [`line()`] and [`piped`].
 pub fn ask(label: &str, echo: Echo) -> io::Result<Zeroizing<String>> {
     let keys = native::Keys::open()?;

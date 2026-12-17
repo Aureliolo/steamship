@@ -1,8 +1,3 @@
-//! The command line: every command, its options, its exit codes and the environment it reads.
-//!
-//! Kept in the library rather than beside `main` so that the documentation site is built from
-//! these same definitions, and what it says cannot drift from what `--help` prints.
-
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand};
@@ -10,24 +5,15 @@ use clap::{Args, Parser, Subcommand};
 use crate::platform::Platform;
 use crate::{ci, fetch, init, platform, show, update, webapi, workshop};
 
-/// Something failed. What failed, and why, is printed.
 pub const FAILED: u8 = 1;
-/// A check refused the input or found a difference, or the command line was wrong (clap uses 2
-/// for the latter too).
 pub const REFUSED: u8 = 2;
-/// steamcmd has no login it can use. Run `login` again.
 pub const LOGIN: u8 = 3;
-/// steamcmd's install is missing, altered or failed.
 pub const STEAMCMD: u8 = 4;
-/// Steam holds a build or Workshop item that a second run would duplicate.
 pub const UNFINISHED: u8 = 5;
-/// Steam is limiting login attempts.
 pub const LIMITED: u8 = 6;
 
-/// What a shell sees when a signal reaches steamship, which is no code of the table.
 pub const SIGNAL_NOTE: &str = "On Linux and macOS, a SIGINT, SIGHUP or SIGTERM sent to steamship stops steamcmd. steamship prints its logs and ends as that signal would, so a shell sees 128 plus the signal's number: 130, 129 or 143. On Windows, steamcmd ends with steamship and its logs are not printed.";
 
-/// The codes steamship exits with itself, and what each means to whoever reads it.
 pub const EXIT_CODES: [(u8, &str); 7] = [
     (0, "Done"),
     (
@@ -57,14 +43,8 @@ pub const EXIT_CODES: [(u8, &str); 7] = [
     ),
 ];
 
-/// The build account, when it is not the one `login` remembered.
 pub const ACCOUNT: &str = "STEAMSHIP_ACCOUNT";
 
-/// Every environment variable steamship's own code reads by name in a release build.
-///
-/// Debug-only stand-in hosts, the tests' fake steamcmd and what only a dependency reads
-/// stay out. The Steam account's password is never among them, but a beta branch's is, since every
-/// player let in shares it.
 pub const VARIABLES: [(&str, &str); 14] = [
     (
         platform::HOME,
@@ -1331,33 +1311,19 @@ mod tests {
         }
     }
 
-    /// Not names of variables, though they are in capitals in a file that reads some.
-    const NOT_VARIABLES: [&str; 2] = [
-        // The checksum algorithm steamship looks for in an SBOM.
-        "SHA256", // What an answer that is not JSON is called in an error.
-        "JSON",
-    ];
+    const NOT_VARIABLES: [&str; 2] = ["SHA256", "JSON"];
 
-    /// Names read only in a debug build or a test build, with a text that guards each one in its
-    /// file, so a release build cannot reach them.
     const NOT_IN_RELEASE: [(&str, &str); 5] = [
-        // A stand-in host is taken only where `webapi::is_stand_in` allows it, and the test below
-        // holds that rule to a debug build.
         ("STEAMSHIP_WEB_API_STAND_IN", "is_stand_in"),
         ("STEAMSHIP_RELEASES_STAND_IN", "is_stand_in"),
-        // The fake steamcmd is compiled only when the tests turn its feature on.
         ("STEAMSHIP_FAKE_STEAMCMD", "feature = \"fake-steamcmd\""),
-        // Microsoft's console is taken from this folder only when the tests turn the feature on.
         ("STEAMSHIP_TEST_CONPTY", "feature = \"fake-steamcmd\""),
-        // The store refuses the branch passwords only when the tests turn the feature on.
         (
             "STEAMSHIP_TEST_REFUSE_PASSWORDS",
             "feature = \"fake-steamcmd\"",
         ),
     ];
 
-    /// Each source file's name without its extension and its code up to the test module, without
-    /// comment lines. The binary's modules under `src/commands/` read variables too.
     fn sources() -> Vec<(String, String)> {
         let mut folders = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
         let mut paths = Vec::new();
@@ -1380,7 +1346,6 @@ mod tests {
             let mut lines = text.lines();
             while let Some(line) = lines.next() {
                 if line.trim() == "#[cfg(test)]" {
-                    // Code after a test-only item that is not the test module would go unread.
                     let next = lines.next().unwrap_or_default();
                     assert!(
                         next.trim_start().starts_with("mod tests"),
@@ -1416,7 +1381,6 @@ mod tests {
             let closed = rest
                 .get(name.len()..)
                 .is_some_and(|after| after.starts_with('"'));
-            // `env!` is read when steamship is built and names no variable of the one that runs.
             let at_build = line
                 .get(..at)
                 .is_some_and(|before| before.ends_with("env!("));
@@ -1450,9 +1414,6 @@ mod tests {
         found
     }
 
-    /// The name an argument gives to a read: a literal, or a constant by its path or, in the
-    /// file that defines it, by its name. `None` for the closure parameter that forwards a name
-    /// some other code chose.
     fn named(
         argument: &str,
         file: &str,
@@ -1492,8 +1453,6 @@ mod tests {
         let takes_lookup = code.contains("Fn(&str) -> Option<");
         for line in code.lines() {
             if takes_lookup {
-                // Names reach an injected lookup through helpers and tuples, so every literal in
-                // capitals counts.
                 found.extend(
                     capitals(line)
                         .into_iter()
@@ -1528,7 +1487,6 @@ mod tests {
                     .get(at.saturating_add(word.len())..)
                     .unwrap_or_default();
                 if word.starts_with("vars") {
-                    // The whole environment is copied into a child's, and no name is read.
                     assert_eq!(file, "windows", "{file}: {line}");
                     continue;
                 }

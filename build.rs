@@ -1,8 +1,3 @@
-//! Gives steamship.exe its icon, the details Windows shows under Properties and in Task Manager,
-//! its application manifest, and the linker's mitigations that rustc leaves off. The resources
-//! are written here in the compiled `.res` form, which Microsoft's linker takes as it is, so
-//! building needs neither a resource compiler nor a crate to drive one.
-
 use std::env;
 use std::fs;
 use std::path::PathBuf;
@@ -13,7 +8,6 @@ const RT_ICON: u16 = 3;
 const RT_GROUP_ICON: u16 = 14;
 const RT_VERSION: u16 = 16;
 const RT_MANIFEST: u16 = 24;
-/// English (United States), with the Unicode code page the strings are written in.
 const LANGUAGE: u16 = 0x0409;
 const CODE_PAGE: u16 = 1200;
 
@@ -97,8 +91,6 @@ fn resource(res: &mut Vec<u8>, kind: u16, id: u16, flags: u16, data: &[u8]) -> R
     Ok(())
 }
 
-/// Each image of the `.ico` as its own resource, and the group that lists them, which is the
-/// `.ico`'s own directory with each image's file offset replaced by its resource number.
 fn icons(res: &mut Vec<u8>, icon: &[u8]) -> Result<(), String> {
     let bad = || format!("{ICON} is not an icon file");
     let count = icon
@@ -156,8 +148,8 @@ fn version_info() -> Result<Vec<u8>, String> {
         low,
         high,
         low,
-        0x3F, // every flag bit is meaningful
-        0,    // and none is set: not a debug, patched or pre-release build
+        0x3F,
+        0,
         0x0004_0004,
         1,
         0,
@@ -208,8 +200,6 @@ enum Value<'value> {
     Binary(&'value [u8]),
 }
 
-/// One node of the version block: its length, its value's length and kind, its name, its value,
-/// then its children, each starting on a four-byte boundary.
 fn block(key: &str, value: Value<'_>, children: &[Vec<u8>]) -> Result<Vec<u8>, String> {
     let (bytes, value_length, text) = match value {
         Value::None => (Vec::new(), 0, 1_u16),
@@ -241,7 +231,6 @@ fn block(key: &str, value: Value<'_>, children: &[Vec<u8>]) -> Result<Vec<u8>, S
     Ok(node)
 }
 
-/// `text` as Windows keeps it: UTF-16, little-endian, with a zero at the end.
 fn utf16(text: &str) -> Vec<u8> {
     text.encode_utf16()
         .chain([0])

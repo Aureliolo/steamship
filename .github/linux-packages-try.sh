@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Run inside a bare Debian or Fedora container by the linux-packages action: lints the package
-# for $SYSTEM from /packages with that system's own linter, installs it, checks what it put where,
-# uploads a preview of Valve's test app from /spacewar anonymously, and removes it again. Neither
-# linter nor Git brings any 32-bit library, so the install still starts from none; on Debian the
-# certificate store they bring goes before the install, which must bring it back.
 set -euo pipefail
 : "${SYSTEM:?}" "${VERSION:?}"
 
@@ -26,12 +21,10 @@ case "${SYSTEM}" in
     ;;
   fedora)
     rpm="/packages/steamship-${VERSION}-1.x86_64.rpm"
-    # Cisco's codec repository, which rpmlint's dependencies would reach for a codec Fedora's own
-    # repositories stand in for, is a server of its own that can fail on its own.
+    # Cisco's codec repository is a server of its own that can fail on its own.
     dnf install --assumeyes --setopt=install_weak_deps=False \
       --disablerepo=fedora-cisco-openh264 rpmlint git-core
     rpmlint --strict --config /rpmlint.toml "${rpm}"
-    # The image leaves documentation out, which a Fedora system installs.
     dnf install --assumeyes --setopt=install_weak_deps=False --setopt=tsflags= "${rpm}"
     rpm --verify steamship
     zsh=/usr/share/zsh/site-functions/_steamship
@@ -53,7 +46,6 @@ for file in /usr/share/man/man1/steamship.1.gz /usr/share/man/man1/steamship-upl
   fi
 done
 
-# An upload names the commit its scripts are at, so they are given one.
 cp -r /spacewar /tmp/spacewar
 git -C /tmp/spacewar init --quiet
 git -C /tmp/spacewar add .

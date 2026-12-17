@@ -1,7 +1,3 @@
-//! The command reference, made from the command line itself.
-//!
-//! What `steamship --help` prints and what this page says are the same definitions.
-
 use std::fmt::{self, Write as _};
 
 use clap::{Arg, Command, CommandFactory as _};
@@ -123,9 +119,6 @@ pub fn text() -> String {
     page
 }
 
-/// Every command, in the order `--help` lists them, without clap's own `help`. A command that
-/// only groups others, as `self` does, stands for each of them, named as it is typed:
-/// `self check`.
 fn commands() -> Vec<(String, Command)> {
     let typed = |command: &Command| command.get_name() != "help";
     Cli::command()
@@ -149,8 +142,6 @@ fn commands() -> Vec<(String, Command)> {
         .collect()
 }
 
-/// A command's one line, as a sentence, and each paragraph its longer help adds. clap drops the
-/// full stop from the one line and keeps it in the longer help, so the two compare without it.
 fn described(command: &Command) -> (String, Vec<String>) {
     let about = command.get_about().map_or_default(ToString::to_string);
     let about = about.trim_end_matches('.');
@@ -175,7 +166,6 @@ fn usage(name: &str, command: &Command) -> String {
         .to_owned()
 }
 
-/// The arguments a person types, without clap's own `--help`.
 fn arguments(command: &Command) -> Vec<&Arg> {
     command
         .get_arguments()

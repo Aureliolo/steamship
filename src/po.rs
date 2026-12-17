@@ -1,15 +1,10 @@
-//! Gettext catalogues, the `.po` files a game keeps its translations in, read for the texts Steam
-//! shows in each language.
-
 use std::mem;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     pub context: Option<String>,
     pub id: String,
-    /// The translation, or the first of its plural forms. Empty while it is untranslated.
     pub text: String,
-    /// Marked fuzzy: a guess left for a translator to confirm, which gettext does not use either.
     pub fuzzy: bool,
 }
 
@@ -33,9 +28,6 @@ impl Catalogue {
             .any(|entry| entry.context.as_deref() == context && entry.id == id)
     }
 
-    /// The registers its entries are worded in, such as `period` for a context ending in
-    /// `@period`. None unless the catalogue has entries and every one names a register. A game
-    /// keeps a second wording of its own language this way, as twins of its files' lines.
     #[must_use]
     pub fn registers(&self) -> Option<Vec<&str>> {
         let mut registers = self
@@ -61,8 +53,6 @@ impl Entry {
     }
 }
 
-/// Each locale gettext names a language by, with Steam's name for it, from Valve's table of the
-/// languages Steam supports. The last three are the other names locales go by.
 const LANGUAGES: [(&str, &str); 34] = [
     ("ar", "arabic"),
     ("bg", "bulgarian"),
@@ -114,7 +104,6 @@ pub fn steam_language(locale: &str) -> Option<&'static str> {
         .map(|(_, language)| *language)
 }
 
-/// Steam's own name for a language, its API language code, when `name` is one regardless of case.
 #[must_use]
 pub fn steam_language_named(name: &str) -> Option<&'static str> {
     LANGUAGES
@@ -141,13 +130,8 @@ struct Pending {
     last: Option<Part>,
 }
 
-/// Comments are left alone but for the fuzzy flag, and so are obsolete entries. Of a plural
-/// entry, the first form is kept.
-///
 /// # Errors
-///
-/// When the text is not valid gettext, an entry lacks its `msgid` or `msgstr`, or two entries
-/// share a context and `msgid`. Each fault is named by its line.
+/// When the text is not valid gettext.
 pub fn read(text: &str) -> Result<Catalogue, String> {
     let mut catalogue = Catalogue::default();
     let mut pending = Pending::default();

@@ -1,5 +1,3 @@
-//! The command line.
-
 use std::env;
 use std::io::{self, IsTerminal as _};
 use std::process::ExitCode;
@@ -99,7 +97,6 @@ fn main() -> ExitCode {
         }
         Err(error) => error.exit(),
     };
-    // Completion is text for a shell to load, often at every start, so it asks nothing online.
     let update = if matches!(command, Command::Completions { .. } | Command::Languages(_)) {
         None
     } else {
@@ -216,7 +213,6 @@ fn run(command: Command) -> ExitCode {
     }
 }
 
-/// Only when a person at a terminal would be told.
 fn update_check() -> Option<update::Check> {
     if !update::wanted(|name| env::var_os(name), io::stderr().is_terminal()) {
         return None;

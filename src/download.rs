@@ -1,5 +1,3 @@
-//! Fetching from Valve's CDN, which answers 503 often enough that one attempt is not a download.
-
 use std::error;
 use std::fmt;
 use std::fs::{self, File};
@@ -13,27 +11,13 @@ use crate::webapi;
 
 pub const CDN: &str = "https://cdn.steamstatic.com/client/";
 
-/// Attempts in all. The waits between them double from one second, so the last one starts about
-/// a minute after the first: long enough for the CDN's short outages, not long enough to hide a
-/// real one.
 const ATTEMPTS: u32 = 7;
 
 #[derive(Debug)]
 pub enum Error {
-    /// The server said the file is not there, which retrying will not change.
-    Gone {
-        url: String,
-        status: u16,
-    },
-    /// Every attempt failed on something that might have passed next time.
-    GaveUp {
-        url: String,
-        last: String,
-    },
-    Mismatch {
-        url: String,
-        reason: String,
-    },
+    Gone { url: String, status: u16 },
+    GaveUp { url: String, last: String },
+    Mismatch { url: String, reason: String },
     Io(io::Error),
 }
 
@@ -76,7 +60,6 @@ fn agent() -> ureq::Agent {
 }
 
 /// # Errors
-///
 /// When the server refuses, or keeps failing, or the body is not UTF-8.
 pub fn text(url: &str) -> Result<String, Error> {
     text_waiting(url, thread::sleep)
@@ -102,8 +85,6 @@ fn read_text(agent: &ureq::Agent, url: &str, accept: Option<&str>) -> Result<Str
         .map_err(|error| Failure::Retry(webapi::unanswered(&error)))
 }
 
-/// Where a GitHub release asset is served: its download address, and the API's listing of its
-/// release, whose asset of that name must be served from under `assets`.
 #[derive(Debug, Clone, Copy)]
 pub struct Asset<'url> {
     pub download: &'url str,
@@ -112,7 +93,6 @@ pub struct Asset<'url> {
     pub assets: &'url str,
 }
 
-/// Asks the download address, then the API: GitHub's download front can fail where the API serves.
 /// # Errors
 /// When both refuse, or keep failing, or the body is not UTF-8.
 pub fn asset_text(asset: Asset<'_>) -> Result<String, Error> {
@@ -176,7 +156,6 @@ fn through_api(agent: &ureq::Agent, asset: Asset<'_>) -> Result<String, Failure>
     read_text(agent, url, Some("application/octet-stream"))
 }
 
-/// Bytes go to a neighbouring `.part` file first, so `into` only ever holds a checked file.
 /// # Errors
 /// When the server refuses or keeps failing, the file is not the pinned one, or writing fails.
 pub fn file(url: &str, into: &Path, size: u64, sha256: &[u8; 32]) -> Result<(), Error> {
@@ -201,7 +180,6 @@ where
             .map_err(|error| classify(url, &error))?;
         let created = File::create(&part).map_err(|error| Failure::Stop(error.into()))?;
         let mut hashing = Hashing::new(created);
-        // One byte more than pinned is read if it is there, which is how a longer file shows.
         let mut body = response
             .into_body()
             .into_reader()
@@ -239,14 +217,10 @@ const APART: Duration = Duration::from_secs(30);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Served {
     Yes,
-    /// The CDN refused in some other way than "not found", as it does once the request code in
-    /// the address has expired. The number is the status it answered.
     Otherwise(u16),
     No,
 }
 
-/// Asks at once, then every 30 seconds while `patience` lasts. A 5xx or a broken connection is
-/// waited through like a 404.
 #[must_use]
 pub fn served(url: &str, patience: Duration) -> Served {
     served_waiting(url, patience, thread::sleep)
@@ -289,8 +263,6 @@ fn classify(url: &str, error: &ureq::Error) -> Failure {
     }
 }
 
-/// Why copying a body to disk failed. ureq carries its own errors inside an `io::Error`, and a
-/// plain one is the disk's, which a person should not read as a failed connection.
 fn copy_failed(error: io::Error) -> String {
     let error = ureq::Error::from(error);
     if let ureq::Error::Io(inner) = &error {
@@ -503,9 +475,6 @@ mod tests {
         [head.as_bytes(), body].concat()
     }
 
-    /// Serves `responses` in order, one per connection, on a local port, and returns its address.
-    /// Any request past the script is answered with a server error, so code that asks more often
-    /// than it should fails at once instead of waiting on a server that has nothing to say.
     fn serve(responses: Vec<Vec<u8>>) -> String {
         format!("{}/package", listen(|_| responses).0)
     }

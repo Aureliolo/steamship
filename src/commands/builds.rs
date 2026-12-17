@@ -1,5 +1,3 @@
-//! `steamship builds`: an app's branches and newest builds, as Steam has them.
-
 use std::process::ExitCode;
 
 use steamship::builds;
@@ -13,9 +11,6 @@ pub(crate) fn try_builds(app: &str, count: u32, json: bool) -> Result<ExitCode, 
     builds_of(app, count, json, None)
 }
 
-/// `try_builds` for `check` in an unreleased game or demo, `whose` upload sets its build live on
-/// the default branch. Every game has no build live there before its first upload, so Steam's
-/// answer for that is no failure.
 pub(crate) fn try_builds_before_upload(
     app: &str,
     count: u32,
@@ -47,7 +42,6 @@ fn builds_of(
                 show::aside(&format!(
                     "{whose} next upload sets its build live on the default branch"
                 ));
-                // Steam listed the key's apps to say so, which proves a typed key.
                 offer_to_keep(&home, &api, from);
                 return Ok(ExitCode::SUCCESS);
             }

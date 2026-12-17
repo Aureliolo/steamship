@@ -1,9 +1,3 @@
-//! Workshop items: Valve's `workshopitem` script checked, and the copy steamcmd is given.
-//!
-//! `workshop_build_item` creates an item when the script names no `publishedfileid`, or `0`, and
-//! writes the new ID into the script it was given. steamship gives it a copy with absolute paths and
-//! reads the ID back from there, leaving the original for its author.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -20,7 +14,6 @@ const TITLE: usize = 128;
 
 const TEXT: usize = 8000;
 
-/// Why a new item is refused without a preview: Steam makes it anyway, and says nothing.
 const GREY: &str = ", as Steam gives an item made without one its grey default picture";
 
 const PREVIEW: u64 = 1024 * 1024;
@@ -33,14 +26,12 @@ pub struct Item {
     pub files: usize,
 }
 
-/// Whether `path` is a readable script with a `workshopitem` block, whatever else is wrong in it.
 #[must_use]
 pub fn is_item_script(path: &Path) -> bool {
     scripts::read(path).is_ok_and(|document| document.block("workshopitem").is_some())
 }
 
 /// # Errors
-///
 /// Every problem found, the script unreadable being the only one then.
 pub fn check(path: &Path) -> Result<Item, Vec<Problem>> {
     let document = scripts::read(path).map_err(|problem| vec![problem])?;
@@ -121,8 +112,6 @@ pub fn check(path: &Path) -> Result<Item, Vec<Problem>> {
     }
 }
 
-/// How many files the item's content folder `content` holds, or why it cannot go up, the folder
-/// `said` as it was given.
 fn files_in(content: &Path, said: &str) -> Result<usize, String> {
     match count(content) {
         Ok(0) => Err(format!("{said} {} holds no files", content.display())),
@@ -134,8 +123,6 @@ fn files_in(content: &Path, said: &str) -> Result<usize, String> {
     }
 }
 
-/// Why the preview image at `preview` cannot go up, if it cannot, the image `said` as it was
-/// given.
 fn unpreviewable(preview: &Path, said: &str) -> Option<String> {
     match fs::metadata(preview) {
         Ok(metadata) if !metadata.is_file() => {
@@ -153,7 +140,6 @@ fn unpreviewable(preview: &Path, said: &str) -> Option<String> {
     }
 }
 
-/// That `text`, `said` as it was given, is longer than the `longest` Steam takes, if it is.
 fn too_long(text: &str, said: &str, longest: usize) -> Option<String> {
     (text.len() > longest).then(|| format!("{said} is longer than the {longest} bytes Steam takes"))
 }
@@ -178,7 +164,6 @@ fn count(folder: &Path) -> io::Result<usize> {
 }
 
 /// # Errors
-///
 /// When the script cannot be read or written, or a path in it is not valid Unicode.
 pub fn prepare(home: &Path, original: &Path, app_id: u32) -> Result<PathBuf, upload::Error> {
     let problem = |reason: String| upload::Error::Script {
@@ -222,12 +207,8 @@ pub fn prepare(home: &Path, original: &Path, app_id: u32) -> Result<PathBuf, upl
     })
 }
 
-/// The folder a script's copy, and steamcmd's console beside it, go into for an item the script
-/// gives no ID: one item a run makes, which is then given one.
 const NEW: &str = "new";
 
-/// Each item gets its own folder `slot`, so that uploading several in a row leaves each one's
-/// console to read.
 fn write_copy(home: &Path, app_id: u32, slot: &str, item: Block) -> Result<PathBuf, upload::Error> {
     let at = |path: &Path| {
         let path = path.to_path_buf();
@@ -266,7 +247,6 @@ const VISIBILITIES: [(&str, Visibility); 4] = [
 ];
 
 /// # Errors
-///
 /// When `text` is none of the words.
 pub fn visibility(text: &str) -> Result<Visibility, String> {
     VISIBILITIES
@@ -296,12 +276,10 @@ pub struct Fields {
     pub title: String,
     pub description: Option<String>,
     pub change_note: Option<String>,
-    /// Who may see it. None leaves an existing item as it is on Steam.
     pub visibility: Option<Visibility>,
 }
 
 /// # Errors
-///
 /// Every problem found.
 pub fn check_fields(fields: &Fields) -> Result<Item, Vec<String>> {
     let mut problems = Vec::new();
@@ -344,7 +322,6 @@ pub fn check_fields(fields: &Fields) -> Result<Item, Vec<String>> {
     }
 }
 
-/// Letters, digits, `-`, `_` and `.`, not first, keep it one folder inside the app's whatever the system.
 /// # Errors
 /// When it may not. The error says why.
 pub fn named(name: &str) -> Result<(), String> {
@@ -363,7 +340,6 @@ pub fn named(name: &str) -> Result<(), String> {
 }
 
 /// # Errors
-///
 /// When a path is not valid Unicode, or the script cannot be written.
 pub fn prepare_fields(home: &Path, fields: &Fields, name: &str) -> Result<PathBuf, upload::Error> {
     let path = |given: &Path| -> Result<String, upload::Error> {
@@ -404,8 +380,6 @@ pub fn prepare_fields(home: &Path, fields: &Fields, name: &str) -> Result<PathBu
     write_copy(home, fields.app_id, name, item)
 }
 
-/// A game's items by the name it gives each, kept in a file in its repository that steamship
-/// writes, so that a run from any machine updates the item an earlier one made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Record {
     pub app_id: u32,
@@ -414,7 +388,6 @@ pub struct Record {
 
 impl Record {
     /// # Errors
-    ///
     /// When the text is not such an object.
     pub fn read(text: &str) -> Result<Self, String> {
         let file: serde_json::Value =
@@ -449,7 +422,6 @@ impl Record {
     }
 }
 
-/// The item's ID in the copy steamcmd was given, which steamcmd writes when it made the item.
 #[must_use]
 pub fn published(copy: &Path) -> Option<u64> {
     let document = scripts::read(copy).ok()?;
@@ -463,11 +435,8 @@ pub fn published(copy: &Path) -> Option<u64> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    /// Uploaded, as the item with this ID.
     Published { published: u64 },
-    /// steamcmd could not log in with what it has saved, for this reason.
     NotLoggedIn(String),
-    /// Anything else, with every reason steamcmd gave.
     Failed(Vec<String>),
 }
 

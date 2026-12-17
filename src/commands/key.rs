@@ -1,5 +1,3 @@
-//! The publisher Web API key: where a command gets it, and what it says when Steam does not answer.
-
 use std::env;
 use std::io::{self, IsTerminal as _};
 use std::path::Path;
@@ -35,8 +33,6 @@ pub(crate) fn key_at_hand() -> Result<Option<webapi::Api>, ExitCode> {
     if let Some(key) = key_given()? {
         return Ok(Some(webapi::Api::new(key)));
     }
-    // Asked first without reading it, which no store prompts for. A store holding none is then
-    // never asked to unlock, so a check stays free of prompts for anyone who kept no key.
     let kept = Platform::THIS
         .home(|name| env::var_os(name))
         .ok()
@@ -45,7 +41,6 @@ pub(crate) fn key_at_hand() -> Result<Option<webapi::Api>, ExitCode> {
     Ok(kept.map(webapi::Api::new))
 }
 
-/// An empty key is none, as for the account.
 pub(crate) fn key_variable() -> Option<Zeroizing<String>> {
     env::var(webapi::KEY)
         .ok()
@@ -85,7 +80,6 @@ pub(crate) fn web_api(home: &Path) -> Result<(webapi::Api, KeyFrom), ExitCode> {
             return Err(fail(&error, FAILED));
         }
     }
-    // A program reading standard output cannot be asked for a key on it.
     if !io::stdin().is_terminal() || show::diverted() {
         let keep = Hint {
             before: "run ",

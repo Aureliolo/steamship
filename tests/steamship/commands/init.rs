@@ -1,5 +1,3 @@
-//! `steamship init`.
-
 use std::fs;
 use std::path::Path;
 
@@ -35,7 +33,6 @@ fn init_writes_scripts_check_takes_and_never_overwrites_them() {
         );
         assert!(folder.path().join(&path).is_file(), "{name}");
     }
-    // steam/app_build.vdf is where a game keeps its script, so this folder is now a game.
     assert!(
         stdout.contains("  branch    testing, the game's, set live\n"),
         "{stdout}"

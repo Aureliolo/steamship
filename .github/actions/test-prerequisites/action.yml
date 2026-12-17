@@ -12,19 +12,12 @@ outputs:
 runs:
   using: composite
   steps:
-    # The Secret Service a Linux desktop keeps secrets in, and steamship the Web API key: D-Bus
-    # and GNOME Keyring. The tests start a bus and a keyring of their own from these.
-    # secret-tool is libsecret's, a second client of the same store for steps that check what
-    # steamship kept. Windows' Credential Manager and the macOS Keychain are there on their
-    # runners already.
     - name: Install D-Bus and GNOME Keyring
       if: runner.os == 'Linux'
       uses: ./.github/actions/apt-packages # zizmor: ignore[self-repository]
       with:
         packages: dbus-daemon gnome-keyring libsecret-tools
 
-    # Microsoft's console, which the tests make their pseudo consoles through, as an installed
-    # steamship does.
     - name: Fetch Microsoft's ConPTY
       id: conpty
       if: runner.os == 'Windows'

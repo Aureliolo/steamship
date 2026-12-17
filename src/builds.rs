@@ -1,6 +1,3 @@
-//! What `steamship builds` shows of an app's branches and builds, to a person and as `--json`,
-//! and the `error` each `--json` listing prints when Steam does not answer.
-
 use serde_json::{Value, json};
 
 use crate::branch;
@@ -37,8 +34,6 @@ pub fn lines(overview: &Overview) -> Vec<(String, String)> {
     branches.chain(builds).collect()
 }
 
-/// A build's `version` and `commit` are read back from the description `upload` wrote, and are
-/// null for a build described otherwise. `created` is null when Steam gave no time.
 #[must_use]
 pub fn json(app: u32, overview: &Overview) -> Value {
     let branches: Vec<Value> = overview
@@ -114,9 +109,6 @@ pub fn failure_json(code: &str, message: &str) -> Value {
     json!({ "code": code, "message": message })
 }
 
-/// The code is [`webapi::Error::code`], or `no-build-live` when `why` says that is the reason. The
-/// message is what a person would read, with the secrets of `redactor` replaced in the words Steam
-/// gave.
 #[must_use]
 pub fn error_json(
     app: u32,

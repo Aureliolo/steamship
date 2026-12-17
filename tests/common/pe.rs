@@ -1,7 +1,4 @@
-//! Windows programs and libraries as small as the tests need them.
-
 /// # Panics
-///
 /// Fails the test.
 #[must_use]
 pub fn windows_library(dlls: &[&str]) -> Vec<u8> {
@@ -42,7 +39,6 @@ pub fn windows_library(dlls: &[&str]) -> Vec<u8> {
 }
 
 /// # Panics
-///
 /// Fails the test.
 #[must_use]
 pub fn windows_library_delaying(dlls: &[&str], delayed: &[&str]) -> Vec<u8> {
@@ -84,7 +80,6 @@ const TICKED: &str = "\t\t\"DEPOT\"\n\t\t{\n\t\t\t\"config\"\n\t\t\t{\n\t\t\t\t\
                       \"windows\"\n\t\t\t}\n\t\t\t\"depotfromapp\"\t\t\"228980\"\n\t\t\t\
                       \"sharedinstall\"\t\t\"1\"\n\t\t}\n";
 
-/// Each redistributable is written as Steam shows one an app ticks, copied from a real run.
 #[must_use]
 pub fn settings_ticking(ticked: &[&str]) -> String {
     let redistributables = ticked

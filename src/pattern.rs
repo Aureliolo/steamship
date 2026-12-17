@@ -1,20 +1,14 @@
-//! The `*` and `?` wildcards of `LocalPath` and `FileExclusion`.
-
-/// `*` stands for any run of characters, path separators included, and `?` for any one. Case is
-/// ignored where the file system usually ignores it, on Windows and macOS.
 #[must_use]
 pub fn matches(pattern: &str, text: &str) -> bool {
     matches_folding(pattern, text, cfg!(any(windows, target_os = "macos")))
 }
 
-/// stays within pattern length times text length and nothing recurses on hostile input.
 #[must_use]
 pub fn matches_folding(pattern: &str, text: &str, fold: bool) -> bool {
     let pattern: Vec<char> = pattern.chars().collect();
     let text: Vec<char> = text.chars().collect();
     let mut wanted: &[char] = &pattern;
     let mut given: &[char] = &text;
-    // What follows the latest `*`, and the text that `*` has not yet swallowed.
     let mut fallback: Option<(&[char], &[char])> = None;
     loop {
         match (wanted.split_first(), given.split_first()) {
@@ -30,7 +24,6 @@ pub fn matches_folding(pattern: &str, text: &str, fold: bool) -> bool {
             }
             (None, None) => return true,
             _ => {
-                // The last `*` swallows one more character and matching resumes after it.
                 let Some((after_star, unswallowed)) = fallback else {
                     return false;
                 };

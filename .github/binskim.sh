@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
-# Unpacks Microsoft's BinSkim, whole, into a folder.
-#
 #   bash .github/binskim.sh <folder>
-#
-# The NuGet package, which Microsoft signs, is pinned by version and SHA-256 below. Renovate raises
-# the version and .github/workflows/pins.yml writes the SHA-256.
 set -euo pipefail
 
 # renovate: datasource=nuget depName=Microsoft.CodeAnalysis.BinSkim

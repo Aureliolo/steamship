@@ -1,5 +1,3 @@
-//! `steamship fetch`: a branch's build downloaded into a folder of its own.
-
 use std::env;
 use std::fmt::Display;
 use std::fs;
@@ -127,8 +125,6 @@ fn branch_to_fetch(
         .map_err(|why| fail(&why, REFUSED))
 }
 
-/// Refused when it holds another branch's build, or files and no build of `app`, which steamcmd
-/// would mix the build into.
 fn fetch_folder(folder: &Path, app: u32, branch: &str) -> Result<PathBuf, ExitCode> {
     let refused = |why: &dyn Display| fail(&format!("{}: {why}", folder.display()), REFUSED);
     let record = fetch::manifest(folder, app);
@@ -169,8 +165,6 @@ struct GivenPassword {
     from: PasswordFrom,
 }
 
-/// Refused when a password bound for steamcmd's console, rather than its command line, is one
-/// the console would split.
 fn branch_password(
     home: &Path,
     app: u32,
@@ -204,7 +198,6 @@ fn branch_password(
                 REFUSED,
             )
         };
-        // With --json, standard output holds the JSON alone, and the prompt would go there.
         if show::diverted() {
             return Err(needed());
         }
@@ -423,7 +416,6 @@ fn run_fetch(
     .run(home)
 }
 
-/// A refused kept password is forgotten, so the next fetch asks for the one the branch takes now.
 fn forget_refused_password(home: &Path, fetching: &Fetching<'_>) -> String {
     if !fetching
         .password

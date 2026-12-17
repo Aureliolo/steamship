@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Downloads a release's files matching each pattern into a folder, asking again when GitHub fails
-# to answer: it has answered "release not found" for a published release, once, while another job
-# downloaded it at the same moment.
-#
 #   .github/release-download.sh <tag> <folder> <pattern>...
 set -euo pipefail
 : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY names the repository}"

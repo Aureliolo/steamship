@@ -1,5 +1,3 @@
-//! What a program run out of sight inherits, in a test process of its own: a program started
-//! beside it by anything else would inherit the handle this test watches and keep it open.
 #![cfg(windows)]
 #![expect(unsafe_code, reason = "making a handle inheritable is a Win32 call")]
 
@@ -55,7 +53,6 @@ fn a_program_inherits_only_the_handles_it_is_given() {
         thread::sleep(Duration::from_millis(20));
     }
     drop(writer);
-    // Had the program inherited the pipe, it would hold it open for the two seconds it waits.
     let started = Instant::now();
     let mut rest = Vec::new();
     let _: usize = reader.read_to_end(&mut rest).unwrap();

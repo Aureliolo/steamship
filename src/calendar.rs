@@ -1,8 +1,5 @@
-//! Seconds since 1970 as a day and a time in UTC.
-
 #[must_use]
 pub fn date(seconds: u64) -> (u64, u64, u64) {
-    // Hinnant's civil-from-days: eras of 400 years start in March, so the leap day ends a year.
     let days = seconds.div_euclid(86_400).saturating_add(719_468);
     let era = days.div_euclid(146_097);
     let of_era = days.saturating_sub(era.saturating_mul(146_097));
@@ -40,7 +37,6 @@ pub fn date(seconds: u64) -> (u64, u64, u64) {
     (year, month, day)
 }
 
-/// ISO 8601 in UTC, such as `2026-10-13T14:02:11Z`.
 #[must_use]
 pub fn timestamp(seconds: u64) -> String {
     let (year, month, day) = date(seconds);

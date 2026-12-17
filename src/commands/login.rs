@@ -1,5 +1,3 @@
-//! `steamship login`: the build account logged in at a terminal, and the Web API key kept.
-
 use std::io::{self, IsTerminal as _};
 use std::path::Path;
 use std::process::ExitCode;
@@ -76,7 +74,6 @@ fn not_logged_in(reason: &str) -> ExitCode {
 }
 
 fn not_logged_in_with(reason: &str, code: u8) -> ExitCode {
-    // A new login adds attempts while Steam is limiting them, and `reason` already says to wait.
     let again = (code != LIMITED).then_some(Hint {
         before: "run ",
         command: "steamship login",
@@ -102,7 +99,6 @@ pub(crate) fn try_login(named: Option<&str>) -> Result<ExitCode, ExitCode> {
     if let Some(spinner) = typist.approving.take() {
         spinner.failed("not approved");
     }
-    // Dropping the terminal unwaited ends steamcmd, which is what giving up should do.
     let ending = conversed.map_err(|error| {
         let kind = error.kind();
         not_logged_in(&if kind == io::ErrorKind::Interrupted {

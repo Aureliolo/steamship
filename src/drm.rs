@@ -1,12 +1,8 @@
-//! Steam DRM, which Valve's servers add to a Windows executable through steamcmd's `drm_wrap`.
-
 use crate::conversation;
 
-/// Valve's flags for the tool, `drmtoolp`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Default,
-    /// Valve's compatibility mode, for an executable the default wrap breaks.
     Compatibility,
 }
 
@@ -58,9 +54,6 @@ pub fn judge(code: Option<i32>, console: &str, written: bool) -> Outcome {
     )
 }
 
-/// Why Valve's tool refused the executable: the tool's own
-/// words between `Error result: 8 (Invalid Parameter - Valve Portable DRM Tool (…)` and a closing
-/// parenthesis alone on a line, after its copyright line.
 fn refusal(console: &str) -> Option<Vec<String>> {
     let said: Vec<&str> = console
         .lines()
@@ -94,7 +87,6 @@ fn refusal(console: &str) -> Option<Vec<String>> {
 mod tests {
     use super::*;
 
-    /// steamcmd's console wrapping an executable that imports `GetModuleHandleA`.
     const WRAPPED: &str = "Logging in user 'build_bot' [U:1:1] to Steam Public...OK\n\
         Uploading C:\\game\\probe.exe to https://partnerupload.steampowered.com/upload/1 \
         (230912 bytes)\n\
@@ -105,7 +97,6 @@ mod tests {
         DRM wrap completed; output is in C:\\game\\probe.drm.exe\n\
         Unloading Steam API...OK\n";
 
-    /// Its console wrapping a Godot executable.
     const REFUSED: &str = "Upload complete.\n\
         Requesting server side DRM wrap\n\
         Finish method returned eresult 8\n\

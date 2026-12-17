@@ -1,5 +1,3 @@
-//! What a program writes to a terminal, read in two chunks cut where the first byte says.
-//! Reading never panics, no line holds a line end, and where the output is cut changes no line.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;

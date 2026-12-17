@@ -1,7 +1,3 @@
-//! Markdown to the site's HTML. Headings carry anchors, a code block may carry a caption after
-//! its language, tables scroll on a narrow screen, and the paragraph under a page's title is its
-//! lede.
-
 use pulldown_cmark::{
     CodeBlockKind, CowStr, Event, HeadingLevel, Options, Parser, Tag, TagEnd, html,
 };
@@ -73,7 +69,6 @@ fn heading(level: HeadingLevel, inner: Vec<Event<'_>>) -> Event<'static> {
     )))
 }
 
-/// The anchor a heading's text gives it: lower case, each run of anything else one hyphen.
 #[must_use]
 pub fn slug(text: &str) -> String {
     let mut slug = String::with_capacity(text.len());
@@ -92,8 +87,6 @@ pub fn slug(text: &str) -> String {
     slug
 }
 
-/// A code block, captioned when its info string says more than its language, as in
-/// ```` ```sh in your game's repository ````.
 #[must_use]
 pub fn code_block(info: &str, code: &str) -> String {
     let pre = format!("<pre><code>{}</code></pre>", highlighted(code));
@@ -111,8 +104,6 @@ pub fn code_block(info: &str, code: &str) -> String {
         )
 }
 
-/// `code` escaped, its comments dimmed: a `#` at the start of a line or after a space begins one,
-/// in every language these pages show.
 #[must_use]
 pub fn highlighted(code: &str) -> String {
     let mut out = String::with_capacity(code.len());
@@ -136,7 +127,6 @@ pub fn highlighted(code: &str) -> String {
     out
 }
 
-/// `text` as HTML, its `backticked` names set as code.
 #[must_use]
 pub fn inline(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -154,7 +144,6 @@ pub fn inline(text: &str) -> String {
     out
 }
 
-/// `text` safe inside HTML, attribute values included.
 #[must_use]
 pub fn escaped(text: &str) -> String {
     text.replace('&', "&amp;")

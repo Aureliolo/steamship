@@ -1,43 +1,28 @@
-//! Whether the image Steam serves of an achievement icon is the icon's file, pixel by pixel.
-//!
-//! Steam serves each icon as a JPEG, so hardly a pixel is exactly the file's. A pixel more than
-//! [`OFF`] off in a channel differs, and an image differs once more than one pixel in [`SHARE`]
-//! does: few enough that a changed detail of ten pixels square is caught.
-
 use std::fmt;
 use std::io::Cursor;
 
 use image::imageops::{self, FilterType};
 use image::{DynamicImage, ImageFormat, ImageReader, Limits, RgbImage, RgbaImage};
 
-/// How far a channel may be off, out of 255, before its pixel differs.
 pub const OFF: u8 = 64;
 
-/// One pixel in this many may differ before the image does.
 pub const SHARE: u64 = 1000;
 
-/// The longest side either image may have. The editor takes icons of 64 to 256 pixels, so this
-/// leaves room while keeping a hostile file from costing more than a few tens of megabytes.
 const SIDE: u32 = 4096;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Likeness {
-    /// The pixels compared: those the file has opaque, since what Steam puts behind a
-    /// see-through one is not known.
     pub compared: u64,
-    /// Those of them with a channel more than [`OFF`] off.
     pub differing: u64,
     pub total: u64,
 }
 
 impl Likeness {
-    /// Whether Steam's image is the file's, as far as a JPEG can be.
     #[must_use]
     pub const fn same(&self) -> bool {
         self.differing.saturating_mul(SHARE) <= self.compared
     }
 
-    /// How far off a channel is on average, in tenths of one step out of 255.
     #[must_use]
     pub fn mean_tenths(&self) -> u64 {
         self.total
@@ -70,10 +55,7 @@ fn decode(bytes: &[u8], format: ImageFormat) -> Result<DynamicImage, String> {
     reader.decode().map_err(|error| error.to_string())
 }
 
-/// The file is scaled to the size Steam serves.
-///
 /// # Errors
-///
 /// When either cannot be decoded, naming which.
 pub fn compare(file: &[u8], served: &[u8]) -> Result<Likeness, String> {
     let file = decode(file, ImageFormat::Png)

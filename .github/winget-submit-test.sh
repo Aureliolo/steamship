@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Runs winget-submit.sh against a fake gh and checks the calls it makes and what it prints, for
-# the cases a release's re-run meets. No call reaches GitHub.
-#
 #   .github/winget-submit-test.sh
 set -euo pipefail
 export LC_ALL=C
@@ -41,8 +38,6 @@ fail() {
   failures=$((failures + 1))
 }
 
-# Each case sets its scenario in the environment, runs the script and leaves its exit status in
-# status, and its output and writing calls in ${work}/<name>.*
 run_case() {
   local name="$1"
   export FAKE_LOG="${work}/${name}.log" FAKE_WRITES="${work}/${name}.writes"
@@ -74,7 +69,6 @@ expect_no_writes() {
   [[ -z "${written}" ]] || fail "$1: wrote to GitHub: ${written}"
 }
 
-# The number of lines of a case's writing calls that hold a fixed string.
 expect_writes() {
   local name="$1" needle="$2" want="$3" what="$4" have
   have="$(grep -cF -- "${needle}" "${work}/${name}.writes" || true)"
@@ -97,14 +91,10 @@ patch_call="gh api --method PATCH repos/releaser/winget-pkgs/git/refs/heads/${br
 pull_call="gh api repos/microsoft/winget-pkgs/pulls -f title=${title} -f head=releaser:${branch} -f base=master -f body="
 opened="Opened pull request #42 on microsoft/winget-pkgs for Aureliolo.steamship ${version}."
 
-# The template with the two boxes the job proves ticked, as the pull request body carries it.
 ticked="$(sed -e 's/^- \[ \] \(This PR only\)/- [x] \1/' -e 's/^- \[ \] \(Validated\)/- [x] \1/' "${work}/template.md")"
 
 export FAKE_FORK=1 FAKE_UPSTREAM=0 FAKE_OPEN=none FAKE_DECOY=1 FAKE_BRANCH=0
 
-# A new version makes one branch, one commit of exactly the three files and one pull request, and
-# ticks only the two boxes the job proves. The decoy is an open pull request for version 1.2.30,
-# which must not be taken for this one.
 run_case new
 expect_status new 0
 expect_file new out "${opened}"
@@ -115,7 +105,6 @@ ${commit_call}
 ${ref_call}
 ${pull_call}${ticked} --jq .number"
 
-# The version is already in winget-pkgs.
 export FAKE_UPSTREAM=1
 run_case upstream
 expect_status upstream 0
@@ -123,7 +112,6 @@ expect_file upstream out "microsoft/winget-pkgs already holds Aureliolo.steamshi
 expect_no_writes upstream
 export FAKE_UPSTREAM=0
 
-# A pull request is open on the version's branch, or open under another branch the search finds.
 for open in branch search; do
   export FAKE_OPEN="${open}"
   run_case "open-${open}"
@@ -133,8 +121,6 @@ for open in branch search; do
 done
 export FAKE_OPEN=none
 
-# An earlier run failed after making the branch: it is moved to the new commit, not made again,
-# and one pull request is opened.
 export FAKE_BRANCH=1
 run_case branch
 expect_status branch 0
@@ -147,7 +133,6 @@ expect_writes branch 'git/refs ' 0 "no second branch"
 expect_writes branch "${pull_call}" 1 "one pull request"
 export FAKE_BRANCH=0
 
-# The token's account has no fork.
 export FAKE_FORK=0
 run_case no-fork
 expect_status no-fork 1

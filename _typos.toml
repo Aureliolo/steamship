@@ -1,15 +1,7 @@
 [default]
-# British spelling everywhere: colour, behaviour, licence as the noun.
 locale = "en-gb"
-# Spellings that are not ours, each matched whole so that prose around them is still checked:
-# steamcmd's and the partner Web API's own messages, quoted as they come, which steamship matches
-# and tests against;
-# flags and settings of actionlint, cargo, cargo-fuzz and syft; GitHub's upload-artifact action
-# and the branding key of an action's metadata; the in-toto file extension; CSS's own
-# properties, function and value, in the site's stylesheet and the rules docs-site writes; and
-# BinSkim's rule names and its analyze command; the names Steamworks' achievement editor gives
-# the localisations it imports and exports, and the store page's Localization tab. And SSH keys and their fingerprints, which are
-# base64 rather than words.
+# Spellings that are not ours, matched whole: Valve's messages, other tools' flags, CSS,
+# BinSkim's rule names, Steamworks' localisation names and base64 keys.
 extend-ignore-re = [
   '-localization\.csv\b',
   '\bLocalization tab\b',
@@ -35,8 +27,7 @@ extend-ignore-re = [
 ]
 
 [default.extend-identifiers]
-# Other crates' names, which are not ours to spell: sha2's `finalize`, and Windows' own API as
-# windows-sys names it.
+# Other crates' names, which are not ours to spell.
 finalize = "finalize"
 InitializeAcl = "InitializeAcl"
 InitializeProcThreadAttributeList = "InitializeProcThreadAttributeList"
@@ -58,8 +49,6 @@ secur32 = "secur32"
 PNGs = "PNGs"
 
 [files]
-# Hidden paths too: the workflows' comments are prose like any other.
 ignore-hidden = false
-# Git's own folder; Valve's files, kept byte for byte as Valve serves them; and the licence
-# texts, which are legal wording that must not change by a letter.
+# Valve's files are kept byte for byte, and the licence texts are legal wording.
 extend-exclude = [".git/", "fuzz/seeds/", "pins/", "LICENSE-APACHE", "LICENSE-MIT", ".github/LICENSE-CONPTY"]

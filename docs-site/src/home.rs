@@ -1,8 +1,3 @@
-//! The front page: what steamship is for, the three things it guarantees, and the way in.
-//!
-//! It is looked at rather than read, so it is made here rather than written as markdown, and its
-//! markdown copy says the same in prose.
-
 use std::fmt::{self, Write as _};
 
 use crate::markdown::{highlighted, inline};
@@ -44,10 +39,8 @@ const CARDS: [Card; 3] = [
     },
 ];
 
-/// Where a way's command, note or link names the version, filled in with the one being built.
 const VERSION: &str = "VERSION";
 
-/// Where a way names the release the version is, as its archives' address begins.
 const RELEASE: &str = "RELEASE";
 
 const RELEASE_URL: &str = "https://github.com/Aureliolo/steamship/releases/download/vVERSION";
@@ -202,7 +195,6 @@ pub fn html(version: &str) -> String {
     page
 }
 
-/// The way chosen when the reader's system is not known: Cargo installs on every one.
 const ANYWHERE: &str = "cargo";
 
 const BY_SYSTEM: &str = "<script>(function(){var n=navigator,s=((n.userAgentData&&\
@@ -211,8 +203,6 @@ const BY_SYSTEM: &str = "<script>(function(){var n=navigator,s=((n.userAgentData
                          e=w&&document.getElementById('pick-'+w);if(e){e.checked=true;}})();\
                          </script>";
 
-/// The ways to install and the command for the one chosen. The rules tying each input to its
-/// chip and panel are made here with them, so a way added above cannot outrun the stylesheet.
 fn picker(version: &str) -> String {
     let mut inputs = String::new();
     let mut chips = String::new();

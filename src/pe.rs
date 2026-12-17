@@ -1,25 +1,14 @@
-//! Just enough of the PE format to list the DLLs a Windows program or library imports.
-//!
-//! Windows must find every DLL of the import table before the file runs. A DLL of the delay-load
-//! table is looked for only on its first call, so the file starts without it and fails then. A DLL
-//! loaded by name is in neither table.
-
 use std::io::{self, Read, Seek, SeekFrom};
 
 const DOS_MAGIC: [u8; 2] = *b"MZ";
 const PE_MAGIC: [u8; 4] = *b"PE\0\0";
 const PE32: u16 = 0x10B;
 const PE32_PLUS: u16 = 0x20B;
-/// The signature and file header, 24 bytes, then the longest optional header, 240: PE32+ with all
-/// 16 data directories.
 const HEADERS: u64 = 264;
 const SECTION: u8 = 40;
-/// Far more DLLs than any file imports, so that a table with no end is not read for ever.
 const DESCRIPTOR_LIMIT: usize = 4096;
-/// A DLL's name is a file's, which no path on Windows is longer than.
 const NAME_LIMIT: u64 = 260;
 
-/// The DLLs a Windows program or library names, each spelt as it names it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Imports {
     pub loaded: Vec<String>,
@@ -48,9 +37,7 @@ const DELAYED: Table = Table {
 };
 
 /// # Errors
-///
-/// When reading fails, or, as `InvalidData`, when the file says it is a Windows program or library
-/// but a table of its imports cannot be read.
+/// When reading fails, or, as `InvalidData`, when the file is malformed.
 pub fn imports<File>(file: &mut File) -> io::Result<Option<Imports>>
 where
     File: Read + Seek,
@@ -74,9 +61,7 @@ where
     ) else {
         return Err(invalid("its headers are cut short"));
     };
-    // From the signature: where the count of data directories is, where they start, and where a
-    // 32-bit file says the address it is loaded at, which Visual C++ 6 wrote into the delay-load
-    // table's addresses.
+    // Visual C++ 6 wrote the load address into a 32-bit file's delay-load table addresses.
     let (count_at, directories, base) = match kind {
         PE32 => (116, 120, u32_at(&headers, 52)),
         PE32_PLUS => (132, 136, Some(0)),
@@ -133,8 +118,6 @@ where
     Ok(Some(imports))
 }
 
-/// The DLLs `table`, at `address`, names. A 32-bit file's delay-load entry whose first bit is
-/// clear gives addresses in memory, from `base`, as Visual C++ 6 wrote them.
 fn named<File>(
     file: &mut File,
     sections: &[Section],
@@ -215,7 +198,6 @@ fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
-/// Up to `limit` bytes from where `file` stands, fewer only at its end.
 fn read_up_to<File>(file: &mut File, limit: u64) -> io::Result<Vec<u8>>
 where
     File: Read,
@@ -244,7 +226,6 @@ mod tests {
     use super::*;
     use std::io::Cursor;
 
-    /// Fields are written in ascending order.
     fn put(bytes: &mut Vec<u8>, at: usize, value: &[u8]) {
         bytes.resize(at, 0);
         bytes.extend_from_slice(value);
@@ -565,8 +546,6 @@ mod tests {
         }
     }
 
-    /// Written out rather than taken from the constants, so that the limits themselves are under
-    /// test.
     #[test]
     fn a_name_is_read_as_long_as_a_path_can_be_and_a_table_to_4096_dlls() {
         let longest = "a".repeat(259);

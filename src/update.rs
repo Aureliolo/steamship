@@ -1,9 +1,3 @@
-//! Whether a newer steamship is out, and how to get it.
-//!
-//! GitHub is asked at most once a day. The answer is kept in the home with when it was asked, and
-//! every run in between reads that file and asks nothing. Only a person at a terminal is told:
-//! a run in CI, with its output captured, or with `STEAMSHIP_NO_UPDATE_CHECK` set asks nothing.
-
 use std::env::consts::EXE_SUFFIX;
 use std::ffi::OsString;
 use std::fmt;
@@ -18,7 +12,6 @@ use crate::show::Hint;
 
 pub const OPT_OUT: &str = "STEAMSHIP_NO_UPDATE_CHECK";
 
-/// GitHub answers with a redirect to that release's tag.
 pub const LATEST: &str = "https://github.com/Aureliolo/steamship/releases/latest";
 const TAG: &str = "https://github.com/Aureliolo/steamship/releases/tag/v";
 
@@ -82,7 +75,6 @@ pub fn tagged(location: &str) -> Option<Version> {
     location.strip_prefix(TAG).and_then(Version::parse)
 }
 
-/// The redirect is read, never followed.
 fn ask_at(url: &str) -> Option<Version> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(LIMIT))
@@ -109,7 +101,6 @@ fn keep(home: &Path, asked: SystemTime, latest: Version) -> io::Result<()> {
     fs::write(home.join(KEPT), format!("{seconds} {latest}\n"))
 }
 
-/// One from the future, after the clock was set back, does not hold.
 fn fresh(asked: SystemTime, now: SystemTime) -> bool {
     now.duration_since(asked).is_ok_and(|age| age < KEEP)
 }
@@ -140,11 +131,7 @@ impl Check {
         }
         let (sender, receiver) = mpsc::channel();
         let _asking = thread::spawn(move || {
-            // No answer is kept as nothing newer, so that a machine offline waits for GitHub once
-            // a day rather than at the end of every command.
             let latest = ask().or_else(Version::this);
-            // Neither failing matters: a home that cannot be written to is asked again next time,
-            // and a command that stopped waiting has no use for the answer.
             if let Some(latest) = latest {
                 drop(keep(&home, now, latest));
             }
@@ -173,13 +160,9 @@ impl Check {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Installed {
-    /// By Homebrew, which keeps each version in its Cellar.
     Homebrew,
-    /// By Scoop, which keeps each app in its `apps` folder.
     Scoop,
-    /// By winget, which keeps a portable program in a folder named for its package.
     Winget,
-    /// By cargo-binstall, or by Cargo with cargo-binstall at hand.
     Binstall,
     Cargo,
     Archive,
@@ -190,8 +173,6 @@ impl Installed {
     where
         Exists: Fn(&Path) -> bool,
     {
-        // The folders the program is in, nearest first, as the systems that matter here compare
-        // names: without regard to case.
         let folders: Vec<String> = program
             .ancestors()
             .skip(1)
@@ -546,7 +527,6 @@ mod tests {
                 "winget upgrade Aureliolo.steamship",
             ),
         ] {
-            // Written with the separators of the system that runs the test.
             let program: PathBuf = program.split(['/', '\\']).collect();
             assert_eq!(Installed::of(&program, nothing), installed, "{program:?}");
             assert_eq!(installed.hint().command, command);

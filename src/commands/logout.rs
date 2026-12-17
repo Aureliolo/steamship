@@ -1,5 +1,3 @@
-//! `steamship logout`: the saved login, the account, the key and the branch passwords forgotten.
-
 use std::fmt::Display;
 use std::fs;
 use std::path::Path;
@@ -12,8 +10,6 @@ use steamship::{install, keychain, steamcmd};
 
 use super::ready::{hold, home};
 
-/// Each step runs even when an earlier one failed, so one file that cannot be removed does not
-/// leave the rest for the next job.
 pub(crate) fn run_logout() -> ExitCode {
     show::title("logout");
     let home = match home() {
@@ -22,7 +18,6 @@ pub(crate) fn run_logout() -> ExitCode {
     };
     let mut failed = false;
     {
-        // Not while another steamship's steamcmd may be signed in with what is about to go.
         let _held = if home.exists() {
             match hold(&home) {
                 Ok(held) => Some(held),
@@ -67,7 +62,6 @@ fn forget_login(home: &Path) -> bool {
     ] {
         found |= !listing.files.is_empty();
         for file in listing.files {
-            // The hold means no other steamship removes it first.
             if let Err(error) = fs::remove_file(&file) {
                 problems.push(format!("{}: {error}", file.display()));
             }

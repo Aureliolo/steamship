@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Writes a published release's Homebrew formula, Scoop manifest and winget manifests from its
-# checksums, each checksum verified against the release's attestation the way a user's download
-# would be.
-#
 #   GH_TOKEN=<token> .github/release-packages.sh <tag> <output folder>
 set -euo pipefail
 
@@ -24,5 +20,4 @@ for subject in release/*.sha256 release/steamship.json; do
     --source-ref "refs/tags/${tag}" --deny-self-hosted-runners
 done
 .github/packages.sh "${version}" release "${out}"
-# The bucket and the release's own attachment are one manifest.
 cmp "${out}/bucket/steamship.json" release/steamship.json

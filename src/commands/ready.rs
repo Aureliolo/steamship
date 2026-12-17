@@ -1,5 +1,3 @@
-//! What a command gets ready before it runs steamcmd.
-
 use std::env;
 use std::fs;
 use std::io::{self, IsTerminal as _};
@@ -22,13 +20,11 @@ use super::key::answer_redactor;
 use super::upload::redacted;
 
 pub(crate) fn installed() -> Installed {
-    // Homebrew and winget run steamship through a link to where they keep it.
     env::current_exe().map_or(Installed::Archive, |program| {
         Installed::of(&fs::canonicalize(&program).unwrap_or(program), Path::exists)
     })
 }
 
-/// A CI hands a secret it does not have over as an empty variable.
 pub(crate) fn named(account: Option<&str>) -> Option<&str> {
     account.filter(|name| !name.is_empty())
 }
@@ -97,8 +93,6 @@ pub(crate) fn ready_telling(
     Ok((held, home, manifest))
 }
 
-/// The text names files in steamcmd's folder, so it goes through the redactor of this machine's
-/// login when one can be built.
 pub(crate) fn steamcmd_failed(error: &install::Error) -> ExitCode {
     steamcmd_fault(error).0
 }
@@ -115,8 +109,6 @@ pub(crate) fn steamcmd_fault(error: &install::Error) -> (ExitCode, String) {
     (ExitCode::from(STEAMCMD), shown)
 }
 
-/// Its name is never printed, being half of what logs it in, and output like this ends up in logs
-/// that others read.
 #[derive(Debug, Clone, Copy)]
 enum Source {
     Named,
@@ -174,7 +166,6 @@ pub(crate) fn packed_login() -> Result<Option<ci::Login>, ExitCode> {
         .to_str()
         .ok_or_else(|| fail(&ci::Error::Unreadable, REFUSED))?;
     let login = ci::Login::unpack(text).map_err(|error| fail(&error, REFUSED))?;
-    // GitHub masks the secret, but not the account's name inside it, which steamcmd's logs name.
     if dump::in_actions(|name| env::var(name).ok()) {
         show::workflow(&format!("::add-mask::{}\n", login.account().name()));
     }
@@ -192,8 +183,6 @@ pub(crate) fn restore(packed: Option<&ci::Login>, home: &Path) -> Result<(), Exi
     Ok(())
 }
 
-/// A handed-over login is shown with the day it was packed, since its token may simply have
-/// expired.
 pub(crate) fn login_refused(
     reason: &str,
     redactor: &Redactor,
@@ -250,7 +239,6 @@ pub(crate) fn verdict(
     }
 }
 
-/// The action's own home goes when the job ends, so this is the only look at them there is.
 pub(crate) fn dump_in_actions(
     files: &[(String, PathBuf)],
     captured: &[(String, Vec<u8>)],

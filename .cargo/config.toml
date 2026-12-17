@@ -1,23 +1,15 @@
-# Every Windows build, the tests' too, is the build that ships: the C runtime linked in, so the
-# program runs without the Visual C++ redistributable, and Control Flow Guard, which checks each
-# indirect call lands at the start of a function. The linker's own mitigations are in build.rs,
-# which also covers a build from the published crate.
+# The C runtime linked in, so the program runs without the Visual C++ redistributable.
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static", "-C", "control-flow-guard"]
 
 [target.aarch64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static", "-C", "control-flow-guard"]
 
-# The C that aws-lc compiles with MSVC, with the compiler's Spectre mitigations. On Arm aws-lc compiles
-# it with clang, which has no such switch. The C runtime linked in has them too where Visual
-# Studio's Spectre-mitigated libraries are installed, as on GitHub's runners, where CI and the
-# release ask for them (VSCMD_ARG_VCVARS_SPECTRE); without them, a build here would not link.
-# Setting CFLAGS stops the cc crate adding its own warning level, so /W3 is named here: BinSkim
-# refuses a module built below it (BA2007).
+# Setting CFLAGS stops the cc crate adding its own warning level, so /W3 is named: BinSkim refuses
+# a module built below it (BA2007). Linking needs Visual Studio's Spectre-mitigated libraries.
 [env]
 CFLAGS_x86_64_pc_windows_msvc = "/Qspectre /W3"
 
-# A runner has lost name lookups for over half a minute, longer than cargo's default three retries
-# wait; ten wait out a gap that long rather than failing the job.
+# Cargo's default three retries do not outlast a runner losing name lookups for half a minute.
 [net]
 retry = 10

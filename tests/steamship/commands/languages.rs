@@ -1,5 +1,3 @@
-//! `steamship languages`.
-
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
@@ -34,7 +32,6 @@ fn every_locale_is_listed_with_steams_name_for_its_language() {
     assert!(shown.contains("  pt-BR     brazilian\n"), "{shown}");
 }
 
-/// Steam's table as steamcmd printed it for app 480: each row is a language and its keys.
 fn steam_with(table: Option<&[(&str, &[&str])]>) -> tempfile::TempDir {
     let mut rows = String::new();
     if let Some(table) = table {

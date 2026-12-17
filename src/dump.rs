@@ -1,8 +1,3 @@
-//! Steam's logs, shown in a GitHub Actions log when a run fails there.
-//!
-//! The action leaves nothing behind. Each file is one collapsed group with workflow commands
-//! stopped, so no line acts as one, and only its last lines show.
-
 use std::collections::BTreeMap;
 use std::collections::hash_map::RandomState;
 use std::fmt::{self, Write as _};
@@ -21,8 +16,6 @@ where
     lookup("GITHUB_ACTIONS").is_some_and(|value| value == "true")
 }
 
-/// Whether steamship runs in CI, as GitHub Actions and most other systems say by setting `CI`
-/// to anything but empty or `false`.
 #[must_use]
 pub fn in_ci<Lookup>(lookup: Lookup) -> bool
 where
@@ -31,7 +24,6 @@ where
     in_actions(&lookup) || lookup("CI").is_some_and(|value| !value.is_empty() && value != "false")
 }
 
-/// Taken before a run so that only what the run added is shown: steamcmd adds to its logs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Marks(BTreeMap<PathBuf, u64>);
 
@@ -55,7 +47,6 @@ impl Marks {
         let mut added = Vec::new();
         for (path, length) in Self::take(folder).0 {
             let from = self.0.get(&path).copied().unwrap_or(0);
-            // A file shorter than it was has been started afresh, so all of it is this run's.
             let from = if length < from { 0 } else { from };
             if length == from {
                 continue;
@@ -75,7 +66,6 @@ impl Marks {
     }
 }
 
-/// Cut to its last [`LINES`] lines, with workflow commands stopped until `token`.
 #[must_use]
 pub fn group(title: &str, text: &str, token: &str) -> String {
     let lines: Vec<&str> = text.lines().collect();
@@ -96,8 +86,6 @@ pub fn group(title: &str, text: &str, token: &str) -> String {
     shown
 }
 
-/// A token nobody writing a log could know ahead, to end a stretch with workflow commands
-/// stopped.
 #[must_use]
 pub fn token() -> String {
     let random = RandomState::new().hash_one(process::id());

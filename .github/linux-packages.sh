@@ -1,11 +1,5 @@
 #!/usr/bin/env bash
-# Builds the .deb and the .rpm for one release from its Linux archive, with nFPM and
-# .github/nfpm.yaml, and writes a .sha256 beside each.
-#
 #   .github/linux-packages.sh <version> <Linux archive> <folder to write into>
-#
-# SOURCE_DATE_EPOCH, when set, dates the Debian changelog and every file in both packages; the
-# release sets it to the tagged commit's time, so the same tag builds the same packages.
 set -euo pipefail
 
 if [[ $# -ne 3 ]]; then
@@ -37,13 +31,9 @@ if [[ ! -x "${folder}/steamship" ]]; then
   exit 1
 fi
 
-# Man pages are installed compressed, and without a name or time inside that would make two
-# builds of one release differ.
 gzip -9n "${folder}"/man/*.1
 
-# One entry, pointing at the release's notes, which nFPM writes as Debian's changelog and as the
-# RPM's. Lintian refuses a changelog line over 80 characters and the link spends 53 of them before
-# the version, so the version is said once, in the link, which leaves room for any up to 16 long.
+# Lintian refuses a changelog line over 80 characters, so the version is said once, in the link.
 changed="$(date -u -d "@${SOURCE_DATE_EPOCH}" +%Y-%m-%dT%H:%M:%SZ)"
 cat > "${folder}/changelog.yml" << CHANGELOG
 - semver: ${version}-1
@@ -57,8 +47,7 @@ cat > "${folder}/changelog.yml" << CHANGELOG
     - note: "Notes: ${repository}/releases/tag/v${version}"
 CHANGELOG
 
-# Debian's machine-readable form. Apache-2.0 is among the licences every Debian system carries;
-# MIT is not, so its text is given in full, indented as the format asks.
+# Apache-2.0 is among the licences every Debian system carries. MIT is not, so its text is given.
 holder="$(grep -m1 '^Copyright (c) ' "${folder}/LICENSE-MIT")"
 mit="$(sed -e 's/^$/./' -e 's/^/ /' "${folder}/LICENSE-MIT")"
 cat > "${folder}/copyright" << COPYRIGHT

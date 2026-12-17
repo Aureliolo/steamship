@@ -1,9 +1,3 @@
-/*
- * One accent, cyan, means the thing you came for, and midnight blue carries everything else.
- * Archivo sets the prose and IBM Plex Mono every name you can type. Nothing else is set in mono,
- * so a monospaced word is always one you can type.
- */
-
 :root {
   color-scheme: dark;
 
@@ -16,7 +10,6 @@
   --ink: #eef4ff;
   --body: #c8d3e6;
   --muted: #8795ad;
-  /* The quietest text still meets WCAG AA's 4.5:1 on every ground it sits on. */
   --faint: #7886a0;
 
   --signal: #22d3ee;
@@ -27,10 +20,7 @@
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --gutter: clamp(20px, 4vw, 40px);
-  /*
-   * One width for every page and block. Never in `ch`, which resolves against each element's own
-   * font size, so a heading, the table beside it and the paragraph under it would stop apart.
-   */
+  /* Never `ch`, which resolves against each element's own font size. */
   --frame: 1160px;
 }
 
@@ -99,8 +89,6 @@ a:hover {
   outline-offset: 2px;
 }
 
-/* ------------------------------------------------------------------ chrome */
-
 .top {
   border-bottom: 1px solid var(--rule);
 }
@@ -127,11 +115,6 @@ a:hover {
   text-decoration: none;
 }
 
-/*
- * The ship steamship draws at a terminal, from the same lines, in the signal: the one element
- * that stands for the project itself. Never wrapped, since a drawing made of characters falls
- * apart when its lines break.
- */
 .wordmark .ship {
   margin: 0;
   padding: 0;
@@ -175,7 +158,6 @@ a:hover {
   font-weight: 500;
 }
 
-/* The two that leave the site, kept together and marked as leaving it. */
 .links .off {
   width: 1px;
   height: 15px;
@@ -216,8 +198,6 @@ main {
     flex-wrap: wrap;
   }
 }
-
-/* ------------------------------------------------------------------ prose */
 
 h1,
 h2,
@@ -303,8 +283,6 @@ blockquote {
   color: var(--muted);
 }
 
-/* ------------------------------------------------------------------ code */
-
 code {
   font-family: var(--mono);
   font-size: 0.875em;
@@ -313,24 +291,14 @@ code {
   border: 1px solid var(--rule-soft);
   border-radius: 3px;
   padding: 0.08em 0.34em;
-  /*
-   * Never broken across lines. A flag or a path split in the middle of a word reads as two
-   * different things, and in a narrow table cell every one of them was being split. A cell too
-   * narrow for its content is the table's problem to solve, not the word's.
-   */
   white-space: nowrap;
 }
 
-/*
- * A code block is a figure, with the caption the fence's info string carries. Browsers indent a
- * figure by 40px of their own, which put every block on the site one step to the right of the
- * prose above it.
- */
+/* Browsers indent a figure by 40px of their own. */
 figure {
   margin: 0 0 18px;
 }
 
-/* Every small label that names what is under it shares this one rule. */
 figcaption,
 th,
 .card .kicker,
@@ -362,26 +330,14 @@ figure > pre {
 
 pre code {
   font-size: 13px;
-  /*
-   * Tight, because a diagram drawn out of characters only reads as one when the lines are close
-   * enough for its verticals to join up. At the 1.62 prose uses, a tree came apart into a column
-   * of loose pipes with daylight between them.
-   */
   line-height: 1.4;
   background: none;
   border: 0;
   padding: 0;
   color: var(--body);
-  /*
-   * Wrapped, never scrolled. A block that slides sideways hides half of itself behind a gesture
-   * nobody makes, and on a phone every block would be one. The documents are written to fit the
-   * column instead, so this is the guard rather than the everyday behaviour.
-   */
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
-/* ------------------------------------------------------------------ tables */
 
 .scroll {
   overflow-x: auto;
@@ -412,12 +368,7 @@ th:last-child {
   padding-right: 0;
 }
 
-/* ------------------------------------------------------------------ the flow */
-
-/*
- * Drawn in elements, not ASCII art: box-drawing glyphs are missing from the mono face, and
- * verticals cannot join across the line height code is set at.
- */
+/* Box-drawing glyphs are missing from the mono face, and verticals cannot join across its line height. */
 .flow {
   display: flex;
   flex-direction: column;
@@ -437,7 +388,6 @@ code.cmd {
   border-color: color-mix(in srgb, var(--signal) 45%, transparent);
 }
 
-/* The stem out of the command, and the one into the line at the end. */
 .flow .start::after,
 .flow .end::before {
   content: "";
@@ -454,11 +404,9 @@ code.cmd {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 14px;
-  /* The stem zone above and below, inside the box, so the bars have somewhere to sit. */
   padding: 24px 0;
 }
 
-/* The two bars, drawn centre to centre of the outer lanes rather than edge to edge. */
 .flow .fan::before,
 .flow .fan::after {
   content: "";
@@ -485,7 +433,6 @@ code.cmd {
   padding: 14px 16px;
 }
 
-/* Each lane's own stem, up to the first bar and down to the second. */
 .flow .lane::before,
 .flow .lane::after {
   content: "";
@@ -530,7 +477,6 @@ code.cmd {
     gap: 24px;
   }
 
-  /* Stacked, the bars have nothing to span and each lane hangs off the one above it. */
   .flow .fan::before,
   .flow .fan::after,
   .flow .lane:first-child::before,
@@ -547,8 +493,6 @@ code.cmd {
     display: none;
   }
 }
-
-/* ------------------------------------------------------------------ the tool reference */
 
 .tool {
   margin: 0 0 34px;
@@ -649,12 +593,6 @@ summary:hover {
   }
 }
 
-/*
- * The front page. A statement, the two ways in, and three cards that route you onward. Same
- * width as every other page, because it is the same site; what differs is that this one is
- * looked at rather than read, so it opens on a hero instead of a heading.
- */
-
 .home main {
   padding: 0 var(--gutter) 64px;
 }
@@ -716,7 +654,6 @@ summary:hover {
   margin-bottom: 9px;
 }
 
-/* A heading under the page's own, so the outline runs h1, h2 with nothing skipped; set small. */
 .card h2 {
   margin: 0 0 7px;
   padding-bottom: 0;
@@ -741,11 +678,7 @@ summary:hover {
   text-decoration: none;
 }
 
-/*
- * The escape rather than the character. A literal arrow here was mangled into a control byte by
- * a tool that wrote this file once already, and it rendered as a tofu box on the live site for
- * as long as nobody looked; an escape is plain ASCII and cannot be damaged that way.
- */
+/* An escape rather than the arrow, which some tools mangle into a control byte. */
 .card .go::after {
   content: " \2192";
 }
@@ -761,11 +694,7 @@ summary:hover {
   margin: 0;
 }
 
-/*
- * The install picker: radio inputs, sibling selectors, no script. The inputs sit before the chips
- * and the panels so that a :checked sibling selector can reach both, and are taken out of the flow
- * rather than hidden, because display:none takes them out of the keyboard order with it.
- */
+/* Taken out of the flow rather than hidden: display:none drops them from the keyboard order. */
 
 .picker {
   border: 1px solid var(--rule);
@@ -807,11 +736,6 @@ summary:hover {
   padding: 16px;
 }
 
-/*
- * The same code block as everywhere else, in the accent: this one is the command the reader came
- * for, which is what the accent is reserved for. Everything about its shape stays shared, so it
- * reads as the same object emphasised rather than as a second kind of code block.
- */
 .picker .panel pre {
   margin: 0 0 10px;
 }

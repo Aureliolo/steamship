@@ -1,8 +1,3 @@
-//! What steamcmd says while it logs in and when a run fails, read into what steamship shows.
-//!
-//! Only the lines matched here keep steamcmd's wording: while it logs in, anything else is passed
-//! on as it is, and a failed run's other lines are left out.
-
 use crate::run;
 use crate::terminal::Event;
 
@@ -18,7 +13,6 @@ pub enum Step {
     Quiet,
 }
 
-/// One of them names the account, which steamship never prints.
 const CHATTER: [&str; 15] = [
     "Redirecting stderr",
     "Logging directory",
@@ -78,8 +72,6 @@ fn line_step(line: &str) -> Step {
     }
 }
 
-/// The reason in a line where steamcmd says the login failed: `FAILED (reason)` or, as it says
-/// for a wrong password, `ERROR (reason)`.
 #[must_use]
 pub fn refusal(line: &str) -> Option<&str> {
     ["FAILED (", "ERROR ("].iter().find_map(|marker| {
@@ -88,15 +80,10 @@ pub fn refusal(line: &str) -> Option<&str> {
     })
 }
 
-/// steamcmd prints this in place of a refusal when it never reached Steam.
 pub const NO_CONNECTION: &str = "No Connection";
 
 const NO_REASON: &str = "Steam refused the saved login";
 
-/// The reason is taken from the line, which names the account.
-///
-/// A missing saved login is a refusal here. `step` treats the same words as chatter because a run
-/// that asks for a password carries on to the prompt.
 #[must_use]
 pub fn refused_login(console: &str) -> Option<String> {
     console.lines().find_map(|line| {
@@ -122,7 +109,6 @@ pub fn limited(reason: &str) -> bool {
         .any(|said| reason.eq_ignore_ascii_case(said))
 }
 
-/// Also whether logging in again is the advice: it is not when Steam is limiting attempts.
 #[must_use]
 pub fn saved_login_words(reason: &str) -> (String, bool) {
     if limited(reason) {
@@ -144,7 +130,6 @@ pub fn saved_login_words(reason: &str) -> (String, bool) {
     }
 }
 
-/// A refusal in words for the person who typed the password, where steamcmd's own are terse.
 #[must_use]
 pub fn explain(reason: &str) -> String {
     let known = [
@@ -194,7 +179,6 @@ pub fn judge_login(code: Option<i32>, console: &str) -> Login {
     )
 }
 
-/// First of all comes what told steamship to stop it, if anything did.
 #[must_use]
 pub fn reasons(code: Option<i32>, console: &str, log: Option<&str>) -> Vec<String> {
     reasons_with(
@@ -251,7 +235,6 @@ fn errors(console: &str, log: Option<&str>) -> Vec<String> {
     found
 }
 
-/// Error 38 is ENOSYS, which Docker's default seccomp filter answers the 32-bit socket call with.
 fn no_socket(said: &str) -> String {
     if said.ends_with("(38)") {
         "steamcmd could not open a network socket. In a Docker container, the default seccomp \
@@ -277,7 +260,6 @@ mod tests {
             .collect()
     }
 
-    /// A real login with the Steam Mobile app, as steamcmd wrote it, the account renamed.
     const APPROVED: &[u8] = b"Redirecting stderr to 'C:\\steamship\\steamcmd\\logs\\stderr.txt'\r\n\
         Logging directory: 'C:\\steamship\\steamcmd/logs'\r\n\
         Steam Console Client (c) Valve Corporation - version 1788292693\r\n\
@@ -327,8 +309,6 @@ mod tests {
 
     #[test]
     fn a_folder_named_like_a_refusal_is_not_a_refused_login() {
-        // steamcmd's own words for the log folder, as in `APPROVED`, with only the folder's name
-        // changed to what a user could have chosen.
         for named in ["FAILED (old)", "ERROR (old)"] {
             let line = format!("Logging directory: 'C:\\steamship\\{named}/logs'\r\n");
             assert_eq!(refused_login(&line), None, "{line}");
