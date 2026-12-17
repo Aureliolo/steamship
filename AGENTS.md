@@ -127,6 +127,7 @@ Leave those to CI rather than running them locally. Links to other sites are che
 
 ## Commits
 
-A commit message is one capitalised sentence in the imperative, with no prefix. It says what the
-change does, such as "Count the drift an achievements check finds". `main` takes signed commits
-only. Pull requests are squash-merged.
+A commit subject follows Conventional Commits, `type(scope): what the change does` in the
+imperative, such as "feat(achievements): count the drift a check finds". The type is one of feat,
+fix, docs, style, refactor, perf, test, build, ci, chore or revert. A pull request's title is the
+same, since pull requests are squash-merged. `main` takes signed commits only.

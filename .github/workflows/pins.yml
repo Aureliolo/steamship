@@ -136,7 +136,7 @@ jobs:
               variables: {input: {
                 branch: {repositoryNameWithOwner: $repository, branchName: $branch},
                 expectedHeadOid: $head,
-                message: {headline: "Finish the pin raise"},
+                message: {headline: "chore(deps): finish the pin raise"},
                 fileChanges: {additions: $additions}
               }}
             }' > commit.json
