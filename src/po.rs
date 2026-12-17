@@ -1,5 +1,10 @@
 use std::mem;
 
+#[must_use]
+pub fn for_steam(text: &str) -> String {
+    text.replace('\u{200b}', "")
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     pub context: Option<String>,
@@ -238,7 +243,7 @@ fn finish(pending: Pending, catalogue: &mut Catalogue) -> Result<(), String> {
     catalogue.entries.push(Entry {
         context: pending.context,
         id,
-        text,
+        text: for_steam(&text),
         fuzzy: pending.fuzzy,
     });
     Ok(())
@@ -424,6 +429,12 @@ mod tests {
         let catalogue =
             read("#, fuzzy\n#, fuzzy, c-format\n#, no-wrap\nmsgid \"a\"\nmsgstr \"b\"\n").unwrap();
         assert!(catalogue.entries.first().unwrap().fuzzy);
+    }
+
+    #[test]
+    fn zero_width_spaces_are_dropped_from_every_text() {
+        let read = read("msgid \"Hi\"\nmsgstr \"\u{3053}\u{200b}\u{3093}\"\n").unwrap();
+        assert_eq!(read.entries.first().unwrap().text, "\u{3053}\u{3093}");
     }
 
     #[test]

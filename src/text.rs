@@ -1759,6 +1759,35 @@ msgstr "Die Erlenhexe"
     }
 
     #[test]
+    fn zero_width_spaces_in_a_catalogue_reach_no_file() {
+        let english = English {
+            store: Some(
+                store(r#"{"itemid": 1000090, "blocks": [{"kind": "short", "text": "A mill."}]}"#)
+                    .unwrap(),
+            ),
+            workshop: Some(Workshop {
+                title: "Harbours".to_owned(),
+                description: "Made by players.".to_owned(),
+            }),
+            presence: Some(presence(PRESENCE_SOURCE, &records()).unwrap()),
+            achievements: Vec::new(),
+        };
+        let strings = format!(
+            "{GERMAN}msgctxt \"store page\"\nmsgid \"A mill.\"\nmsgstr \"Eine M\u{fc}hle.\"\n\n\
+             msgctxt \"steam workshop\"\nmsgid \"Harbours\"\nmsgstr \"H\u{e4}fen\"\n\n\
+             msgctxt \"steam workshop\"\nmsgid \"Made by players.\"\nmsgstr \"Gemacht.\"\n"
+        );
+        let hinted = strings
+            .replace("msgstr \"", "msgstr \"\u{200b}")
+            .replace("msgstr \"\u{200b}\"", "msgstr \"\"");
+        let plain = written(&english, &[german(&strings)]).unwrap();
+        let files = written(&english, &[german(&hinted)]).unwrap();
+        assert_eq!(files, plain);
+        assert!(files.len() >= 4, "{files:?}");
+        assert!(files.iter().all(|(_, text)| !text.contains('\u{200b}')));
+    }
+
+    #[test]
     fn a_translation_that_breaks_a_field_is_refused_naming_its_file() {
         let english = English {
             presence: Some(presence(PRESENCE_SOURCE, &records()).unwrap()),
