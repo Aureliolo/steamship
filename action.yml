@@ -135,7 +135,8 @@ runs:
           --signer-workflow Aureliolo/steamship/.github/workflows/release-build.yml \
           --source-ref "refs/tags/v${version}" --deny-self-hosted-runners > /dev/null
         if [[ "${extension}" == zip ]]; then
-          unzip -q -o "${folder}/${name}.zip" -d "${folder}"
+          # Windows' own tar reads a zip, and unzip is missing from some of GitHub's Windows images.
+          "${SYSTEMROOT:?}/System32/tar.exe" -xf "${folder}/${name}.zip" -C "${folder}"
           program="${folder}/${name}/steamship.exe"
         else
           tar -xzf "${folder}/${name}.tar.gz" -C "${folder}"
