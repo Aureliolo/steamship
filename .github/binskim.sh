@@ -3,8 +3,8 @@
 set -euo pipefail
 
 # renovate: datasource=nuget depName=Microsoft.CodeAnalysis.BinSkim
-version=4.4.9.14
-sha256=ea2f48ed02e6d7ff569614d0895b80c2669fbc261c8b386639de551af049bcf4
+version=4.4.9.15
+sha256=6bad489d5878486559556a8dbea39cb5099a4421ce7bfe5e7771337de59f5991
 
 if [[ $# -ne 1 ]]; then
   echo "usage: bash $0 <folder to unpack into>" >&2
