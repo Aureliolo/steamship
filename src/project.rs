@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions};
 use std::io;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 use std::{env, process};
 
@@ -963,7 +964,12 @@ fn native(path: &Path) -> PathBuf {
 /// # Errors
 /// When no file can be made in the temporary folder, or its time read.
 pub fn written_now() -> io::Result<SystemTime> {
-    let marker = env::temp_dir().join(format!("steamship-build-{}", process::id()));
+    static MARKERS: AtomicU64 = AtomicU64::new(0);
+    let marker = env::temp_dir().join(format!(
+        "steamship-build-{}-{}",
+        process::id(),
+        MARKERS.fetch_add(1, Ordering::Relaxed)
+    ));
     drop(
         OpenOptions::new()
             .write(true)
@@ -1138,6 +1144,7 @@ fn in_repository(root: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::iter;
     use std::thread;
     use std::time::Duration;
 
@@ -1768,6 +1775,21 @@ mod tests {
         let _: u64 = fs::copy(&source, &copy).unwrap();
         assert!(native::changed(&source).unwrap() < since);
         assert!(native::changed(&copy).unwrap() >= since);
+    }
+
+    #[test]
+    fn markers_made_at_once_on_several_threads_all_tell_the_time() {
+        thread::scope(|scope| {
+            let mut threads = Vec::new();
+            for _ in 0..8_u8 {
+                threads.push(scope.spawn(|| {
+                    iter::repeat_with(written_now)
+                        .take(50)
+                        .all(|now| now.is_ok())
+                }));
+            }
+            assert!(threads.into_iter().all(|thread| thread.join().unwrap()));
+        });
     }
 
     #[test]
