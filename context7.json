@@ -1,0 +1,15 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "steamship",
+  "description": "Uploads game builds to Steam with Valve's steamcmd, from your machine or CI: steamcmd pinned and verified, scripts checked before anything is sent, a clear result, and no password kept.",
+  "folders": [
+    "docs"
+  ],
+  "rules": [
+    "Log in with `steamship login`, which asks for the password and Steam Guard code. Never put a password, Steam Guard code or login token in a command, a script or a log.",
+    "Build scripts are Valve's own app_build and depot_build VDF files. Without them, `steamship init <app id>` writes a starting set.",
+    "Run `steamship check` on the app build script and `steamship upload --dry-run` before the first real upload.",
+    "For GitHub Actions, run `steamship ci` once on your own machine after `steamship login`. It stores the login as the secret STEAMSHIP_LOGIN, which the Aureliolo/steamship action takes as its `login` input.",
+    "Exit code 3 means the saved login expired: run `steamship login` again. Exit code 6 means Steam is limiting logins: wait and run again, without a new login."
+  ]
+}
