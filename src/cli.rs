@@ -479,16 +479,17 @@ pub enum Command {
     /// `workshop/<language>.json` is the Workshop page's title and description, from
     /// `workshop_english.json`.
     ///
-    /// `news/<post>/<language>.json` is a news post's title, subtitle, summary and body, from
-    /// `news/<post>_english.json`, to paste into Steam's event editor.
+    /// `news/<post>.csv` is a news post in every language, from `news/<post>_english.json`. Steam's
+    /// event editor imports it whole.
     ///
     /// `rich_presence_<language>.vdf` comes from `presence_english.json`, or else from a
     /// `rich_presence_english.vdf` kept by hand. `rich-presence` sends it.
     ///
     /// A catalogue translates the English under the context `store page`, `steam workshop`,
-    /// `steam news` or `rich presence`. Anything it leaves untranslated or marks fuzzy is refused, and then nothing
-    /// is written. The same goes for a short description past the 300 characters the store page
-    /// shows, or a Workshop description past the 200 it takes. A file of these kinds that would no
+    /// `steam news` or `rich presence`. Anything it leaves untranslated or marks fuzzy is refused,
+    /// and then nothing is written. The same goes for a short description past the 300 characters
+    /// the store page shows, a Workshop description past the 200 it takes, or a news post's title
+    /// past 80, subtitle past 120 or summary past 180. A file of these kinds that would no
     /// longer be written is removed.
     Text(Text),
     /// Set an uploaded build live on a branch.

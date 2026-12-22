@@ -303,8 +303,7 @@ pub(crate) fn text_english(game: &Project, folder: &Path) -> Result<text::Englis
             .map(|(path, given)| text::presence_english(&given).map_err(|why| refused(&path, &why)))
             .transpose()?,
     };
-    let (posts, _) = listed(&folder.join(text::NEWS_FOLDER))?;
-    for file in posts {
+    for file in listed(&folder.join(text::NEWS_FOLDER))? {
         let Some(post) = file
             .strip_suffix(text::NEWS_ENGLISH)
             .filter(|post| !post.is_empty())
@@ -364,7 +363,7 @@ fn text_records(game: &Project) -> Result<Vec<serde_json::Value>, ExitCode> {
 
 fn text_kept(folder: &Path, english: &text::English) -> Result<Vec<String>, ExitCode> {
     let names = |within: &Path, wanted: &dyn Fn(&str) -> bool| -> Result<Vec<String>, ExitCode> {
-        let (mut files, _) = listed(within)?;
+        let mut files = listed(within)?;
         files.retain(|name| wanted(name));
         Ok(files)
     };
@@ -383,57 +382,43 @@ fn text_kept(folder: &Path, english: &text::English) -> Result<Vec<String>, Exit
             || (english.store.is_some()
                 && [text::DISCLOSURE, text::BASIC_INFO, text::SCREENSHOTS].contains(&name))
     })?;
-    for (within, given) in [
-        (text::STORE_FOLDER, english.store.is_some()),
-        (text::WORKSHOP_FOLDER, english.workshop.is_some()),
+    for (within, wanted, given) in [
+        (text::STORE_FOLDER, "json", english.store.is_some()),
+        (text::WORKSHOP_FOLDER, "json", english.workshop.is_some()),
+        (text::NEWS_FOLDER, "csv", !english.news.is_empty()),
     ] {
         if !given {
             continue;
         }
         kept.extend(
-            names(&folder.join(within), &|name| extended(name, "json"))?
+            names(&folder.join(within), &|name| extended(name, wanted))?
                 .into_iter()
                 .map(|name| format!("{within}/{name}")),
         );
-    }
-    if !english.news.is_empty() {
-        let news = folder.join(text::NEWS_FOLDER);
-        let (_, posts) = listed(&news)?;
-        for post in posts {
-            kept.extend(
-                names(&news.join(&post), &|name| extended(name, "json"))?
-                    .into_iter()
-                    .map(|name| format!("{}/{post}/{name}", text::NEWS_FOLDER)),
-            );
-        }
     }
     kept.sort();
     Ok(kept)
 }
 
-fn listed(within: &Path) -> Result<(Vec<String>, Vec<String>), ExitCode> {
+fn listed(within: &Path) -> Result<Vec<String>, ExitCode> {
     let failed = |error: &io::Error| fail(&format!("{}: {error}", within.display()), FAILED);
-    let mut files = Vec::new();
-    let mut folders = Vec::new();
     let entries = match fs::read_dir(within) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok((files, folders)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(failed(&error)),
     };
+    let mut files = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|error| failed(&error))?;
         let is_dir = entry.file_type().map_err(|error| failed(&error))?.is_dir();
-        if let Ok(name) = entry.file_name().into_string() {
-            if is_dir {
-                folders.push(name);
-            } else {
-                files.push(name);
-            }
+        if let Ok(name) = entry.file_name().into_string()
+            && !is_dir
+        {
+            files.push(name);
         }
     }
     files.sort();
-    folders.sort();
-    Ok((files, folders))
+    Ok(files)
 }
 
 fn text_next(files: &[(String, String)]) {
@@ -506,8 +491,9 @@ fn text_next(files: &[(String, String)]) {
         show::field(
             "next",
             &format!(
-                "paste each file in {} into its post in Steam's event editor, one language at a \
-                 time",
+                "import each {} file in {} into its post in Steam's event editor, which takes \
+                 every language at once. Then save the post",
+                text::NEWS_WRITTEN,
                 text::NEWS_FOLDER
             ),
         );
