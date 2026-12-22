@@ -164,7 +164,8 @@ open a pull request on a repository its owner is not a member of. `wingetcreate`
 because its newest release cannot read the manifest schema `.github/packages.sh` writes.
 
 `.github/packages.sh` writes the manifests whole, one installer for each Windows archive. They are
-not raised with `wingetcreate update`, which keeps only the installers the last version had. The
+not raised with `wingetcreate update`, which keeps only the installers the last version had. They
+carry the day the release was published and the changes its page lists, without the install steps. The
 first version is submitted by hand, once, for a moderator to review.
 
 ### Setting up the token

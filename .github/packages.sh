@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
-#   .github/packages.sh <version> <folder with the .sha256 files> <folder to write into>
+#   .github/packages.sh <version> <folder with the .sha256 files> <folder to write into> [<release's JSON>]
+# The JSON is what `gh release view --json body,publishedAt` prints. It gives the winget manifests
+# their release date and notes.
 set -euo pipefail
 
-if [[ $# -ne 3 ]]; then
-  echo "usage: $0 <version> <folder with the .sha256 files> <folder to write into>" >&2
+if [[ $# -lt 3 || $# -gt 4 ]]; then
+  echo "usage: $0 <version> <folder with the .sha256 files> <folder to write into> [<release's JSON>]" >&2
   exit 2
 fi
 version="$1"
 sums="$2"
 out="$3"
+release="${4:-}"
 
 if [[ ! "${version}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
   echo "${version} is not a version of three numbers." >&2
@@ -48,6 +51,30 @@ macos_intel="$(hash_of "${macos_intel_archive}")"
 linux="$(hash_of "${linux_archive}")"
 windows="$(hash_of "${windows_archive}")"
 windows_arm="$(hash_of "${windows_arm_archive}")"
+
+release_date=""
+release_notes=""
+if [[ -n "${release}" ]]; then
+  released="$(jq --binary -r '.publishedAt // "" | split("T")[0] // ""' "${release}")"
+  if [[ ! "${released}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+    echo "${release} does not say when ${version} was published." >&2
+    exit 1
+  fi
+  # winget refuses release notes of more than 10,000 characters.
+  changes="$(jq --binary -r '
+    (.body | gsub("\r"; "") | split("\n## Changes\n")[1] // "" | split("\n## ")[0] // "" | split("\n")
+      | map(select(startswith("- ")) | gsub("[\\p{Cc}\\p{Zl}\\p{Zp}]"; " ") | "  " + .)) as $lines
+    | reduce $lines[] as $line ({kept: [], size: 0};
+        .size += ($line | length) + 1 | if .size <= 9900 then .kept += [$line] else . end)
+    | .kept + (if .size > 9900 then ["  - The rest is on the release page."] else [] end)
+    | .[]' "${release}")"
+  if [[ -z "${changes}" ]]; then
+    echo "${release} lists no changes under a Changes heading." >&2
+    exit 1
+  fi
+  release_date=$'\n'"ReleaseDate: ${released}"
+  release_notes=$'\n'"ReleaseNotes: |-"$'\n'"${changes}"
+fi
 
 mkdir -p "${out}/Formula" "${out}/bucket" "${out}/winget"
 
@@ -155,7 +182,7 @@ cat > "${out}/winget/Aureliolo.steamship.installer.yaml" << INSTALLER
 PackageIdentifier: Aureliolo.steamship
 PackageVersion: ${version}
 InstallerType: zip
-NestedInstallerType: portable
+NestedInstallerType: portable${release_date}
 Installers:
 ${x64_installer}
 ${arm64_installer}
@@ -184,7 +211,7 @@ Tags:
 - steam
 - steamcmd
 - steamworks
-- upload
+- upload${release_notes}
 ReleaseNotesUrl: ${repository}/releases/tag/v${version}
 ManifestType: defaultLocale
 ManifestVersion: ${manifest_version}
