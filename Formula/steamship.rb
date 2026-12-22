@@ -6,19 +6,19 @@ class Steamship < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/Aureliolo/steamship/releases/download/v1.1.0/steamship-1.1.0-aarch64-apple-darwin.tar.gz"
-      sha256 "765c5efc8302a6e0a6a0a4b4f15d00d63433d02b7ec5be54596eb4f56fee897d"
+      url "https://github.com/Aureliolo/steamship/releases/download/v1.2.0/steamship-1.2.0-aarch64-apple-darwin.tar.gz"
+      sha256 "30a54999da7300a685e7e5ad7948a855da11a3c20730d21e515870e9f49b4af6"
     end
     on_intel do
-      url "https://github.com/Aureliolo/steamship/releases/download/v1.1.0/steamship-1.1.0-x86_64-apple-darwin.tar.gz"
-      sha256 "9e8608b7b686ae606436600e7796f0b0817aed04547f2cb45fb8f3abcf697984"
+      url "https://github.com/Aureliolo/steamship/releases/download/v1.2.0/steamship-1.2.0-x86_64-apple-darwin.tar.gz"
+      sha256 "517c116a25b5284ad74945ca11e1b7fc99fd58abdcaa34fa766e340734adcbfc"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/Aureliolo/steamship/releases/download/v1.1.0/steamship-1.1.0-x86_64-linux-musl.tar.gz"
-      sha256 "baf0ba27f17bbb04f08e76c7854d0f2642209e647f1dc7630454735f85fb85a2"
+      url "https://github.com/Aureliolo/steamship/releases/download/v1.2.0/steamship-1.2.0-x86_64-linux-musl.tar.gz"
+      sha256 "ec678955bd66dab2103b3c60bf9c760e84530e8335a0929b5ec1ec790a0690e1"
     end
   end
 
