@@ -208,6 +208,123 @@ fn a_game_s_rich_presence_names_each_of_its_records_of_a_type_in_every_language(
     assert!(refusal.contains("bishops.json: "), "{refusal}");
 }
 
+#[test]
+fn a_news_post_is_written_in_every_language_and_a_changed_line_is_found() {
+    let (_temp, root) = pushed_game(None);
+    let news = root.join("steam/news");
+    fs::create_dir_all(&news).unwrap();
+    fs::write(news.join("notes.md"), "kept").unwrap();
+    fs::write(news.join("gone.csv"), "").unwrap();
+    let post = news.join("launch_english.json");
+    let english = r#"{"title": "Open", "subtitle": "Out now", "summary": "Come in.",
+        "body": [{"kind": "heading", "text": "A mill"},
+                 {"kind": "paragraph", "text": "It \"grinds\", daily."},
+                 {"kind": "item", "text": "Three stones"},
+                 {"kind": "item", "text": "One wheel"}]}"#;
+    fs::write(&post, english).unwrap();
+    let locale = root.join("game/locale/de.po");
+    let mut german = fs::read_to_string(&locale).unwrap();
+    german
+        .push_str("\nmsgctxt \"rich presence\"\nmsgid \"At the menu\"\nmsgstr \"Im Men\u{fc}\"\n");
+    for (id, text) in [
+        ("Open", "Ge\u{f6}ffnet"),
+        ("Out now", "Jetzt da"),
+        ("Come in.", "Herein."),
+        ("A mill", "Eine M\u{fc}hle"),
+        ("It \\\"grinds\\\", daily.", "Das Rad mahlt."),
+        ("Three stones", "Drei Steine"),
+        ("One wheel", "Das Rad"),
+    ] {
+        german.extend([
+            "\nmsgctxt \"steam news\"\nmsgid \"",
+            id,
+            "\"\nmsgstr \"",
+            text,
+            "\"\n",
+        ]);
+    }
+    fs::write(&locale, &german).unwrap();
+
+    let (code, wrote, why) = in_game(&root, &["text"]);
+    assert_eq!(code, Some(0_i32), "{why}");
+    for line in [
+        "  wrote     news/launch.csv\n",
+        "  removed   news/gone.csv\n",
+        "  next      import each .csv file in news into its post",
+    ] {
+        assert!(wrote.contains(line), "{line:?} in {wrote}");
+    }
+    assert_eq!(
+        fs::read_to_string(news.join("launch.csv")).unwrap(),
+        "language,title,subtitle,summary,body\n\
+         english,Open,Out now,Come in.,\"[h2]A mill[/h2][p]It \"\"grinds\"\", daily.[/p]\
+         [list][*][p]Three stones[/p][/*][*][p]One wheel[/p][/*][/list]\"\n\
+         german,Ge\u{f6}ffnet,Jetzt da,Herein.,[h2]Eine M\u{fc}hle[/h2][p]Das Rad mahlt.[/p]\
+         [list][*][p]Drei Steine[/p][/*][*][p]Das Rad[/p][/*][/list]\n"
+    );
+    assert!(news.join("notes.md").exists());
+
+    let (template, lines, failed) = in_game(&root, &["text", "--template"]);
+    assert_eq!(template, Some(0_i32), "{failed}");
+    for (note, most, id) in [
+        ("The title of a news post", 80_u32, "Open"),
+        ("The subtitle of a news post", 120_u32, "Out now"),
+        ("The summary of a news post", 180_u32, "Come in."),
+    ] {
+        let line = format!("#, max-length:{most}\nmsgctxt \"steam news\"\nmsgid \"{id}\"\n");
+        let (above, _) = lines.split_once(&line).unwrap();
+        let (_, described) = above.rsplit_once("\n\n").unwrap();
+        assert!(described.contains(note), "{note:?} in {described}");
+    }
+
+    fs::write(&post, english.replace("Three stones", "Two stones")).unwrap();
+    let (stale, _, differs) = in_game(&root, &["text", "--unchanged", "--allow-untranslated"]);
+    assert_eq!(stale, Some(2_i32), "{differs}");
+    assert!(
+        differs.contains("news/launch.csv differs from what the files make"),
+        "{differs}"
+    );
+
+    fs::write(&post, english).unwrap();
+    fs::write(&locale, german.replace("Jetzt da", &"n".repeat(121))).unwrap();
+    let (long, _, shorten) = in_game(&root, &["text"]);
+    assert_eq!(long, Some(2_i32), "{shorten}");
+    assert!(
+        shorten.contains("is 121 characters in german, past the 120 Steam shows"),
+        "{shorten}"
+    );
+
+    for (given, message) in [
+        (r#"{"body": []}"#, "there is no \"title\" text"),
+        (r#"{"title": "Open"}"#, "there is no \"body\" list"),
+        (r#"{"title": "Open", "body": []}"#, "\"body\" is empty"),
+        (
+            r#"{"title": "Open", "summary": "", "body": [{"kind": "item", "text": "A."}]}"#,
+            "\"summary\" is empty or not a text",
+        ),
+        (
+            r#"{"title": "Open", "date": "now"}"#,
+            "\"date\" is none of title",
+        ),
+        (
+            r#"{"title": "Open", "body": [{"kind": "short", "text": "A."}]}"#,
+            "block 1 is none of heading, paragraph and item",
+        ),
+        (
+            &format!(
+                r#"{{"title": "{}", "body": [{{"kind": "item", "text": "A."}}]}}"#,
+                "n".repeat(81)
+            ),
+            "\"title\" is 81 characters, past the 80 Steam's event editor takes",
+        ),
+    ] {
+        fs::write(&post, given).unwrap();
+        let (refused, _, refusal) = in_game(&root, &["text"]);
+        assert_eq!(refused, Some(2_i32), "{given}");
+        assert!(refusal.contains(message), "{message:?} in {refusal}");
+    }
+}
+
 fn store_details(minimum: &str, recommended: &str) -> String {
     let list = |title: &str, line: &str| {
         format!(
@@ -563,9 +680,9 @@ fn a_game_with_no_english_for_steam_s_text_is_told_so_and_has_nothing_written_or
     assert_eq!(code, Some(0_i32), "{why}");
     let all = format!("{said}{why}");
     for line in [
-        "there is no store_english.json, workshop_english.json, presence_english.json or \
-         rich_presence_english.vdf beside the build scripts, so there is no English to write \
-         from",
+        "there is no store_english.json, workshop_english.json, presence_english.json, \
+         rich_presence_english.vdf or news/<post>_english.json beside the build scripts, so there \
+         is no English to write from",
         " holds none of the game's text\n",
     ] {
         assert!(all.contains(line), "{line:?} in {all}");
@@ -584,8 +701,8 @@ fn a_game_with_no_english_for_steam_s_text_is_told_so_and_has_nothing_written_or
 const TEMPLATE: &str = concat!(
     "# The Steam text of a game, for its translation template, by steamship: the store page ",
     "under \"store page\",\n",
-    "# the Workshop page under \"steam workshop\", rich presence under \"rich presence\" and\n",
-    "# the achievements under \"steam achievements\".\n",
+    "# the Workshop page under \"steam workshop\", rich presence under \"rich presence\", news\n",
+    "# posts under \"steam news\" and the achievements under \"steam achievements\".\n",
     "msgid \"\"\nmsgstr \"\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\n",
     "#. What Steam shows the player's friends. Keep every {field}, which Steam fills with a ",
     "value, and every {#Token_{field}} whole, which Steam fills with that token's own line.\n",

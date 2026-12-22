@@ -3,6 +3,7 @@ use std::iter;
 use serde_json::{Map, Value as Json};
 
 use crate::achievements::{self, Catalogued, Listed};
+use crate::editor;
 use crate::po;
 use crate::presence;
 use crate::show;
@@ -18,6 +19,9 @@ pub const BASIC_INFO: &str = "basic_info.json";
 pub const SCREENSHOTS: &str = "screenshots.json";
 pub const STORE_FOLDER: &str = "store";
 pub const WORKSHOP_FOLDER: &str = "workshop";
+pub const NEWS_FOLDER: &str = "news";
+pub const NEWS_ENGLISH: &str = "_english.json";
+pub const NEWS_WRITTEN: &str = ".csv";
 
 const STORE_CONTEXT: &str = "store page";
 const REQUIREMENT: &str = "app[content][sysreqs][";
@@ -25,8 +29,12 @@ const ALT_TEXT: &str = "app[assets][extra][";
 const RECOMMENDED: &str = "rec";
 const WORKSHOP_CONTEXT: &str = "steam workshop";
 const PRESENCE_CONTEXT: &str = "rich presence";
+const NEWS_CONTEXT: &str = "steam news";
 const SHORT_MOST: usize = 300;
 const WORKSHOP_DESCRIPTION_MOST: usize = 200;
+const NEWS_TITLE_MOST: usize = 80;
+const NEWS_SUBTITLE_MOST: usize = 120;
+const NEWS_SUMMARY_MOST: usize = 180;
 
 const STORE_NOTE: &str = "On the game's Steam store page. Plain prose, no markup.";
 const FIELD_NOTE: &str = "A line of the game's Steam store page outside its description, such \
@@ -45,12 +53,21 @@ const WORKSHOP_NOTE: &str = "On the game's Steam Workshop page, beside its pictu
 const PRESENCE_NOTE: &str = "What Steam shows the player's friends. Keep every {field}, which \
                              Steam fills with a value, and every {#Token_{field}} whole, which \
                              Steam fills with that token's own line.";
+const NEWS_TITLE_NOTE: &str = "The title of a news post about the game on Steam, a short \
+                               headline. Plain text.";
+const NEWS_SUBTITLE_NOTE: &str = "The subtitle of a news post about the game on Steam, under \
+                                  its title. Plain text.";
+const NEWS_SUMMARY_NOTE: &str = "The summary of a news post about the game on Steam, shown \
+                                 where the post is listed. Plain text.";
+const NEWS_NOTE: &str = "A heading, paragraph or list item of a news post about the game on \
+                         Steam. Prose, with any [markup] in square brackets kept as it is.";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct English {
     pub store: Option<Store>,
     pub workshop: Option<Workshop>,
     pub presence: Option<Presence>,
+    pub news: Vec<Post>,
     pub achievements: Vec<Entry>,
 }
 
@@ -79,6 +96,28 @@ pub enum Part {
 pub struct Workshop {
     pub title: String,
     pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Post {
+    pub name: String,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub summary: Option<String>,
+    pub body: Vec<Part>,
+}
+
+impl Post {
+    fn headlines(&self) -> Vec<(&'static str, &str, usize)> {
+        [
+            ("title", Some(&self.title), NEWS_TITLE_MOST),
+            ("subtitle", self.subtitle.as_ref(), NEWS_SUBTITLE_MOST),
+            ("summary", self.summary.as_ref(), NEWS_SUMMARY_MOST),
+        ]
+        .into_iter()
+        .filter_map(|(name, text, most)| Some((name, text?.as_str(), most)))
+        .collect()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -347,6 +386,64 @@ pub fn workshop(text: &str) -> Result<Workshop, String> {
 }
 
 /// # Errors
+/// When it is not a valid news post.
+pub fn post(name: &str, text: &str) -> Result<Post, String> {
+    let page = object(text, "an object holding \"title\" and \"body\"")?;
+    if let Some(other) = page
+        .keys()
+        .find(|key| !matches!(key.as_str(), "title" | "subtitle" | "summary" | "body"))
+    {
+        return Err(format!(
+            "\"{other}\" is none of title, subtitle, summary and body"
+        ));
+    }
+    let optional = |key: &str| match page.get(key) {
+        None => Ok(None),
+        Some(Json::String(given)) if !given.is_empty() => Ok(Some(given.clone())),
+        Some(_) => Err(format!(
+            "\"{key}\" is empty or not a text. Leave it out of a post with none"
+        )),
+    };
+    let Some(title) = optional("title")? else {
+        return Err("there is no \"title\" text".to_owned());
+    };
+    let Some(Json::Array(listed)) = page.get("body") else {
+        return Err("there is no \"body\" list".to_owned());
+    };
+    let mut body = Vec::with_capacity(listed.len());
+    for (index, given) in listed.iter().enumerate() {
+        let number = index.saturating_add(1);
+        let part = block(given, number)?;
+        if !matches!(part, Part::Heading(_) | Part::Paragraph(_) | Part::Item(_)) {
+            return Err(format!(
+                "block {number} is none of heading, paragraph and item, which a post's body takes"
+            ));
+        }
+        body.push(part);
+    }
+    if body.is_empty() {
+        return Err("\"body\" is empty".to_owned());
+    }
+    let post = Post {
+        name: name.to_owned(),
+        title,
+        subtitle: optional("subtitle")?,
+        summary: optional("summary")?,
+        body,
+    };
+    for (key, given, most) in post.headlines() {
+        let count = given.chars().count();
+        if count > most {
+            return Err(format!(
+                "\"{key}\" is {count} characters, past the {most} Steam's event editor takes. \
+                 Shorten it"
+            ));
+        }
+    }
+    Ok(post)
+}
+
+/// # Errors
 /// When it is not a valid rich presence object.
 pub fn presence(text: &str, records: &[Json]) -> Result<Presence, String> {
     let lines = object(text, "an object of tokens and their English")?;
@@ -548,6 +645,21 @@ pub fn entries(english: &English) -> Result<Vec<Entry>, Vec<String>> {
             add(PRESENCE_CONTEXT, &token.id, PRESENCE_NOTE, None);
         }
     }
+    for post in &english.news {
+        for (name, text, most) in post.headlines() {
+            let note = match name {
+                "title" => NEWS_TITLE_NOTE,
+                "subtitle" => NEWS_SUBTITLE_NOTE,
+                _ => NEWS_SUMMARY_NOTE,
+            };
+            add(NEWS_CONTEXT, text, note, Some(most));
+        }
+        for part in &post.body {
+            if let Part::Heading(text) | Part::Paragraph(text) | Part::Item(text) = part {
+                add(NEWS_CONTEXT, text, NEWS_NOTE, None);
+            }
+        }
+    }
     for entry in &english.achievements {
         add(&entry.context, &entry.english, &entry.note, entry.most);
     }
@@ -626,9 +738,10 @@ pub fn template(entries: &[Entry]) -> String {
         "# The Steam text of a game, for its translation template, by steamship: the store page \
          under \"store page\","
             .to_owned(),
-        "# the Workshop page under \"steam workshop\", rich presence under \"rich presence\" and"
+        "# the Workshop page under \"steam workshop\", rich presence under \"rich presence\", news"
             .to_owned(),
-        "# the achievements under \"steam achievements\".".to_owned(),
+        "# posts under \"steam news\" and the achievements under \"steam achievements\"."
+            .to_owned(),
         "msgid \"\"".to_owned(),
         "msgstr \"\"".to_owned(),
         "\"Content-Type: text/plain; charset=UTF-8\\n\"".to_owned(),
@@ -813,6 +926,7 @@ pub fn written_leaving(
     sheet(&mut files, DISCLOSURE, &disclosed);
     basic_info(&mut files, &recommended, table.as_ref());
     sheet(&mut files, SCREENSHOTS, &screenshots);
+    files.extend(post_files(english, translations, &mut gaps));
     gaps.wrong.extend(escapes);
     gaps.wrong.extend(past_rooms(&files, translations));
     if gaps.wrong.is_empty() {
@@ -837,6 +951,11 @@ impl Gaps {
         table(store, translations)
             .map_err(|why| self.wrong.extend(why))
             .ok()
+    }
+
+    fn shown(&mut self, each: Option<&Catalogued>, context: &str, id: &str) -> String {
+        self.said(each, context, id)
+            .unwrap_or_else(|| id.to_owned())
     }
 
     fn said(&mut self, each: Option<&Catalogued>, context: &str, id: &str) -> Option<String> {
@@ -984,6 +1103,58 @@ fn store_fields(
     out.extend(described);
     out.extend(fields);
     out
+}
+
+fn post_files(english: &English, translations: &[Catalogued], gaps: &mut Gaps) -> Files {
+    let mut files = Vec::new();
+    for post in &english.news {
+        let headlines = post.headlines();
+        let names = headlines.iter().map(|(name, ..)| *name);
+        let mut table = editor::row(iter::once("language").chain(names).chain(["body"]));
+        for each in iter::once(None).chain(translations.iter().map(Some)) {
+            let language = each.map_or("english", |catalogued| catalogued.language);
+            let mut fields = vec![language.to_owned()];
+            for (_, text, most) in &headlines {
+                let said = gaps.shown(each, NEWS_CONTEXT, text);
+                if let Some(catalogued) = each {
+                    gaps.wrong
+                        .extend(past_room(&catalogued.file, language, &said, *most));
+                }
+                fields.push(said);
+            }
+            fields.push(post_body(&post.body, |text| {
+                gaps.shown(each, NEWS_CONTEXT, text)
+            }));
+            table.push_str(&editor::row(fields.iter().map(String::as_str)));
+        }
+        files.push((format!("{NEWS_FOLDER}/{}{NEWS_WRITTEN}", post.name), table));
+    }
+    files
+}
+
+fn post_body(parts: &[Part], mut shown: impl FnMut(&str) -> String) -> String {
+    let mut body = String::new();
+    let mut listing = false;
+    for part in parts {
+        let (open, english, close) = match part {
+            Part::Heading(english) => ("[h2]", english, "[/h2]"),
+            Part::Paragraph(english) => ("[p]", english, "[/p]"),
+            Part::Item(english) => ("[*][p]", english, "[/p][/*]"),
+            Part::Short(_) | Part::Image { .. } | Part::Field { .. } => continue,
+        };
+        let item = matches!(part, Part::Item(_));
+        if item != listing {
+            body.push_str(if item { "[list]" } else { "[/list]" });
+            listing = item;
+        }
+        body.push_str(open);
+        body.push_str(&shown(english));
+        body.push_str(close);
+    }
+    if listing {
+        body.push_str("[/list]");
+    }
+    body
 }
 
 fn presence_file(language: &str, tokens: Vec<(String, String)>) -> Result<String, String> {
@@ -1770,6 +1941,7 @@ msgstr "Die Erlenhexe"
                 description: "Made by players.".to_owned(),
             }),
             presence: Some(presence(PRESENCE_SOURCE, &records()).unwrap()),
+            news: Vec::new(),
             achievements: Vec::new(),
         };
         let strings = format!(
@@ -1959,6 +2131,7 @@ msgstr "Die Erlenhexe"
                     .unwrap(),
             ),
             presence: Some(presence(PRESENCE_SOURCE, &records()).unwrap()),
+            news: Vec::new(),
             achievements: Vec::new(),
         };
         let unsure = GERMAN.replace("msgstr \"Saiten\"", "msgstr \"\"").replace(
@@ -1985,6 +2158,7 @@ msgstr "Die Erlenhexe"
                     .unwrap(),
             ),
             presence: Some(presence(PRESENCE_SOURCE, &records()).unwrap()),
+            news: Vec::new(),
             achievements: Vec::new(),
         };
         let unsure = GERMAN.replace("msgstr \"Saiten\"", "msgstr \"\"").replace(
@@ -2060,6 +2234,7 @@ msgstr "Die Erlenhexe"
             ),
             workshop: None,
             presence: None,
+            news: Vec::new(),
             achievements: Vec::new(),
         };
         assert_eq!(
@@ -2179,6 +2354,7 @@ msgstr "Die Erlenhexe"
             ),
             workshop: None,
             presence: None,
+            news: Vec::new(),
             achievements: Vec::new(),
         };
         let german = Catalogued {
@@ -2219,6 +2395,7 @@ msgstr "Die Erlenhexe"
             store: None,
             workshop: Some(page),
             presence: None,
+            news: Vec::new(),
             achievements: Vec::new(),
         };
         assert_eq!(
@@ -2227,6 +2404,36 @@ msgstr "Die Erlenhexe"
                 "de.po: \"{}\" is 201 characters in german, past the 200 Steam shows. Shorten it",
                 "b".repeat(201)
             )])
+        );
+    }
+
+    #[test]
+    fn a_post_takes_a_title_of_80_characters_and_closes_each_list_where_it_ends() {
+        let given = |title: &str| {
+            format!(
+                r#"{{"title": "{title}", "body": [
+                    {{"kind": "item", "text": "One"}}, {{"kind": "paragraph", "text": "Two"}},
+                    {{"kind": "item", "text": "Three"}}]}}"#
+            )
+        };
+        assert_eq!(
+            post("long", &given(&"n".repeat(81))).unwrap_err(),
+            "\"title\" is 81 characters, past the 80 Steam's event editor takes. Shorten it"
+        );
+        let title = "n".repeat(80);
+        let english = English {
+            news: vec![post("long", &given(&title)).unwrap()],
+            ..English::default()
+        };
+        assert_eq!(
+            written(&english, &[]).unwrap(),
+            [(
+                "news/long.csv".to_owned(),
+                format!(
+                    "language,title,body\nenglish,{title},[list][*][p]One[/p][/*][/list][p]Two[/p]\
+                     [list][*][p]Three[/p][/*][/list]\n"
+                )
+            )]
         );
     }
 }

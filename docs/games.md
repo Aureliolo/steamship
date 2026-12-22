@@ -358,6 +358,7 @@ the translations follow, and the gate before Steam runs without it.
 | its `disclosure` | `ai_disclosure.json` | the content survey's Generative AI section, one box a language |
 | `workshop_english.json` | `workshop/<language>.json` | the Workshop's Steamworks page, one language to a save |
 | `presence_english.json` | `rich_presence_<language>.vdf` | `steamship rich-presence` |
+| `news/<post>_english.json` | `news/<post>.csv` | the post in Steam's event editor, every language in one import |
 
 ### The store page
 
@@ -482,32 +483,68 @@ has a name. For `base:alder` the token is `#Bishop_alder` and its line is the re
 Without `presence_english.json`, a `rich_presence_english.vdf` kept by hand is the English. It is
 left as it is.
 
+### News posts
+
+Each news post has its English in a file of its own, `news/<post>_english.json`. `<post>` names the
+CSV it is written to.
+
+```json
+{
+  "title": "The mill is open",
+  "subtitle": "Out now",
+  "summary": "Grind your first sack today.",
+  "body": [
+    { "kind": "heading", "text": "What is in it" },
+    { "kind": "paragraph", "text": "A mill." },
+    { "kind": "item", "text": "Three stones" }
+  ]
+}
+```
+
+`title` and `body` are required, `subtitle` and `summary` are not. The body takes the store page's
+`heading`, `paragraph` and `item` blocks, and items in a row make one list. Steam's own markup inside
+a text, such as a link, goes through as it is. An opening square bracket meant as one is written
+`\\[` in the JSON.
+
+`news/<post>.csv` holds a row for each language, with the body in Steam's markup. In the post's
+[event editor](https://partner.steamgames.com/doc/marketing/event_tools), **Import** takes it whole.
+The editor then names the languages it changed, and the post still has to be saved. An import replaces
+the body in every language, so a picture placed in the editor goes in after the last import.
+
+A title is held to 80 characters, a subtitle to 120 and a summary to 180, which is where the editor
+stops. A post without a summary gets one Steam makes from its body.
+
+A published post needs no file here. Once its English and its CSV are deleted, its texts can leave
+the catalogues too.
+
 ### Translations
 
-Each catalogue translates the English under the context `store page`, `steam workshop` or
-`rich presence`, with the English line as the `msgid`. A rich presence line's fields are written
-`{field}` there, not Steam's `%field%`. A record's name is translated as games-kit's are, under
-`bishop.name` and the record's ID.
+Each catalogue translates the English under the context `store page`, `steam workshop`,
+`steam news` or `rich presence`, with the English line as the `msgid`. A rich presence line's fields
+are written `{field}` there, not Steam's `%field%`. A record's name is translated as games-kit's
+are, under `bishop.name` and the record's ID.
 
 Anything a catalogue does not translate, or marks fuzzy, is refused and nothing is written. So is
 each of these, in English or any language:
 
 - a short description past the 300 characters the store page shows
 - a Workshop description past the 200 characters it takes
+- a news post's title past 80 characters, its subtitle past 120 or its summary past 180
 - a rich presence line holding a slot Steam cannot fill, as `rich-presence` refuses one
 
 ### Files no longer written
 
 A file that would no longer be written is removed, but only of a kind whose English the game
 gives. Without `store_english.json`, for instance, the store's files and `ai_disclosure.json` are
-left to whatever else writes them.
+left to whatever else writes them. While the game has any post, every other CSV in `news` counts as
+left over.
 
 ### A gettext template
 
 `steamship text --template` writes nothing and prints those English lines as a gettext template,
 for the game's own template to take in. Each is under its context, with a note for its translator.
-Where Steam's room is short it carries `#, max-length:300` or `#, max-length:200`, which
-translation tools show.
+Where Steam's room is short it carries that length, such as `#, max-length:300`, which translation
+tools show.
 
 It checks the English as `text` does first, so a short description already past 300 characters is
 refused there. A record's name that rich presence shows is left out, since the records give it to

@@ -460,10 +460,10 @@ pub enum Command {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Write a game's store, Workshop and rich presence text in every language it speaks.
+    /// Write a game's store, Workshop, news and rich presence text in every language it speaks.
     ///
     /// In a game's folder, translates the English kept beside its build scripts with every
-    /// gettext catalogue in its locale folder. It writes five kinds of file beside the scripts.
+    /// gettext catalogue in its locale folder. It writes six kinds of file beside the scripts.
     ///
     /// `store/<language>.json` comes from `store_english.json` once that names the page's
     /// `itemid`. The store page's Localization tab uploads these, every language at once.
@@ -479,13 +479,17 @@ pub enum Command {
     /// `workshop/<language>.json` is the Workshop page's title and description, from
     /// `workshop_english.json`.
     ///
+    /// `news/<post>.csv` is a news post in every language, from `news/<post>_english.json`. Steam's
+    /// event editor imports it whole.
+    ///
     /// `rich_presence_<language>.vdf` comes from `presence_english.json`, or else from a
     /// `rich_presence_english.vdf` kept by hand. `rich-presence` sends it.
     ///
-    /// A catalogue translates the English under the context `store page`, `steam workshop` or
-    /// `rich presence`. Anything it leaves untranslated or marks fuzzy is refused, and then nothing
-    /// is written. The same goes for a short description past the 300 characters the store page
-    /// shows, or a Workshop description past the 200 it takes. A file of these kinds that would no
+    /// A catalogue translates the English under the context `store page`, `steam workshop`,
+    /// `steam news` or `rich presence`. Anything it leaves untranslated or marks fuzzy is refused,
+    /// and then nothing is written. The same goes for a short description past the 300 characters
+    /// the store page shows, a Workshop description past the 200 it takes, or a news post's title
+    /// past 80, subtitle past 120 or summary past 180. A file of these kinds that would no
     /// longer be written is removed.
     Text(Text),
     /// Set an uploaded build live on a branch.

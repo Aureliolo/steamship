@@ -325,7 +325,7 @@ pub fn written_for(app: u32, name: &str) -> bool {
         || name.ends_with(UNACHIEVED)
 }
 
-fn row<'field>(fields: impl IntoIterator<Item = &'field str>) -> String {
+pub(crate) fn row<'field>(fields: impl IntoIterator<Item = &'field str>) -> String {
     let mut line = String::new();
     for (index, field) in fields.into_iter().enumerate() {
         if index > 0 {
