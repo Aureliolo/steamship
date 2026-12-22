@@ -96,7 +96,7 @@ fn try_game_workshop(request: &cli::Workshop) -> Result<ExitCode, ExitCode> {
         show::divert();
     }
     if !request.dry_run {
-        drop(shipped_from(&game, None)?);
+        drop(shipped_from(&game, None, None)?);
     }
     let app = script.display().to_string();
     let made = fs::read_to_string(&game.items)

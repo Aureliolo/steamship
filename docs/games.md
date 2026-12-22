@@ -75,7 +75,8 @@ A command given its app or files works as it does outside a game, whatever `stea
   branch only, never on default. Under `[demo]` it does the same for the demo's app.
 - `green`: a branch on origin that your tests move forward to each commit they pass. An upload
   then ships only a commit on that branch, unless `--allow-ungreen` is given. Its tip ships even
-  once the default branch has moved past it, as [shipping](#the-tree-and-the-scripts) says.
+  once the default branch has moved past it, and so does a tagged release on it, as
+  [shipping](#the-tree-and-the-scripts) says.
 
 The default branch is never named here. steamship sets it through the Web API while the game is
 unreleased and `released` is not set. Once the game is released, the publisher sets it.
@@ -104,7 +105,8 @@ A folder or file that `steamship.toml` names has to be there.
 With no script, `steamship upload` ships the game's pushed commit in these steps. It stops at the
 first that fails:
 
-1. The tree has to be the tip of origin's default branch, or of `green`.
+1. The tree has to be the tip of origin's default branch or of `green`, or a tagged release on
+   `green`.
 2. The version is read from `CHANGES.md` or `project.godot`.
 3. The app build script and the settings snapshot are checked.
 4. The `build` command runs, held to `cores` processors as steamcmd is. The tree is then checked
@@ -127,17 +129,21 @@ When it refuses, it names the commit and where the branch is. `--dry-run` skips 
 `--allow-ungreen` uploads a commit that is not on the branch, such as a hotfix.
 
 The tip of `green` ships even after the default branch has moved past it, while the default
-branch has it in its history. Every build live on a branch the upload sets live has to come from
+branch has it in its history. So does an older commit on `green` that origin has a tag for, once
+both branches have it in their history. The tag has to name the version going up, as `v1.2.0` or
+`1.2.0` does for version 1.2.0. An older commit without that tag is refused.
+
+Every build live on a branch the upload sets live has to come from
 that history too, so a newer hotfix is never replaced. Asking Steam which builds are live needs a
 Web API key. A shallow clone fetches the commits it lacks to compare them with origin's default
 branch. The upload prints a note when it does. Git fetches older files only when it needs them.
 
-The upload of that tip is refused when Steam cannot show this, as with:
+The upload of such a commit is refused when Steam cannot show this, as with:
 
 - no Web API key
 - nothing live on the default branch, while Steam lists no branches
 - a live build older than the last 20, or with a description steamship did not write
-- a live build made from a commit outside the tip's history
+- a live build made from a commit outside the commit's history
 
 Upload once your tests have moved `green` to the default branch's tip. A game out on Steam needs
 `released = true`, or its default branch's old build is compared too. `--dry-run` skips the

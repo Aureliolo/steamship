@@ -229,7 +229,8 @@ pub enum Command {
     /// unless `--allow-ungreen` is given. `--dry-run` skips that check.
     ///
     /// The tip of `green` ships even after the default branch has moved past it, while the default
-    /// branch has it in its history. Every build live on a branch the upload sets live must then
+    /// branch has it in its history. So does an older commit on `green` that origin's tag for the
+    /// version, such as `v1.2.0`, names. Every build live on a branch the upload sets live must then
     /// come from that history, as Steam shows, which needs a Web API key. That includes the default
     /// branch until `steamship.toml` sets `released`. `--dry-run` skips the comparison with Steam.
     ///

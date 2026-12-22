@@ -9,7 +9,7 @@ use std::{env, process};
 use serde_json::Value;
 use toml::de::Error as TomlError;
 
-use crate::green::tip;
+use crate::green::{Standing, standing, tip};
 #[cfg(unix)]
 use crate::unix as native;
 #[cfg(windows)]
@@ -127,10 +127,16 @@ pub struct Mod {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Behind {
+    GreenTip,
+    Tagged(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pushed {
     pub commit: String,
     pub default: String,
-    pub at_green_tip: bool,
+    pub behind: Option<Behind>,
     pub deepened: bool,
     pub held_back: Option<PathBuf>,
 }
@@ -795,7 +801,7 @@ pub fn godot_version(text: &str) -> Option<String> {
 
 /// # Errors
 /// When Git cannot be run, the tree holds changes, or origin has neither branch at the commit.
-pub fn pushed(root: &Path, green: Option<&str>) -> Result<Pushed, String> {
+pub fn pushed(root: &Path, green: Option<&str>, version: Option<&str>) -> Result<Pushed, String> {
     in_repository(root)?;
     unchanged(root)?;
     let commit = git(root, &["rev-parse", "HEAD"])?;
@@ -807,7 +813,7 @@ pub fn pushed(root: &Path, green: Option<&str>) -> Result<Pushed, String> {
         return Ok(Pushed {
             commit,
             default: branch,
-            at_green_tip: false,
+            behind: None,
             deepened: false,
             held_back: None,
         });
@@ -820,29 +826,67 @@ pub fn pushed(root: &Path, green: Option<&str>) -> Result<Pushed, String> {
     let Some(passed) = green else {
         return Err(refused);
     };
-    match tip(root, passed)? {
-        Some(passed_at) if passed_at == commit => {
-            let (in_history, deepened, held_back) = in_history_of(root, &commit, (&branch, &at))?;
-            if !in_history {
-                return Err(format!(
-                    "{refused}. It is the tip of origin's {passed}, which ships only once \
-                     {branch} has it in its history"
-                ));
-            }
-            Ok(Pushed {
-                commit,
-                default: branch,
-                at_green_tip: true,
-                deepened,
-                held_back,
-            })
-        }
-        Some(passed_at) => Err(format!(
-            "{refused}, or fetch origin's {passed} and check out its tip, {}",
+    let Some(passed_at) = tip(root, passed)? else {
+        return Err(refused);
+    };
+    let behind = if passed_at == commit {
+        Behind::GreenTip
+    } else if let Some(tag) = release_tag(root, &commit, version)? {
+        Behind::Tagged(tag)
+    } else {
+        let tagging = version.map_or_else(String::new, |release| {
+            format!(
+                ". An older commit on {passed} ships only as the release origin's tag v{release} \
+                 names"
+            )
+        });
+        return Err(format!(
+            "{refused}, or fetch origin's {passed} and check out its tip, {}{tagging}",
             short(&passed_at)
-        )),
-        None => Err(refused),
+        ));
+    };
+    let (in_history, deepened, held_back) = in_history_of(root, &commit, (&branch, &at))?;
+    match &behind {
+        Behind::GreenTip if !in_history => {
+            return Err(format!(
+                "{refused}. It is the tip of origin's {passed}, which ships only once {branch} \
+                 has it in its history"
+            ));
+        }
+        Behind::Tagged(tag) if !in_history || standing(root, passed, &commit)? != Standing::On => {
+            return Err(format!(
+                "{refused}. It is origin's tag {tag}, which ships only once both {passed} and \
+                 {branch} have it in their history"
+            ));
+        }
+        Behind::GreenTip | Behind::Tagged(_) => {}
     }
+    Ok(Pushed {
+        commit,
+        default: branch,
+        behind: Some(behind),
+        deepened,
+        held_back,
+    })
+}
+
+fn release_tag(root: &Path, commit: &str, version: Option<&str>) -> Result<Option<String>, String> {
+    let Some(release) = version else {
+        return Ok(None);
+    };
+    let printed = git(root, &["ls-remote", "--tags", "origin"])?;
+    Ok(tag_at(&printed, commit, release))
+}
+
+fn tag_at(printed: &str, commit: &str, release: &str) -> Option<String> {
+    printed.lines().find_map(|line| {
+        let (sha, reference) = line.split_once('\t')?;
+        let name = reference.strip_prefix("refs/tags/")?;
+        // An annotated tag's commit is listed under its name with this ending.
+        let tag = name.strip_suffix("^{}").unwrap_or(name);
+        let named = tag == release || tag.strip_prefix('v') == Some(release);
+        (sha == commit && named).then(|| tag.to_owned())
+    })
 }
 
 fn in_history_of(
@@ -1416,6 +1460,21 @@ mod tests {
                 under(Path::new("game"), SCRIPT).display()
             )
         );
+    }
+
+    #[test]
+    fn a_release_s_tag_names_its_version_and_commit_whether_annotated_or_not() {
+        let [plain, object, annotated] = ["a", "b", "c"].map(|digit| digit.repeat(40));
+        let printed = format!(
+            "{plain}\trefs/tags/1.1.0\n{object}\trefs/tags/v1.2.0\n\
+             {annotated}\trefs/tags/v1.2.0^{{}}\n{annotated}\trefs/heads/1.3.0\n"
+        );
+        let tag = |commit: &str, release: &str| tag_at(&printed, commit, release);
+        assert_eq!(tag(&plain, "1.1.0").as_deref(), Some("1.1.0"));
+        assert_eq!(tag(&annotated, "1.2.0").as_deref(), Some("v1.2.0"));
+        assert_eq!(tag(&object, "1.1.0"), None, "another commit's tag");
+        assert_eq!(tag(&annotated, "1.2"), None, "another version's tag");
+        assert_eq!(tag(&annotated, "1.3.0"), None, "a branch is no tag");
     }
 
     #[test]
