@@ -4,7 +4,7 @@ set -euo pipefail
 
 # renovate: datasource=nuget depName=Microsoft.Windows.Console.ConPTY
 version=1.25.261218001
-sha256=3d77f535df848e44225c2a8912ac844fecb23f3057732b639f3034b587496f09
+sha256=86e2d70f26646b6d717471d31d3c66651de9c2d96fd3e893a798e1682c9054ed
 
 if [[ $# -ne 2 || ! "$1" =~ ^(x64|arm64)$ ]]; then
   echo "usage: bash $0 <x64|arm64> <folder to write into>" >&2
