@@ -509,7 +509,8 @@ a text, such as a link, goes through as it is. An opening square bracket meant a
 `news/<post>.csv` holds a row for each language, with the body in Steam's markup. In the post's
 [event editor](https://partner.steamgames.com/doc/marketing/event_tools), **Import** takes it whole.
 The editor then names the languages it changed, and the post still has to be saved. An import replaces
-the body in every language, so a picture placed in the editor goes in after the last import.
+the body in every language, so a picture placed in the editor goes in after the last import. The
+editor also asks for a cover image before the post can go up, which the CSV cannot carry.
 
 A title is held to 80 characters, a subtitle to 120 and a summary to 180, which is where the editor
 stops. A post without a summary gets one Steam makes from its body.
