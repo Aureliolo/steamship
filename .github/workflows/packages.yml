@@ -305,7 +305,8 @@ jobs:
               --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release-build.yml" \
               --source-ref "refs/tags/v${version}" --deny-self-hosted-runners
           done
-          bash .github/packages.sh "${version}" release written
+          gh release view "v${version}" --repo "${GITHUB_REPOSITORY}" --json body,publishedAt > release.json
+          bash .github/packages.sh "${version}" release written release.json
           mv written/winget winget
 
       - name: Install winget at its pinned release

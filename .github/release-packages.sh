@@ -19,5 +19,6 @@ for subject in release/*.sha256 release/steamship.json; do
     --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release-build.yml" \
     --source-ref "refs/tags/${tag}" --deny-self-hosted-runners
 done
-.github/packages.sh "${version}" release "${out}"
+gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" --json body,publishedAt > release.json
+.github/packages.sh "${version}" release "${out}" release.json
 cmp "${out}/bucket/steamship.json" release/steamship.json
