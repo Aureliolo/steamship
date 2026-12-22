@@ -213,8 +213,8 @@ fn help_lists_every_command_with_one_short_line() {
         "  settings       Show an app's settings in Steamworks, or check them against a snapshot\n",
         "  leaderboards   Show, save, check, create or delete an app's leaderboards\n",
         "  rich-presence  Upload an app's rich presence localisation\n",
-        "  text           Write a game's store, Workshop and rich presence text in every language \
-         it speaks\n",
+        "  text           Write a game's store, Workshop, news and rich presence text in every \
+         language it speaks\n",
         "  promote        Set an uploaded build live on a branch\n",
         "  rollback       Set a branch back to its previous build\n",
         "  branch         Set the description players see for a beta branch\n",
