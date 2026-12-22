@@ -358,6 +358,7 @@ the translations follow, and the gate before Steam runs without it.
 | its `disclosure` | `ai_disclosure.json` | the content survey's Generative AI section, one box a language |
 | `workshop_english.json` | `workshop/<language>.json` | the Workshop's Steamworks page, one language to a save |
 | `presence_english.json` | `rich_presence_<language>.vdf` | `steamship rich-presence` |
+| `news/<post>_english.json` | `news/<post>/<language>.json` | the event editor, a language at a time |
 
 ### The store page
 
@@ -482,12 +483,39 @@ has a name. For `base:alder` the token is `#Bishop_alder` and its line is the re
 Without `presence_english.json`, a `rich_presence_english.vdf` kept by hand is the English. It is
 left as it is.
 
+### News posts
+
+Each news post has its English in a file of its own, `news/<post>_english.json`. `<post>` names the
+folder its files are written to.
+
+```json
+{
+  "title": "The mill is open",
+  "subtitle": "Out now",
+  "summary": "Grind your first sack today.",
+  "body": [
+    { "kind": "heading", "text": "What is in it" },
+    { "kind": "paragraph", "text": "A mill." },
+    { "kind": "item", "text": "Three stones" }
+  ]
+}
+```
+
+`title` and `body` are required, `subtitle` and `summary` are not. The body takes the store page's
+`heading`, `paragraph` and `item` blocks, and items in a row make one list.
+
+Each written file holds `language`, `title`, `subtitle`, `summary` and `body`, the body in Steam's
+markup to paste into the
+[event editor](https://partner.steamgames.com/doc/marketing/event_tools). The editor can also
+import a CSV, whose columns Valve does not document, so steamship writes none. Valve documents no
+length limit for these texts, so none is checked. Other files in `news` are left alone.
+
 ### Translations
 
-Each catalogue translates the English under the context `store page`, `steam workshop` or
-`rich presence`, with the English line as the `msgid`. A rich presence line's fields are written
-`{field}` there, not Steam's `%field%`. A record's name is translated as games-kit's are, under
-`bishop.name` and the record's ID.
+Each catalogue translates the English under the context `store page`, `steam workshop`,
+`steam news` or `rich presence`, with the English line as the `msgid`. A rich presence line's fields
+are written `{field}` there, not Steam's `%field%`. A record's name is translated as games-kit's
+are, under `bishop.name` and the record's ID.
 
 Anything a catalogue does not translate, or marks fuzzy, is refused and nothing is written. So is
 each of these, in English or any language:
@@ -500,7 +528,8 @@ each of these, in English or any language:
 
 A file that would no longer be written is removed, but only of a kind whose English the game
 gives. Without `store_english.json`, for instance, the store's files and `ai_disclosure.json` are
-left to whatever else writes them.
+left to whatever else writes them. While the game has any post, a JSON file in a folder of `news`
+that no post writes counts as left over.
 
 ### A gettext template
 

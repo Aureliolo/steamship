@@ -303,14 +303,30 @@ pub(crate) fn text_english(game: &Project, folder: &Path) -> Result<text::Englis
             .map(|(path, given)| text::presence_english(&given).map_err(|why| refused(&path, &why)))
             .transpose()?,
     };
+    let (posts, _) = listed(&folder.join(text::NEWS_FOLDER))?;
+    for file in posts {
+        let Some(post) = file
+            .strip_suffix(text::NEWS_ENGLISH)
+            .filter(|post| !post.is_empty())
+        else {
+            continue;
+        };
+        if let Some((path, given)) = read(&format!("{}/{file}", text::NEWS_FOLDER))? {
+            english
+                .news
+                .push(text::post(post, &given).map_err(|why| refused(&path, &why))?);
+        }
+    }
     if english == text::English::default() {
         show::note(&format!(
-            "there is no {}, {}, {} or {} beside the build scripts, so there is no English to \
-             write from",
+            "there is no {}, {}, {}, {} or {}/<post>{} beside the build scripts, so there is no \
+             English to write from",
             text::STORE,
             text::WORKSHOP,
             text::PRESENCE,
-            text::PRESENCE_ENGLISH
+            text::PRESENCE_ENGLISH,
+            text::NEWS_FOLDER,
+            text::NEWS_ENGLISH
         ));
     }
     Ok(english)
@@ -347,29 +363,10 @@ fn text_records(game: &Project) -> Result<Vec<serde_json::Value>, ExitCode> {
 }
 
 fn text_kept(folder: &Path, english: &text::English) -> Result<Vec<String>, ExitCode> {
-    let failed =
-        |path: &Path, error: &io::Error| fail(&format!("{}: {error}", path.display()), FAILED);
     let names = |within: &Path, wanted: &dyn Fn(&str) -> bool| -> Result<Vec<String>, ExitCode> {
-        let entries = match fs::read_dir(within) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(error) => return Err(failed(within, &error)),
-        };
-        let mut found = Vec::new();
-        for entry in entries {
-            let entry = entry.map_err(|error| failed(within, &error))?;
-            let is_dir = entry
-                .file_type()
-                .map_err(|error| failed(within, &error))?
-                .is_dir();
-            if let Ok(name) = entry.file_name().into_string()
-                && !is_dir
-                && wanted(&name)
-            {
-                found.push(name);
-            }
-        }
-        Ok(found)
+        let (mut files, _) = listed(within)?;
+        files.retain(|name| wanted(name));
+        Ok(files)
     };
     let extended = |name: &str, wanted: &str| {
         Path::new(name)
@@ -399,8 +396,44 @@ fn text_kept(folder: &Path, english: &text::English) -> Result<Vec<String>, Exit
                 .map(|name| format!("{within}/{name}")),
         );
     }
+    if !english.news.is_empty() {
+        let news = folder.join(text::NEWS_FOLDER);
+        let (_, posts) = listed(&news)?;
+        for post in posts {
+            kept.extend(
+                names(&news.join(&post), &|name| extended(name, "json"))?
+                    .into_iter()
+                    .map(|name| format!("{}/{post}/{name}", text::NEWS_FOLDER)),
+            );
+        }
+    }
     kept.sort();
     Ok(kept)
+}
+
+fn listed(within: &Path) -> Result<(Vec<String>, Vec<String>), ExitCode> {
+    let failed = |error: &io::Error| fail(&format!("{}: {error}", within.display()), FAILED);
+    let mut files = Vec::new();
+    let mut folders = Vec::new();
+    let entries = match fs::read_dir(within) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok((files, folders)),
+        Err(error) => return Err(failed(&error)),
+    };
+    for entry in entries {
+        let entry = entry.map_err(|error| failed(&error))?;
+        let is_dir = entry.file_type().map_err(|error| failed(&error))?.is_dir();
+        if let Ok(name) = entry.file_name().into_string() {
+            if is_dir {
+                folders.push(name);
+            } else {
+                files.push(name);
+            }
+        }
+    }
+    files.sort();
+    folders.sort();
+    Ok((files, folders))
 }
 
 fn text_next(files: &[(String, String)]) {
@@ -466,6 +499,16 @@ fn text_next(files: &[(String, String)]) {
             &format!(
                 "enter each file in {} on the Workshop's Steamworks page, one language to a save",
                 text::WORKSHOP_FOLDER
+            ),
+        );
+    }
+    if wrote(text::NEWS_FOLDER) {
+        show::field(
+            "next",
+            &format!(
+                "paste each file in {} into its post in Steam's event editor, one language at a \
+                 time",
+                text::NEWS_FOLDER
             ),
         );
     }
