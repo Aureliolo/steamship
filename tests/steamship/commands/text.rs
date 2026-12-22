@@ -266,10 +266,16 @@ fn a_news_post_is_written_in_every_language_and_a_changed_line_is_found() {
 
     let (template, lines, failed) = in_game(&root, &["text", "--template"]);
     assert_eq!(template, Some(0_i32), "{failed}");
-    assert!(
-        lines.contains("#, max-length:80\nmsgctxt \"steam news\"\nmsgid \"Open\""),
-        "{lines}"
-    );
+    for (note, most, id) in [
+        ("The title of a news post", 80_u32, "Open"),
+        ("The subtitle of a news post", 120_u32, "Out now"),
+        ("The summary of a news post", 180_u32, "Come in."),
+    ] {
+        let line = format!("#, max-length:{most}\nmsgctxt \"steam news\"\nmsgid \"{id}\"\n");
+        let (above, _) = lines.split_once(&line).unwrap();
+        let (_, described) = above.rsplit_once("\n\n").unwrap();
+        assert!(described.contains(note), "{note:?} in {described}");
+    }
 
     fs::write(&post, english.replace("Three stones", "Two stones")).unwrap();
     let (stale, _, differs) = in_game(&root, &["text", "--unchanged", "--allow-untranslated"]);
@@ -293,8 +299,8 @@ fn a_news_post_is_written_in_every_language_and_a_changed_line_is_found() {
         (r#"{"title": "Open"}"#, "there is no \"body\" list"),
         (r#"{"title": "Open", "body": []}"#, "\"body\" is empty"),
         (
-            r#"{"title": "Open", "summary": ""}"#,
-            "there is no \"body\" list",
+            r#"{"title": "Open", "summary": "", "body": [{"kind": "item", "text": "A."}]}"#,
+            "\"summary\" is empty or not a text",
         ),
         (
             r#"{"title": "Open", "date": "now"}"#,
