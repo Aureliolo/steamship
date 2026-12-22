@@ -102,6 +102,7 @@ pub(crate) fn game_achievements(game: &Project) -> Result<Vec<PathBuf>, ExitCode
 pub(crate) fn shipped_from(
     game: &Project,
     green: Option<&str>,
+    version: Option<&str>,
 ) -> Result<project::Pushed, ExitCode> {
     show::title("game");
     show::field(
@@ -114,14 +115,18 @@ pub(crate) fn shipped_from(
     );
     show::field("cores", &held_to(game.cores)?);
     let spinner = Spinner::start("commit", "asking origin for its default branch", false);
-    match project::pushed(&game.root, green) {
+    match project::pushed(&game.root, green, version) {
         Ok(pushed) => {
             let short = project::short(&pushed.commit);
             let default = &pushed.default;
-            spinner.done(&match green {
-                Some(passed) if pushed.at_green_tip => format!(
+            spinner.done(&match (green, &pushed.behind) {
+                (Some(passed), Some(project::Behind::GreenTip)) => format!(
                     "{short}, the tip of origin's {passed}, in {default}'s history, with nothing \
                      uncommitted"
+                ),
+                (Some(passed), Some(project::Behind::Tagged(tag))) => format!(
+                    "{short}, origin's tag {tag}, in the history of {passed} and {default}, with \
+                     nothing uncommitted"
                 ),
                 _ => format!("{short}, as origin's {default} has it, with nothing uncommitted"),
             });

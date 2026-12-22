@@ -2731,6 +2731,95 @@ fn green_s_tip_in_a_shallow_clone_is_compared_with_its_whole_history() {
 }
 
 #[test]
+fn a_tagged_release_on_green_ships_after_green_and_main_have_moved_past_it() {
+    let (_temp, root) = pushed_game(Some(GREEN_UNBUILT));
+    let release = head(&root);
+    pushed(&root, "Green moves on");
+    let newest = head(&root);
+    git(&root, &["checkout", "--quiet", "--detach", &release]);
+    let live_from = |commit: &str| uploaded_with_live_testing(&root, commit, &[]);
+    let refused_untagged = |what: &str| {
+        let (code, shown, why) = live_from(&release);
+        assert_eq!(code, Some(2_i32), "{what}: {shown}{why}");
+        assert!(
+            failure(&why).ends_with(&format!(
+                "or fetch origin's green and check out its tip, {}. An older commit on green \
+                 ships only as the release origin's tag v0.3.1 names",
+                short(&newest)
+            )),
+            "{what}: {why}"
+        );
+    };
+    refused_untagged("no tag");
+    git(&root, &["tag", "v0.3.1"]);
+    refused_untagged("a tag origin lacks");
+    git(&root, &["tag", "v0.3.0"]);
+    git(&root, &["push", "--quiet", "origin", "v0.3.0"]);
+    refused_untagged("another version's tag");
+
+    git(&root, &["push", "--quiet", "origin", "v0.3.1"]);
+    let (_, shown, why) = live_from(&release);
+    assert!(
+        shown.contains(&format!(
+            "{}, origin's tag v0.3.1, in the history of green and main, with nothing uncommitted",
+            short(&release)
+        )) && shown.contains(&format!("{}, on origin's green", short(&release)))
+            && shown.contains("the build live on testing comes from this commit's history\n"),
+        "{shown}{why}"
+    );
+
+    let (newer_code, newer, newer_why) = live_from(&newest);
+    assert_eq!(newer_code, Some(2_i32), "{newer}{newer_why}");
+    assert!(
+        failure(&newer_why).contains("which is not in this commit's history"),
+        "a tag never puts a build back over a newer one: {newer_why}"
+    );
+    let (keyless_code, keyless, keyless_why) = in_game(&root, &["upload"]);
+    assert_eq!(keyless_code, Some(2_i32), "{keyless}{keyless_why}");
+    assert!(
+        failure(&keyless_why).contains(
+            "the commit is origin's tag v0.3.1, behind its main, and needs a Web API key"
+        ),
+        "{keyless_why}"
+    );
+}
+
+#[test]
+fn a_tagged_release_off_green_or_main_is_refused_even_when_ungreen_is_allowed() {
+    let (_temp, root) = pushed_game(Some(GREEN_UNBUILT));
+    let tested = head(&root);
+    let refused_as_tagged = |what: &str| {
+        let (code, shown, why) = in_game(&root, &["upload", "--allow-ungreen"]);
+        assert_eq!(code, Some(2_i32), "{what}: {shown}{why}");
+        assert!(
+            failure(&why).ends_with(
+                "It is origin's tag v0.3.1, which ships only once both green and main have it in \
+                 their history"
+            ),
+            "{what}: {why}"
+        );
+    };
+    pushed_ungreen(&root, "Not green yet");
+    git(&root, &["tag", "v0.3.1"]);
+    git(&root, &["push", "--quiet", "origin", "v0.3.1"]);
+    pushed_ungreen(&root, "Main moves on");
+    git(&root, &["checkout", "--quiet", "--detach", "v0.3.1"]);
+    refused_as_tagged("on main alone");
+
+    git(&root, &["checkout", "--quiet", "--detach", &tested]);
+    commit(&root, "On green alone");
+    git(&root, &["tag", "--force", "v0.3.1"]);
+    git(&root, &["push", "--quiet", "--force", "origin", "v0.3.1"]);
+    commit(&root, "Green moves on alone");
+    git(
+        &root,
+        &["push", "--quiet", "origin", "HEAD:refs/heads/green"],
+    );
+    git(&root, &["checkout", "--quiet", "--detach", "v0.3.1"]);
+    refused_as_tagged("on green alone");
+}
+
+#[test]
 fn a_whole_clone_fetches_main_once_for_green_s_tip_past_a_lock_another_git_left() {
     let (temp, root) = pushed_game(Some(GREEN_UNBUILT));
     let first = head(&root);

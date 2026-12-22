@@ -33,7 +33,7 @@ pub(crate) fn rich_presence_in(
             ));
         }
         if !dry_run {
-            drop(shipped_from(game, None)?);
+            drop(shipped_from(game, None, None)?);
         }
     }
     try_rich_presence(&app, &files, dry_run)

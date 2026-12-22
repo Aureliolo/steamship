@@ -90,8 +90,8 @@ API, which needs the publisher key. Keep the key as a secret of its own and give
 build live on the script's branch. Once Steam shows the game released, the step says so and
 uploads to the script's branch alone.
 
-Uploading the tip of a game's `green` branch, once the default branch has moved past it, needs
-the key too. See
+Uploading the tip of a game's `green` branch, or a tagged release on it, once the default branch
+has moved past it needs the key too. See
 [the tree and the scripts](games.md#the-tree-and-the-scripts).
 
 ### Content built in another job

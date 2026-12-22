@@ -100,7 +100,11 @@ fn try_game_upload(shipping: &Shipping<'_>) -> Result<ExitCode, ExitCode> {
     let game = game_as(shipping.demo)?;
     let content_root = content_root_given(shipping.content_root, !game.build.is_empty())?;
     let content_root = content_root.as_deref();
-    let pushed = shipped_from(&game, game.green.as_deref())?;
+    let release = shipping
+        .version
+        .map(ToOwned::to_owned)
+        .or_else(|| game.version().ok());
+    let pushed = shipped_from(&game, game.green.as_deref(), release.as_deref())?;
     let shipped = match &game.green {
         _ if shipping.preview => None,
         Some(branch) => Some(green_commit(&game.root, branch, shipping.green)?),
@@ -116,12 +120,10 @@ fn try_game_upload(shipping: &Shipping<'_>) -> Result<ExitCode, ExitCode> {
     upload::shippable(&version).map_err(|error| fail(&error, REFUSED))?;
     show::field("version", &version);
     let script = game_script(&game, content_root)?;
-    if let Some(passed) = game
-        .green
-        .as_deref()
-        .filter(|_| pushed.at_green_tip && !shipping.preview)
+    if let (Some(passed), Some(behind), false) =
+        (game.green.as_deref(), &pushed.behind, shipping.preview)
     {
-        nothing_newer_live(&game, &script, (passed, &pushed.default))?;
+        nothing_newer_live(&game, &script, behind, (passed, &pushed.default))?;
     }
     apart(&game)?;
     exports_apart(&game, &script)?;
@@ -254,6 +256,7 @@ impl Ways {
 fn nothing_newer_live(
     game: &Project,
     script: &scripts::AppScript,
+    behind: &project::Behind,
     (passed, default): (&str, &str),
 ) -> Result<(), ExitCode> {
     let ways = Ways::round(passed, default);
@@ -264,9 +267,13 @@ fn nothing_newer_live(
         .chain((!game.released).then_some("default"))
         .collect();
     let Some(api) = key_at_hand()? else {
+        let place = match behind {
+            project::Behind::GreenTip => format!("the tip of origin's {passed}"),
+            project::Behind::Tagged(tag) => format!("origin's tag {tag}"),
+        };
         return Err(fail(
             &format!(
-                "the commit is the tip of origin's {passed}, behind its {default}, and needs a \
+                "the commit is {place}, behind its {default}, and needs a \
                  Web API key to see which builds are live. Set STEAMSHIP_WEB_API_KEY, run \
                  steamship login --web-api-key-only, or {}",
                 ways.continuing
