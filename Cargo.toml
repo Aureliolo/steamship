@@ -29,12 +29,12 @@ sha2 = "0.11.3"
 serde_json = "1.0.157"
 toml = { version = "1.2.3", default-features = false, features = ["std", "parse", "serde"] }
 ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
-zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 zeroize = "1.9.2"
 clap_complete = "4.6.12"
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2.191"
+libc = "0.2.192"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3.7.0"
