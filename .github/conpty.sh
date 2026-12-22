@@ -3,7 +3,7 @@
 set -euo pipefail
 
 # renovate: datasource=nuget depName=Microsoft.Windows.Console.ConPTY
-version=1.25.261109001
+version=1.25.261218001
 sha256=3d77f535df848e44225c2a8912ac844fecb23f3057732b639f3034b587496f09
 
 if [[ $# -ne 2 || ! "$1" =~ ^(x64|arm64)$ ]]; then

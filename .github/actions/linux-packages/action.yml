@@ -49,7 +49,7 @@ runs:
         VERSION: ${{ inputs.version }}
         OUT: ${{ inputs.out }}
         # renovate: datasource=docker depName=debian
-        DEBIAN: debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+        DEBIAN: debian:13@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c
         # Docker Hub numbers rawhide too, so Fedora's tags come from renovate.json's list.
         # renovate: datasource=custom.fedora depName=fedora
         FEDORA: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
