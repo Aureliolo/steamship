@@ -386,6 +386,16 @@ The item is made. The next run would make another.
 
 A new item is refused in CI unless `--new` is given, as for a script.
 
+### Saves on the machine that uploads
+
+steamcmd starts a Steam Cloud sync as it uploads an item. For a game with Auto-Cloud, it first
+moves the saves of any other Steam account out of the game's save folder, into its own
+`userdata/` folder. On a machine where someone also plays the game, their saves would be gone.
+
+steamship reads those moves in steamcmd's log after each item. It puts every file back and sets the
+folder's `steam_autocloud.vdf` to the account it named before. The `saves` line says how many
+files that was. A save written in the meantime is never replaced: steamship then names both files.
+
 ### Workshop logs and JSON
 
 Each item has a folder of its own in steamship's home, named by `--name`, or for a script by its

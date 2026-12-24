@@ -241,12 +241,15 @@ fn steamcmd_is_told_its_version_and_not_to_update_itself_and_held_to_both() {
 }
 
 #[test]
-fn a_new_version_replaces_the_install_and_keeps_the_login() {
+fn a_new_version_replaces_the_install_and_keeps_the_login_and_what_steamcmd_holds_of_players() {
     let setup = Setup::new();
     let fetched = Cell::new(0);
     let _: Outcome = setup.install(&steamcmd(&setup), &fetched).unwrap();
     fs::create_dir_all(setup.root().join("config")).unwrap();
     fs::write(setup.root().join("config/config.vdf"), b"token").unwrap();
+    let save = setup.root().join("userdata/12345/480/ac/one.save");
+    fs::create_dir_all(save.parent().unwrap()).unwrap();
+    fs::write(&save, b"a player's").unwrap();
     let newer = setup.package("steamcmd_newer", &[("steamcmd.bin", Entry::File(b"MZ v2"))]);
     let manifest = Setup::manifest(2, vec![newer]);
     assert!(matches!(
@@ -257,6 +260,7 @@ fn a_new_version_replaces_the_install_and_keeps_the_login() {
         fs::read(setup.root().join("config/config.vdf")).unwrap(),
         b"token"
     );
+    assert_eq!(fs::read(&save).unwrap(), b"a player's");
     assert_eq!(
         fs::read(setup.root().join("steamcmd.bin")).unwrap(),
         b"MZ v2"
