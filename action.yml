@@ -23,7 +23,7 @@ inputs:
     required: false
     default: ""
   login:
-    description: The login `steamship ci` set as a secret, passed as secrets.STEAMSHIP_LOGIN. For promote, needed only for the default branch.
+    description: The login `steamship ci` set as a secret, passed as secrets.STEAMSHIP_LOGIN. promote needs it only for the default branch, and a home folder already logged in needs none.
     required: false
     default: ""
   web-api-key:

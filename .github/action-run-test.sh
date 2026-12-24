@@ -264,17 +264,6 @@ promote_needs_a_build_and_a_branch_and_no_login() {
   expect_args "promote with no login" promote --build 4242 --branch testing
 }
 
-an_upload_needs_the_login() {
-  local command
-  for command in upload workshop; do
-    reset_inputs
-    IN_command="${command}" IN_login=''
-    upload
-    expect_refusal "${command} with no login" \
-      "::error::command ${command} needs the input login. Give it the secret steamship ci set."
-  done
-}
-
 the_login_and_the_key_reach_steamship_by_name() {
   reset_inputs
   upload
@@ -399,7 +388,6 @@ cases=(
   each_boolean_is_false_when_left_out
   every_input_reaches_its_flag
   promote_needs_a_build_and_a_branch_and_no_login
-  an_upload_needs_the_login
   the_login_and_the_key_reach_steamship_by_name
   a_games_folder_needs_neither_app_nor_version
   an_unknown_command_is_refused

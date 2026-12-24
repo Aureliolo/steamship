@@ -41,8 +41,6 @@ for limit in "${limited[@]}"; do
 done
 if [[ "${command}" == promote ]]; then
   [[ -n "${BUILD-}" && -n "${BRANCH-}" ]] || refuse "command promote needs the inputs build and branch."
-elif [[ -z "${STEAMSHIP_LOGIN-}" ]]; then
-  refuse "command ${command} needs the input login. Give it the secret steamship ci set."
 fi
 
 arguments=("${command}")

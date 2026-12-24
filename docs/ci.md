@@ -85,7 +85,8 @@ variable instead, and `app` is the command's first argument. In a game's folder,
 
 A boolean is `true` or `false`, and anything else is refused before steamship starts. So is an
 input the command does not take, such as `new` with `command: upload`, so that no input is ignored
-without a word. `upload` and `workshop` need `login`. The step exits with steamship's own code.
+without a word. `upload` and `workshop` need `login`, unless `home` is a folder already logged in.
+The step exits with steamship's own code.
 
 ### What `ci` asks for
 
