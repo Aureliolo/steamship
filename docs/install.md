@@ -236,5 +236,5 @@ install's working folders.
 
 Every steamship on the machine shares that home, whichever release each repository pins. Two runs
 that use steamcmd take turns. The second waits, and says so, until the first has checked steamcmd
-again after its run. A release that pins another steamcmd installs its own over the one there and
-keeps the login.
+again after its run. A release that pins another steamcmd installs its own over the one there. It
+keeps the login and steamcmd's `userdata/` folder.

@@ -20,6 +20,7 @@ use crate::windows as native;
 
 pub const FOLDER: &str = "steamcmd";
 const CONFIG: &str = "config";
+const USERDATA: &str = "userdata";
 const INVENTORY: &str = "steamcmd.inventory";
 pub const STAGING: &str = "steamcmd.new";
 pub const PREVIOUS: &str = "steamcmd.old";
@@ -298,7 +299,11 @@ fn shift(from: &Path, into: &Path) -> Result<(), Error> {
     for entry in entries {
         let path = entry.path();
         let folder = entry.file_type().map_err(at(&path))?.is_dir();
-        if folder && entry.file_name() == CONFIG {
+        if folder
+            && [CONFIG, USERDATA]
+                .iter()
+                .any(|kept| entry.file_name() == *kept)
+        {
             continue;
         }
         fs::rename(&path, into.join(entry.file_name())).map_err(stuck(&path, folder))?;

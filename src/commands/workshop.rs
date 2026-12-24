@@ -13,7 +13,7 @@ use steamship::platform::Platform;
 use steamship::project::{self, Project};
 use steamship::redact::Redactor;
 use steamship::show::{self, Spinner};
-use steamship::{ci, dump, release, scripts, steamcmd, workshop};
+use steamship::{auto_cloud, ci, dump, release, scripts, steamcmd, workshop};
 
 use super::exit::{fail, late};
 use super::game::{app_named, app_or_game, game, script_given, shipped_from};
@@ -328,10 +328,7 @@ fn upload_item(
     }
     .map_err(|error| not_run(&error, None))?;
     let saved = copy.with_file_name("steamcmd.log");
-    let removed = match fs::remove_file(&saved) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Some(error),
-        Err(_) | Ok(()) => None,
-    };
+    let removed = unremoved(&saved);
     let before = Redactor::for_home(home)
         .map_err(|error| not_run(&error, None))?
         .and_name(account.name());
@@ -339,11 +336,13 @@ fn upload_item(
     let marks = dump::Marks::take(&steamcmd_logs);
     let spinner = Spinner::start("steam", "uploading", true);
     let finished = steamcmd::workshop(account, &copy).run(home);
+    let players = auto_cloud::put_back(&marks.added(&steamcmd_logs));
     let took = show::took(spinner.elapsed());
     let finished = match finished {
         Ok(finished) => finished,
         Err(error) => {
             spinner.failed(&format!("could not start after {took}"));
+            show_saves(&players);
             return Err(not_run(&error, Some(&before)));
         }
     };
@@ -416,6 +415,7 @@ fn upload_item(
             (code, unkept, Some(failure))
         }
     };
+    show_saves(&players);
     Ok(Went {
         code,
         unkept,
@@ -423,6 +423,27 @@ fn upload_item(
         line,
         redactor: redactor_in_use.clone(),
     })
+}
+
+fn unremoved(console: &Path) -> Option<io::Error> {
+    fs::remove_file(console)
+        .err()
+        .filter(|error| error.kind() != io::ErrorKind::NotFound)
+}
+
+fn show_saves(saves: &auto_cloud::PutBack) {
+    if saves.files > 0 {
+        show::done(
+            "saves",
+            &format!(
+                "{} of another Steam account put back, which steamcmd had moved",
+                show::counted(saves.files, "file")
+            ),
+        );
+    }
+    for left in &saves.left {
+        show::failure("a player's save is not as it was", left, None);
+    }
 }
 
 fn after_failure(

@@ -1,6 +1,7 @@
 pub mod account;
 pub mod achievements;
 pub mod assets;
+pub mod auto_cloud;
 pub mod branch;
 pub mod builds;
 pub mod calendar;
