@@ -32,11 +32,13 @@ jobs:
             # renovate: datasource=github-runners depName=ubuntu
             runner: ubuntu-26.04
             musl: x86_64-unknown-linux-musl
-          - platform: windows
+          - &windows
+            platform: windows
             # renovate: datasource=github-runners depName=windows
             runner: windows-2025
             spectre: spectre
-          - platform: windows-arm
+          - &windows-arm
+            platform: windows-arm
             runner: windows-11-arm
             spectre: spectre
           - platform: macos
@@ -46,10 +48,11 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read # Reads the source it builds.
-    defaults:
+    defaults: &rust-defaults
       run:
         shell: bash
-    env:
+    # The smoke job shares these: rust-cache keys its cache on the RUST ones.
+    env: &rust-env
       VSCMD_ARG_VCVARS_SPECTRE: ${{ matrix.spectre }}
       # Twice the runner's four cores: the integration tests mostly wait on the programs they start.
       RUST_TEST_THREADS: 8
@@ -72,7 +75,9 @@ jobs:
         id: prerequisites
         uses: ./.github/actions/test-prerequisites # zizmor: ignore[self-repository]
 
-      - name: Install steamcmd, then verify it
+      - &install-steamcmd
+        name: Install steamcmd, then verify it
+        if: github.job == 'smoke' || runner.os != 'Windows'
         run: |
           set -euo pipefail
           export STEAMSHIP_HOME="${RUNNER_TEMP}/steamship home"
@@ -81,7 +86,9 @@ jobs:
           cargo run --locked -- install | tee "${RUNNER_TEMP}/second.txt"
           grep -q ', pinned and verified$' "${RUNNER_TEMP}/second.txt"
 
-      - name: Upload a preview anonymously, which Steam refuses
+      - &refused-preview
+        name: Upload a preview anonymously, which Steam refuses
+        if: github.job == 'smoke' || runner.os != 'Windows'
         timeout-minutes: 8
         run: |
           set -euo pipefail
@@ -93,7 +100,9 @@ jobs:
           test "${status}" -eq 1
           grep -q '^  ✗ Failed to initialize build on server (Access Denied)$' "${RUNNER_TEMP}/upload.txt"
 
-      - name: Hold steamcmd at its prompt, which must add to its connection log meanwhile
+      - &held-prompt
+        name: Hold steamcmd at its prompt, which must add to its connection log meanwhile
+        if: github.job == 'smoke' || runner.os != 'Windows'
         timeout-minutes: 10
         env:
           STEAMSHIP_TEST_CONPTY: ${{ steps.prerequisites.outputs.conpty }}
@@ -102,8 +111,9 @@ jobs:
           export STEAMSHIP_HOME="${RUNNER_TEMP}/steamship home"
           cargo test --locked --test pinned_steamcmd -- --ignored
 
-      - name: Show steamcmd's logs when the upload did not end as it should
-        if: failure()
+      - &steamcmd-logs
+        name: Show steamcmd's logs when the upload did not end as it should
+        if: failure() && (github.job == 'smoke' || runner.os != 'Windows')
         run: |
           set -euo pipefail
           home="${RUNNER_TEMP}/steamship home"
@@ -113,7 +123,9 @@ jobs:
             echo "::endgroup::"
           done
 
-      - name: Find steamcmd's login file where steamship looks, and nowhere else
+      - &login-file
+        name: Find steamcmd's login file where steamship looks, and nowhere else
+        if: github.job == 'smoke' || runner.os != 'Windows'
         env:
           PLATFORM: ${{ matrix.platform }}
         run: |
@@ -172,7 +184,9 @@ jobs:
           fi
           SESSION
 
-      - name: Pack the login for CI, then upload with nothing but it
+      - &packed-login
+        name: Pack the login for CI, then upload with nothing but it
+        if: github.job == 'smoke' || runner.os != 'Windows'
         env:
           PLATFORM: ${{ matrix.platform }}
         run: |
@@ -234,6 +248,53 @@ jobs:
       - name: Build the published package
         if: '!cancelled()'
         run: cargo publish --dry-run --locked
+
+  # Windows runs these beside its tests rather than before them.
+  smoke:
+    name: smoke (${{ matrix.platform }})
+    if: >-
+      ${{ !(github.event.pull_request.head.repo.full_name == github.repository
+      && (startsWith(github.head_ref, 'packages/v') || startsWith(github.head_ref, 'release/v'))
+      && github.event.pull_request.user.login == 'aurelios-git-bot[bot]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - *windows
+          - *windows-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read # Reads the source it builds.
+    defaults: *rust-defaults
+    env: *rust-env
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: bash .github/rust-install.sh
+
+      - name: Restore the compiled dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # The rust job's cache, which only that job saves: it holds what the tests need too.
+          shared-key: rust
+          save-if: false
+
+      - name: Install the test prerequisites
+        id: prerequisites
+        uses: ./.github/actions/test-prerequisites # zizmor: ignore[self-repository]
+
+      - *install-steamcmd
+      - *refused-preview
+      - *held-prompt
+      - *steamcmd-logs
+      - *login-file
+      - *packed-login
 
   coverage:
     name: coverage
@@ -517,7 +578,7 @@ jobs:
   passed:
     name: ci passed
     if: always()
-    needs: [rust, coverage, static, linux-packages, fuzz]
+    needs: [rust, smoke, coverage, static, linux-packages, fuzz]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions: {}
