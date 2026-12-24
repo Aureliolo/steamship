@@ -608,7 +608,8 @@ fn files(depot: &DepotScript, problems: &mut Vec<Problem>) -> BTreeSet<PathBuf> 
             Ok(found) if found.is_empty() => problems.push(Problem::new(
                 &depot.path,
                 format!(
-                    "depot {}: LocalPath \"{}\" matches no files in {}",
+                    "depot {}: LocalPath \"{}\" matches no files in {}, upper and lower case told \
+                     apart",
                     depot.depot_id,
                     mapping.local_path,
                     root.display()
@@ -623,6 +624,17 @@ fn files(depot: &DepotScript, problems: &mut Vec<Problem>) -> BTreeSet<PathBuf> 
                 ),
             )),
         }
+    }
+    for (exclusion, file) in depot.idle_exclusions(&mapped) {
+        problems.push(Problem::new(
+            &depot.path,
+            format!(
+                "depot {}: FileExclusion \"{exclusion}\" leaves out nothing, and \"{file}\" ships. \
+                 steamcmd compares it with the whole path from the ContentRoot, upper and lower \
+                 case told apart. Write it as that path, or take it out",
+                depot.depot_id
+            ),
+        ));
     }
     mapped.retain(|file| !depot.excludes(file));
     for file in &mapped {
