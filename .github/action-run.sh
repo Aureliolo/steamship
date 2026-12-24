@@ -20,34 +20,38 @@ done
 
 command="${COMMAND-}"
 case "${command}" in
-  upload) other=workshop ;;
-  workshop) other=upload ;;
-  *) refuse "command is \"${command}\". Give upload or workshop." ;;
+  upload | workshop | promote) ;;
+  *) refuse "command is \"${command}\". Give upload, workshop or promote." ;;
 esac
 
-only_upload=(version:VERSION default:DEFAULT demo:DEMO allow-ungreen:ALLOW_UNGREEN)
-only_workshop=(
-  new:NEW for-launch:FOR_LAUNCH visibility:VISIBILITY name:ITEM_NAME items:ITEMS
-  content:CONTENT preview-image:PREVIEW_IMAGE title:TITLE description:DESCRIPTION
-  change-note:CHANGE_NOTE
+limited=(
+  version:VERSION:upload default:DEFAULT:upload allow-ungreen:ALLOW_UNGREEN:upload
+  "demo:DEMO:upload,promote" "dry-run:DRY_RUN:upload,workshop" new:NEW:workshop
+  for-launch:FOR_LAUNCH:workshop visibility:VISIBILITY:workshop name:ITEM_NAME:workshop
+  items:ITEMS:workshop content:CONTENT:workshop preview-image:PREVIEW_IMAGE:workshop
+  title:TITLE:workshop description:DESCRIPTION:workshop change-note:CHANGE_NOTE:workshop
+  build:BUILD:promote branch:BRANCH:promote
 )
-if [[ "${command}" == upload ]]; then
-  foreign=("${only_workshop[@]}")
-else
-  foreign=("${only_upload[@]}")
-fi
-for pair in "${foreign[@]}"; do
-  variable="${pair#*:}"
+for limit in "${limited[@]}"; do
+  IFS=: read -r input variable takers <<< "${limit}"
   value="${!variable-}"
-  if [[ -n "${value}" && "${value}" != false ]]; then
-    refuse "${pair%%:*} is an input of command ${other}. Leave it out when command is ${command}."
+  if [[ -n "${value}" && "${value}" != false && ",${takers}," != *",${command},"* ]]; then
+    refuse "${input} is an input of command ${takers//,/ and }. Leave it out when command is ${command}."
   fi
 done
+if [[ "${command}" == promote ]]; then
+  [[ -n "${BUILD-}" && -n "${BRANCH-}" ]] || refuse "command promote needs the inputs build and branch."
+elif [[ -z "${STEAMSHIP_LOGIN-}" ]]; then
+  refuse "command ${command} needs the input login. Give it the secret steamship ci set."
+fi
 
 arguments=("${command}")
 [[ -z "${APP-}" ]] || arguments+=("${APP}")
 [[ "${DRY_RUN}" != true ]] || arguments+=(--dry-run)
-if [[ "${command}" == upload ]]; then
+if [[ "${command}" == promote ]]; then
+  [[ "${DEMO}" != true ]] || arguments+=(--demo)
+  arguments+=(--build "${BUILD}" --branch "${BRANCH}")
+elif [[ "${command}" == upload ]]; then
   [[ -z "${VERSION-}" ]] || arguments+=(--version "${VERSION}")
   [[ "${DEFAULT}" != true ]] || arguments+=(--default)
   [[ "${DEMO}" != true ]] || arguments+=(--demo)

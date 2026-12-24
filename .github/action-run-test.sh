@@ -36,6 +36,7 @@ reset_inputs() {
   IN_web_api_key="${want_key}" IN_home='' IN_version='' IN_default=false IN_demo=false
   IN_allow_ungreen=false IN_new=false IN_for_launch=false IN_visibility='' IN_name='' IN_items=''
   IN_content='' IN_preview_image='' IN_title='' IN_description='' IN_change_note=''
+  IN_build='' IN_branch=''
 }
 
 evaluate() {
@@ -162,7 +163,7 @@ true_and_false_pass() {
 
 an_input_of_the_other_command_is_refused() {
   local setting
-  for setting in IN_default=true IN_version=1.0.0 IN_demo=true; do
+  for setting in IN_default=true IN_version=1.0.0; do
     reset_inputs
     IN_command=workshop
     printf -v "${setting%%=*}" '%s' "${setting#*=}"
@@ -170,6 +171,23 @@ an_input_of_the_other_command_is_refused() {
     expect_refusal "workshop with ${setting}" \
       "::error::$(input_name "${setting%%=*}") is an input of command upload. Leave it out when command is workshop."
   done
+  reset_inputs
+  IN_command=workshop IN_demo=true
+  upload
+  expect_refusal "workshop with demo" \
+    '::error::demo is an input of command upload and promote. Leave it out when command is workshop.'
+  for setting in IN_build=4242 IN_branch=testing; do
+    reset_inputs
+    printf -v "${setting%%=*}" '%s' "${setting#*=}"
+    upload
+    expect_refusal "upload with ${setting}" \
+      "::error::$(input_name "${setting%%=*}") is an input of command promote. Leave it out when command is upload."
+  done
+  reset_inputs
+  IN_command=promote IN_build=4242 IN_branch=testing IN_dry_run=true
+  upload
+  expect_refusal "promote with dry-run" \
+    '::error::dry-run is an input of command upload and workshop. Leave it out when command is promote.'
   for setting in IN_new=true IN_title=T; do
     reset_inputs
     printf -v "${setting%%=*}" '%s' "${setting#*=}"
@@ -226,6 +244,35 @@ every_input_reaches_its_flag() {
     --visibility public --name example --items steam/items.json --content content \
     --preview-image preview.png --title 'Two words' --description 'A description' \
     --change-note 'Fixed it'
+  reset_inputs
+  IN_command=promote IN_app=1000 IN_demo=true IN_build=4242 IN_branch=testing
+  upload
+  expect_status "every promote input" 0
+  expect_args "every promote input" promote 1000 --demo --build 4242 --branch testing
+}
+
+promote_needs_a_build_and_a_branch_and_no_login() {
+  reset_inputs
+  IN_command=promote IN_build=4242
+  upload
+  expect_refusal "promote with no branch" '::error::command promote needs the inputs build and branch.'
+  IN_build='' IN_branch=testing
+  upload
+  expect_refusal "promote with no build" '::error::command promote needs the inputs build and branch.'
+  IN_build=4242 IN_login=''
+  upload
+  expect_args "promote with no login" promote --build 4242 --branch testing
+}
+
+an_upload_needs_the_login() {
+  local command
+  for command in upload workshop; do
+    reset_inputs
+    IN_command="${command}" IN_login=''
+    upload
+    expect_refusal "${command} with no login" \
+      "::error::command ${command} needs the input login. Give it the secret steamship ci set."
+  done
 }
 
 the_login_and_the_key_reach_steamship_by_name() {
@@ -248,7 +295,7 @@ an_unknown_command_is_refused() {
   reset_inputs
   IN_command=deploy
   upload
-  expect_refusal "command deploy" '::error::command is "deploy". Give upload or workshop.'
+  expect_refusal "command deploy" '::error::command is "deploy". Give upload, workshop or promote.'
 }
 
 the_steps_code_is_steamships() {
@@ -351,6 +398,8 @@ cases=(
   an_empty_boolean_is_refused_whatever_the_command
   each_boolean_is_false_when_left_out
   every_input_reaches_its_flag
+  promote_needs_a_build_and_a_branch_and_no_login
+  an_upload_needs_the_login
   the_login_and_the_key_reach_steamship_by_name
   a_games_folder_needs_neither_app_nor_version
   an_unknown_command_is_refused
