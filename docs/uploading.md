@@ -74,7 +74,8 @@ script with any of these:
 - `Preview` or `Local` set in the file. Use `--dry-run` instead.
 - A `ContentRoot` or `LocalPath` that does not exist or matches no files.
 - A `FileExclusion` that leaves out nothing while a file it seems to mean ships, such as
-  `notes.txt` for a file at `docs/notes.txt`.
+  `notes.txt` for a file at `docs/notes.txt`. `./notes.txt` means the one at the `ContentRoot`,
+  whether it is there or not.
 - An `InstallScript` that is not a file in the content, or that the depot does not map.
 
 steamcmd compares a `FileExclusion` with the whole path from the `ContentRoot`, where `*` stands

@@ -17,7 +17,7 @@ use super::exit::{either, fail, first_failure, refusals};
 use super::game::{
     content_root_given, game_achievements, game_as, game_script, script_given, script_named,
 };
-use super::key::{answered, askable, key_at_hand, why_unanswered};
+use super::key::{answered, key_at_hand, why_unanswered};
 use super::leaderboards::{Changes, Listing, try_leaderboards};
 use super::presence::{presence_read, try_rich_presence};
 use super::settings::settings_file;
@@ -307,10 +307,6 @@ fn try_game_check(demo: bool, content_root: Option<&Path>) -> Result<ExitCode, E
     snapshot_sound(&game, &script, false)?;
     let app = script_named(&game);
     let compared = compared(&game, &app)?;
-    if !askable() && key_at_hand()?.is_none() {
-        unchecked("builds", "no Web API key at hand");
-        return Ok(compared);
-    }
     let builds = either(if game.released {
         try_builds(&app, 10, false)
     } else {

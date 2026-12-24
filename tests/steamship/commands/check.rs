@@ -426,24 +426,6 @@ fn a_game_check_compares_what_the_game_holds_with_steam_and_lists_its_builds() {
     }
 }
 
-#[test]
-fn a_game_check_with_no_key_and_nobody_to_ask_exits_by_what_it_checked() {
-    let (_temp, root) = pushed_game(None);
-    let records = root.join("mods");
-    let (compared, _, why) = in_game(&root, &["check"]);
-    assert_eq!(compared, Some(2_i32), "records need a key: {why}");
-
-    fs::remove_dir_all(records).unwrap();
-    fs::remove_file(root.join("steam").join("rich_presence_english.vdf")).unwrap();
-    pushed(&root, "Nothing to compare");
-    let (code, stdout, stderr) = in_game(&root, &["check"]);
-    assert_eq!((code, stderr.as_str()), (Some(0_i32), ""), "{stdout}");
-    assert!(
-        stdout.contains("steamship builds\n  unchecked no Web API key at hand\n"),
-        "{stdout}"
-    );
-}
-
 const INN_APPS: &str = r#"{"applist": {"apps": {"app": [
     {"appid": 1000010, "app_type": "game", "app_name": "Falcon Ridge Overseer"},
     {"appid": 1000050, "app_type": "game", "app_name": "Inn"},

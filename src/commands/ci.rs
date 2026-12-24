@@ -81,8 +81,7 @@ pub(crate) fn try_ci(setup: &Setup<'_>) -> Result<ExitCode, ExitCode> {
             );
         }
         (None, Some(repository)) => {
-            let uploads = ci::uploads(root.as_deref(), &script, env!("CARGO_PKG_VERSION"))
-                .map_err(|why| fail(&why, REFUSED))?;
+            let uploads = ci::uploads(root.as_deref(), &script, env!("CARGO_PKG_VERSION"));
             fits_a_secret(&packed)?;
             set_secret(&repository, setup.secret, &packed)?;
             show_step(root.as_deref(), &script, &uploads, setup.secret, again);

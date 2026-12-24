@@ -631,7 +631,8 @@ fn files(depot: &DepotScript, problems: &mut Vec<Problem>) -> BTreeSet<PathBuf> 
             format!(
                 "depot {}: FileExclusion \"{exclusion}\" leaves out nothing, and \"{file}\" ships. \
                  steamcmd compares it with the whole path from the ContentRoot, upper and lower \
-                 case told apart. Write it as that path, or take it out",
+                 case told apart. Write it as that path, start it with ./ if it means one at the \
+                 ContentRoot, or take it out",
                 depot.depot_id
             ),
         ));

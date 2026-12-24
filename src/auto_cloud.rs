@@ -1,5 +1,5 @@
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use crate::platform::Platform;
@@ -34,7 +34,23 @@ pub fn watch(home: &Path) -> Result<(), String> {
         Err(error) => return Err(format!("{}: {error}", log.display())),
     };
     let record = home.join(RECORD);
-    fs::write(&record, length.to_string()).map_err(|error| format!("{}: {error}", record.display()))
+    if read_to(&record).is_some() {
+        return Ok(());
+    }
+    recorded(&record, length).map_err(|error| format!("{}: {error}", record.display()))
+}
+
+fn read_to(record: &Path) -> Option<usize> {
+    fs::read_to_string(record).ok()?.parse().ok()
+}
+
+fn recorded(record: &Path, length: u64) -> io::Result<()> {
+    let part = record.with_added_extension("part");
+    let mut file = fs::File::create(&part)?;
+    file.write_all(length.to_string().as_bytes())?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(part, record)
 }
 
 #[must_use]
@@ -373,6 +389,17 @@ mod tests {
         };
         assert!(why.starts_with(&log.display().to_string()), "{why}");
         assert!(home.path().join(RECORD).exists());
+    }
+
+    #[test]
+    fn a_new_watch_keeps_the_saves_an_unread_log_still_names() {
+        let moved = Moved::new();
+        let home = home("before\r\n");
+        watch(home.path()).unwrap();
+        fs::write(log(home.path()), format!("before\r\n{}", moved.log())).unwrap();
+        watch(home.path()).unwrap();
+        assert_eq!(settle(home.path()).files, 2);
+        assert!(!home.path().join(RECORD).exists());
     }
 
     // Windows calls a path through a file "not found", as it does a missing log.

@@ -332,10 +332,12 @@ pub enum Uploads {
     },
 }
 
-/// # Errors
-/// When the game at `root` cannot be read, pins another steamship, or names records or a script
-/// that cannot be read.
-pub fn uploads(root: Option<&Path>, script: &Path, running: &str) -> Result<Uploads, String> {
+#[must_use]
+pub fn uploads(root: Option<&Path>, script: &Path, running: &str) -> Uploads {
+    game_uploads(root, script, running).unwrap_or_else(Uploads::Unfit)
+}
+
+fn game_uploads(root: Option<&Path>, script: &Path, running: &str) -> Result<Uploads, String> {
     // The action runs at the repository's root, so only a game there is found without a script.
     let Some(game) = root
         .map(Project::find)
@@ -828,7 +830,7 @@ mod tests {
 
     fn shown(files: &[(&str, &str)]) -> String {
         let (root, script) = game(files);
-        let uploads = uploads(Some(root.path()), &script, "1.0.0").unwrap();
+        let uploads = uploads(Some(root.path()), &script, "1.0.0");
         step(
             "steam/app_build.vdf",
             &uploads,
@@ -890,25 +892,31 @@ mod tests {
         let beside = root.path().join("tools/app_build.vdf");
         assert_eq!(
             uploads(Some(root.path()), &beside, "1.0.0"),
-            Ok(Uploads::Script)
+            Uploads::Script
         );
-        assert_eq!(uploads(None, &script, "1.0.0"), Ok(Uploads::Script));
+        assert_eq!(uploads(None, &script, "1.0.0"), Uploads::Script);
         let lone = tempfile::tempdir().unwrap();
         fs::write(lone.path().join("app.vdf"), other).unwrap();
         assert_eq!(
             uploads(Some(lone.path()), &lone.path().join("app.vdf"), "1.0.0"),
-            Ok(Uploads::Script)
+            Uploads::Script
         );
     }
 
     #[test]
     fn a_script_a_game_upload_would_refuse_keeps_the_script_form_and_says_why() {
-        let (root, script) = game(&[("steamship.toml", "branch = \"beta\"\n")]);
-        let uploads = uploads(Some(root.path()), &script, "1.0.0").unwrap();
-        assert!(
-            matches!(&uploads, Uploads::Unfit(why) if why.contains("sets testing live")),
-            "{uploads:?}"
-        );
+        for (settings, said) in [
+            ("branch = \"beta\"\n", "sets testing live"),
+            ("steamship = \"0.9.0\"\n", "0.9.0"),
+            ("no_such_setting = 1\n", "no_such_setting"),
+        ] {
+            let (root, script) = game(&[("steamship.toml", settings)]);
+            let uploads = uploads(Some(root.path()), &script, "1.0.0");
+            assert!(
+                matches!(&uploads, Uploads::Unfit(why) if why.contains(said)),
+                "{uploads:?}"
+            );
+        }
     }
 
     #[test]
