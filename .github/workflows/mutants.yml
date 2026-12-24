@@ -66,9 +66,13 @@ jobs:
         run: |
           set -euo pipefail
           changed=''
+          added=0
           if [[ -n "${PULL_REQUEST}" ]]; then
-            changed="$(gh api --paginate "repos/${REPOSITORY}/pulls/${PULL_REQUEST}/files" \
-              --jq '.[].filename')"
+            files="$(gh api --paginate "repos/${REPOSITORY}/pulls/${PULL_REQUEST}/files" \
+              --jq '.[] | {filename, additions}')"
+            changed="$(jq -r .filename <<< "${files}")"
+            added="$(jq -s 'map(select(.filename | test("^src/.*[.]rs$")) | .additions) | add // 0' \
+              <<< "${files}")"
           fi
           systems="$(jq -cn --arg changed "${changed}" --arg pull "${PULL_REQUEST}" \
             '($changed | split("\n")) as $changed
@@ -83,8 +87,10 @@ jobs:
                    | del(.module))')"
           jobs='[]'
           while read -r system; do
-            shards=1
-            if [[ -z "${PULL_REQUEST}" ]]; then
+            if [[ -n "${PULL_REQUEST}" ]]; then
+              shards=$(( added > 160 ? 4 : added > 40 ? (added + 39) / 40 : 1 ))
+              echo "$(jq -r .platform <<< "${system}"): ${added} lines added, shards: ${shards}"
+            else
               read -ra mutate <<< "$(jq -r .mutate <<< "${system}")"
               count="$(cargo mutants --list "${mutate[@]}" | wc -l)"
               per_shard="$(jq -r .per_shard <<< "${system}")"
@@ -99,7 +105,7 @@ jobs:
           echo "jobs=${jobs}" >> "${GITHUB_OUTPUT}"
 
   mutants:
-    name: mutants (${{ matrix.platform }}${{ github.event_name != 'pull_request' && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
+    name: mutants (${{ matrix.platform }}${{ matrix.shards > 1 && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
     needs: [plan]
     strategy:
       fail-fast: false
@@ -164,12 +170,15 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           MUTATE: ${{ matrix.mutate }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ matrix.shards }}
           STEAMSHIP_TEST_CONPTY: ${{ steps.prerequisites.outputs.conpty }}
         run: |
           set -euo pipefail
           read -ra mutate <<< "${MUTATE}"
           git diff "${BASE_SHA}...HEAD" > "${RUNNER_TEMP}/change.diff"
           cargo mutants --in-diff "${RUNNER_TEMP}/change.diff" "${mutate[@]}" \
+            --shard "${SHARD}/${SHARDS}" --sharding round-robin \
             --no-shuffle --minimum-test-timeout 120 --jobs 2
 
       - name: Mutate everything, one shard
