@@ -52,38 +52,41 @@ The action runs on Linux, Windows and macOS runners. Renovate raises its pin by 
 
 ### Inputs
 
-`command` is `upload`, the default, or `workshop`. Most other inputs are a flag of that command
-under the flag's name. `account`, `login`, `web-api-key` and `home` set an environment variable
-instead, and `app` is the command's first argument. In a game's folder, leave `app` and `version`
-out.
+`command` is `upload`, the default, `workshop` or `promote`. Most other inputs are a flag of that
+command under the flag's name. `account`, `login`, `web-api-key` and `home` set an environment
+variable instead, and `app` is the command's first argument. In a game's folder, leave `app` and
+`version` out.
 
-| Input           | Command    | Flag or use                                                   |
-| --------------- | ---------- | ------------------------------------------------------------- |
-| `command`       | both       | `upload`, the default, or `workshop`                          |
-| `app`           | both       | The app, or for `workshop` an item script                     |
-| `dry-run`       | both       | `--dry-run`                                                   |
-| `account`       | both       | The build account, as `STEAMSHIP_ACCOUNT`                     |
-| `login`         | both       | The login from `steamship ci`, required, as `STEAMSHIP_LOGIN` |
-| `web-api-key`   | both       | The publisher key, as `STEAMSHIP_WEB_API_KEY`                 |
-| `home`          | both       | steamship's home folder, as `STEAMSHIP_HOME`                  |
-| `version`       | `upload`   | `--version`                                                   |
-| `default`       | `upload`   | `--default`                                                   |
-| `demo`          | `upload`   | `--demo`                                                      |
-| `allow-ungreen` | `upload`   | `--allow-ungreen`                                             |
-| `new`           | `workshop` | `--new`                                                       |
-| `for-launch`    | `workshop` | `--for-launch`                                                |
-| `visibility`    | `workshop` | `--visibility`                                                |
-| `name`          | `workshop` | `--name`                                                      |
-| `items`         | `workshop` | `--items`                                                     |
-| `content`       | `workshop` | `--content`                                                   |
-| `preview-image` | `workshop` | `--preview-image`                                             |
-| `title`         | `workshop` | `--title`                                                     |
-| `description`   | `workshop` | `--description`                                               |
-| `change-note`   | `workshop` | `--change-note`                                               |
+| Input           | Command              | Flag or use                                         |
+| --------------- | -------------------- | --------------------------------------------------- |
+| `command`       | all                  | `upload`, the default, `workshop` or `promote`      |
+| `app`           | all                  | The app, or for `workshop` an item script           |
+| `dry-run`       | `upload`, `workshop` | `--dry-run`                                         |
+| `account`       | all                  | The build account, as `STEAMSHIP_ACCOUNT`           |
+| `login`         | all                  | The login from `steamship ci`, as `STEAMSHIP_LOGIN` |
+| `web-api-key`   | all                  | The publisher key, as `STEAMSHIP_WEB_API_KEY`       |
+| `home`          | all                  | steamship's home folder, as `STEAMSHIP_HOME`        |
+| `version`       | `upload`             | `--version`                                         |
+| `default`       | `upload`             | `--default`                                         |
+| `demo`          | `upload`, `promote`  | `--demo`                                            |
+| `allow-ungreen` | `upload`             | `--allow-ungreen`                                   |
+| `build`         | `promote`            | `--build`                                           |
+| `branch`        | `promote`            | `--branch`                                          |
+| `new`           | `workshop`           | `--new`                                             |
+| `for-launch`    | `workshop`           | `--for-launch`                                      |
+| `visibility`    | `workshop`           | `--visibility`                                      |
+| `name`          | `workshop`           | `--name`                                            |
+| `items`         | `workshop`           | `--items`                                           |
+| `content`       | `workshop`           | `--content`                                         |
+| `preview-image` | `workshop`           | `--preview-image`                                   |
+| `title`         | `workshop`           | `--title`                                           |
+| `description`   | `workshop`           | `--description`                                     |
+| `change-note`   | `workshop`           | `--change-note`                                     |
 
 A boolean is `true` or `false`, and anything else is refused before steamship starts. So is an
-input the other command takes, such as `new` with `command: upload`, so that no input is ignored
-without a word. The step exits with steamship's own code.
+input the command does not take, such as `new` with `command: upload`, so that no input is ignored
+without a word. `upload` and `workshop` need `login`, unless `home` is a folder already logged in.
+The step exits with steamship's own code.
 
 ### What `ci` asks for
 
@@ -115,6 +118,43 @@ has moved past it needs the key too. See
 When your content is built in another job, hand it over as a tar archive.
 `actions/upload-artifact` does not keep file permissions. A Linux or macOS program would arrive
 without its executable bit, which `check` refuses.
+
+### Setting a build live after approval
+
+`command: promote` sets an uploaded build live on another branch, without uploading it again. In a
+job of its own, behind a [GitHub environment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+with required reviewers, it waits until someone approves it:
+
+```yaml
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    outputs:
+      build-id: ${{ steps.steam.outputs.build-id }}
+    steps:
+      # Check out and build your content here.
+      - id: steam
+        uses: Aureliolo/steamship@<commit> # vX.Y.Z
+        with:
+          app: steam/app_build.vdf
+          version: ${{ github.ref_name }}
+          login: ${{ secrets.STEAMSHIP_LOGIN }}
+  promote:
+    needs: upload
+    runs-on: ubuntu-latest
+    environment: steam-beta
+    steps:
+      - uses: Aureliolo/steamship@<commit> # vX.Y.Z
+        with:
+          command: promote
+          app: 480
+          build: ${{ needs.upload.outputs.build-id }}
+          branch: beta
+          web-api-key: ${{ secrets.STEAMSHIP_WEB_API_KEY }}
+```
+
+It needs the publisher key. The default branch needs `login` too, as steamship asks Steam whether
+the app is released, and refuses once it is.
 
 ### A Workshop item
 

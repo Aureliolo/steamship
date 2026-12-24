@@ -1,13 +1,13 @@
 # The Marketplace refuses a name any GitHub account holds, and an organisation holds `steamship`.
 name: Upload to Steam with steamship
-description: Uploads a game build or a Workshop item to Steam with Valve's steamcmd, logged in with the secret `steamship ci` set.
+description: Uploads a game build or a Workshop item to Steam with Valve's steamcmd, or sets an uploaded build live on a branch.
 branding:
   icon: upload-cloud
   color: blue
 
 inputs:
   command:
-    description: upload for a build, or workshop for a Workshop item.
+    description: upload for a build, workshop for a Workshop item, or promote to set an uploaded build live on a branch.
     required: false
     default: upload
   app:
@@ -15,7 +15,7 @@ inputs:
     required: false
     default: ""
   dry-run:
-    description: Valve's dry run for upload, which computes and logs the whole build and uploads nothing. For workshop, checks each item and uploads nothing.
+    description: Not for promote. Valve's dry run for upload, which computes and logs the whole build and uploads nothing. For workshop, checks each item and uploads nothing.
     required: false
     default: "false"
   account:
@@ -23,10 +23,11 @@ inputs:
     required: false
     default: ""
   login:
-    description: The login `steamship ci` set as a secret, passed as secrets.STEAMSHIP_LOGIN.
-    required: true
+    description: The login `steamship ci` set as a secret, passed as secrets.STEAMSHIP_LOGIN. promote needs it only for the default branch, and a home folder already logged in needs none.
+    required: false
+    default: ""
   web-api-key:
-    description: The publisher Web API key, passed as a secret, with which steamship confirms the build live and sets it live on default.
+    description: The publisher Web API key, passed as a secret, with which steamship confirms the build live and sets it live on default. promote needs it.
     required: false
     default: ""
   home:
@@ -42,13 +43,21 @@ inputs:
     required: false
     default: "false"
   demo:
-    description: "upload only: ship the demo of a game's folder instead of the full game."
+    description: "upload and promote: the demo of a game's folder instead of the full game."
     required: false
     default: "false"
   allow-ungreen:
     description: "upload only: upload a commit that is not on the game's green branch, such as a hotfix."
     required: false
     default: "false"
+  build:
+    description: "promote only: the build ID to set live, such as the build-id output of an upload."
+    required: false
+    default: ""
+  branch:
+    description: "promote only: the branch to set the build live on."
+    required: false
+    default: ""
   new:
     description: "workshop only: make a new item, which CI otherwise refuses."
     required: false
@@ -92,10 +101,10 @@ inputs:
 
 outputs:
   build-id:
-    description: The BuildID Steam gave the upload. Empty for a dry run or a Workshop item.
+    description: The BuildID Steam gave the upload. Empty for a dry run, a Workshop item or promote.
     value: ${{ steps.upload.outputs.build-id }}
   item-id:
-    description: The ID of the Workshop item uploaded; empty for a build.
+    description: The ID of the Workshop item uploaded. Empty for the other commands.
     value: ${{ steps.upload.outputs.item-id }}
 
 runs:
@@ -161,6 +170,8 @@ runs:
         DEFAULT: ${{ inputs.default }}
         DEMO: ${{ inputs.demo }}
         ALLOW_UNGREEN: ${{ inputs.allow-ungreen }}
+        BUILD: ${{ inputs.build }}
+        BRANCH: ${{ inputs.branch }}
         NEW: ${{ inputs.new }}
         FOR_LAUNCH: ${{ inputs.for-launch }}
         VISIBILITY: ${{ inputs.visibility }}
