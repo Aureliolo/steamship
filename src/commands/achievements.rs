@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use steamship::cli::{FAILED, REFUSED, Writing};
 use steamship::project::Project;
 use steamship::show::{self, Spinner};
-use steamship::{achievements, editor, likeness, picture, po, receipt, saved, webapi};
+use steamship::{achievements, editor, likeness, parallel, picture, po, receipt, saved, webapi};
 
 use super::exit::{fail, refusals};
 use super::game::{app_named, game_achievements, game_for};
@@ -259,6 +259,8 @@ fn achievements_files(
     Ok(Some(listed))
 }
 
+const LANGUAGES_AT_ONCE: usize = 4;
+
 fn translation_drift(
     api: &webapi::Api,
     app: u32,
@@ -288,15 +290,18 @@ fn translation_drift(
         ),
         false,
     );
-    for language in &others {
-        match api.schema(app, language) {
-            Ok(in_language) => drift.extend(achievements::compare_translations(
-                &listed.translations,
-                language,
-                &in_language.achievements,
-                &held.achievements,
-            )),
-            Err(error) => return Err(web_api_failed(spinner, &error)),
+    for few in others.chunks(LANGUAGES_AT_ONCE) {
+        let answers = parallel::at_once(few, |language| api.schema(app, language));
+        for (language, answer) in few.iter().zip(answers) {
+            match answer {
+                Ok(in_language) => drift.extend(achievements::compare_translations(
+                    &listed.translations,
+                    language,
+                    &in_language.achievements,
+                    &held.achievements,
+                )),
+                Err(error) => return Err(web_api_failed(spinner, &error)),
+            }
         }
     }
     spinner.done(&format!(

@@ -9,7 +9,25 @@ where
     Each: Fn(&Item) -> Out + Sync,
 {
     let cores = thread::available_parallelism().map_or(1, NonZeroUsize::get);
-    let share = items.len().div_ceil(cores).max(1);
+    shared(items, cores, each)
+}
+
+pub fn at_once<Item, Out, Each>(items: &[Item], each: Each) -> Vec<Out>
+where
+    Item: Sync,
+    Out: Send,
+    Each: Fn(&Item) -> Out + Sync,
+{
+    shared(items, items.len().max(1), each)
+}
+
+fn shared<Item, Out, Each>(items: &[Item], among: usize, each: Each) -> Vec<Out>
+where
+    Item: Sync,
+    Out: Send,
+    Each: Fn(&Item) -> Out + Sync,
+{
+    let share = items.len().div_ceil(among).max(1);
     thread::scope(|scope| {
         let workers: Vec<_> = items
             .chunks(share)
