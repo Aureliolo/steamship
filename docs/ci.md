@@ -14,7 +14,8 @@ steamship ci
 the scripts but not the content they map, which need not be built yet. It logs in with the saved
 login to be sure Steam takes it. Then it sets the login as the repository secret
 `STEAMSHIP_LOGIN` through the GitHub command line, [`gh`](https://cli.github.com). Last, it shows
-the step to add to your workflow, after the step that builds your content:
+the step to add to your workflow, after the step that builds your content. For an app build
+script of its own, the step names the script:
 
 ```yaml
 - name: Upload to Steam
@@ -25,6 +26,21 @@ the step to add to your workflow, after the step that builds your content:
     version: ${{ github.ref_name }}
     login: ${{ secrets.STEAMSHIP_LOGIN }}
 ```
+
+For [a game's folder](games.md) at the repository's root, when the script is the game's own, the
+step leaves out `app` and `version`, so the upload runs the game's checks and its `build` command:
+
+```yaml
+- name: Upload to Steam
+  uses: Aureliolo/steamship@<commit> # vX.Y.Z
+  with:
+    login: ${{ secrets.STEAMSHIP_LOGIN }}
+    web-api-key: ${{ secrets.STEAMSHIP_WEB_API_KEY }}
+```
+
+A game with achievement, stat or leaderboard records, or not yet released, needs the publisher key
+as `web-api-key`. A game with no version in `CHANGES.md` or `project.godot` keeps the `version`
+line.
 
 The action is listed on the GitHub Marketplace as
 [Upload to Steam with steamship](https://github.com/marketplace/actions/upload-to-steam-with-steamship).

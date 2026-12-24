@@ -7,7 +7,7 @@ use steamship::cli::{FAILED, LOGIN, REFUSED};
 use steamship::platform::Platform;
 use steamship::show::{self, Hint, Spinner};
 use steamship::typing::{self, Echo};
-use steamship::{ci, conversation, run, scripts};
+use steamship::{ci, conversation, run, scripts, webapi};
 
 use super::check::checked;
 use super::exit::fail;
@@ -81,33 +81,59 @@ pub(crate) fn try_ci(setup: &Setup<'_>) -> Result<ExitCode, ExitCode> {
             );
         }
         (None, Some(repository)) => {
+            let uploads = ci::uploads(root.as_deref(), &script, env!("CARGO_PKG_VERSION"))
+                .map_err(|why| fail(&why, REFUSED))?;
             fits_a_secret(&packed)?;
             set_secret(&repository, setup.secret, &packed)?;
-            let relative = root
-                .as_deref()
-                .and_then(|root| {
-                    path::absolute(&script)
-                        .ok()?
-                        .strip_prefix(root)
-                        .ok()
-                        .map(Path::to_path_buf)
-                })
-                .unwrap_or_else(|| script.clone());
-            let (pinned, release) = pinned_action();
-            show::success(
-                "ready for CI",
-                &format!("add this step after the one that builds the content. {again}"),
-            );
-            show::verbatim(&ci::step(
-                &relative.to_string_lossy().replace('\\', "/"),
-                &pinned,
-                &release,
-                setup.secret,
-            ));
+            show_step(root.as_deref(), &script, &uploads, setup.secret, again);
         }
         (None, None) => {}
     }
     Ok(ExitCode::SUCCESS)
+}
+
+fn show_step(root: Option<&Path>, script: &Path, uploads: &ci::Uploads, secret: &str, again: &str) {
+    let relative = root
+        .and_then(|root| {
+            path::absolute(script)
+                .ok()?
+                .strip_prefix(root)
+                .ok()
+                .map(Path::to_path_buf)
+        })
+        .unwrap_or_else(|| script.to_path_buf());
+    let (pinned, release) = pinned_action();
+    if let ci::Uploads::Unfit(why) = uploads {
+        show::note(&format!(
+            "the step below uploads the script alone, without the game's checks: {why}"
+        ));
+    }
+    let keyed = matches!(
+        uploads,
+        ci::Uploads::Game {
+            web_api_key: true,
+            ..
+        }
+    );
+    let key = if keyed {
+        format!(
+            "Set the publisher Web API key as the secret {} too. ",
+            webapi::KEY
+        )
+    } else {
+        String::new()
+    };
+    show::success(
+        "ready for CI",
+        &format!("add this step after the one that builds the content. {key}{again}"),
+    );
+    show::verbatim(&ci::step(
+        &relative.to_string_lossy().replace('\\', "/"),
+        uploads,
+        &pinned,
+        &release,
+        secret,
+    ));
 }
 
 fn repository_root(folder: &Path) -> Option<PathBuf> {
