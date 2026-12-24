@@ -1,7 +1,9 @@
 use std::fs;
-use std::io;
+use std::io::{self, Read as _, Write as _};
 use std::iter;
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
+use std::thread;
 use std::time::Duration;
 
 use steamship::webapi::STAND_IN;
@@ -145,6 +147,75 @@ const KELLER: &str = r#"{"game": {"gameName": "Tidal Mill Inn", "availableGameSt
     "achievements": [{"name": "FIRST_ANCHOR", "displayName": "Hinab zum Rad", "hidden": 0,
      "description": "Gib die erste Schleuse eines Mahlwerks frei.", "icon": "https://cdn/c.jpg",
      "icongray": "https://cdn/c_bw.jpg"}]}}}"#;
+
+#[test]
+fn languages_are_asked_for_four_at_once_and_told_in_their_order() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let host = format!("http://{}", listener.local_addr().unwrap());
+    let _serving = thread::spawn(move || {
+        for together in [1_usize, 4, 1] {
+            let mut waiting: Vec<_> = iter::repeat_with(|| {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut asked = Vec::new();
+                while !asked.ends_with(b"\r\n\r\n") {
+                    let mut byte = [0_u8];
+                    stream.read_exact(&mut byte).unwrap();
+                    asked.extend(byte);
+                }
+                stream
+            })
+            .take(together)
+            .collect();
+            for stream in waiting.iter_mut().rev() {
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{CELLAR}",
+                    CELLAR.len()
+                )
+                .unwrap();
+            }
+        }
+    });
+    let files = tempfile::tempdir().unwrap();
+    let localisation = files.path().join("localisation.csv");
+    fs::write(
+        &localisation,
+        "api_name,field,english,french,german,italian,polish,spanish\n\
+         FIRST_ANCHOR,name,Down by the Wheel,a,b,c,d,e\n\
+         FIRST_ANCHOR,description,Drain a mill's first sluice.,a,b,c,d,e\n",
+    )
+    .unwrap();
+    let records = files.path().join("achievements.json");
+    fs::write(
+        &records,
+        r#"[{"type": "achievement", "steam": "FIRST_ANCHOR", "name": "Down by the Wheel",
+            "description": "Drain a mill's first sluice."}]"#,
+    )
+    .unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let (code, _, why) = steamship(
+        &[
+            "achievements",
+            "1000050",
+            "--check",
+            &records.to_string_lossy(),
+            &localisation.to_string_lossy(),
+        ],
+        Some(home.path()),
+        &web_api_variables(&host),
+    );
+    assert_eq!(code, Some(2_i32), "{why}");
+    let told: Vec<&str> = why
+        .split("Steam holds nothing in ")
+        .skip(1)
+        .filter_map(|rest| rest.split(',').next())
+        .collect();
+    assert_eq!(
+        told,
+        ["french", "german", "italian", "polish", "spanish"],
+        "{why}"
+    );
+}
 
 #[test]
 fn achievements_are_checked_in_each_language_a_localisation_has() {
