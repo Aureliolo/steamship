@@ -1893,67 +1893,121 @@ fn a_refused_workshop_login_never_shows_a_secret_of_its_reason_when_the_login_is
     assert!(!stdout.contains(secret) && !stderr.contains(secret));
 }
 
+struct Synced {
+    games: tempfile::TempDir,
+    home: tempfile::TempDir,
+    save: PathBuf,
+    held: PathBuf,
+}
+
+impl Synced {
+    fn new() -> Self {
+        let games = tempfile::tempdir().unwrap();
+        let save = games.path().join("one.save");
+        fs::write(&save, "one").unwrap();
+        let home = publishing_then("sh \"$HOME/sync\"");
+        let state = steamcmd::state_folder(home.path(), Platform::THIS);
+        let held = state.join("userdata/12345/480/ac/one.save");
+        for folder in [held.parent().unwrap(), &state.join("logs")] {
+            fs::create_dir_all(folder).unwrap();
+        }
+        let synced = Self {
+            games,
+            home,
+            save,
+            held,
+        };
+        synced.moving("mv");
+        synced
+    }
+
+    fn moving(&self, how: &str) {
+        let at = "[2026-12-24 07:00:07] [AppID 480] AutoCloud";
+        let slashed = |path: &Path| path.display().to_string().replace('\\', "/");
+        let log = steamcmd::state_folder(self.home.path(), Platform::THIS).join("logs");
+        fs::write(
+            self.home.path().join("sync"),
+            format!(
+                "cp \"$HOME/cloud-log-read-to\" \"$HOME/record\"\n\
+                 {how} '{}' '{}'\n\
+                 printf '%s\\n' '{at} found files for previous user 12345 in root {}' \
+                 '{at} saved (move) {} to {}' >> '{}/cloud_log.txt'\n",
+                slashed(&self.save),
+                slashed(&self.held),
+                self.games.path().display(),
+                self.save.display(),
+                self.held.display(),
+                slashed(&log),
+            ),
+        )
+        .unwrap();
+    }
+
+    fn record(&self) -> PathBuf {
+        self.home.path().join("cloud-log-read-to")
+    }
+
+    fn upload(&self, json: bool) -> (String, String) {
+        let (_temp, script) = workshop_item(r#""publishedfileid" "5674""#);
+        let mut args = vec!["workshop", script.to_str().unwrap()];
+        args.extend(json.then_some("--json"));
+        let (code, stdout, stderr) = steamship(&args, Some(self.home.path()), &[]);
+        assert_eq!(code, Some(0_i32), "{stdout}{stderr}");
+        (stdout, stderr)
+    }
+}
+
+const PUT_BACK: &str =
+    "  saves     \u{2713} 1 file of another Steam account put back, which steamcmd had moved\n";
+
 #[test]
 fn saves_steamcmd_moves_as_it_uploads_an_item_are_put_back() {
-    let games = tempfile::tempdir().unwrap();
-    let save = games.path().join("one.save");
-    fs::write(&save, "one").unwrap();
-    let home = publishing_then("sh \"$HOME/sync\"");
-    let state = steamcmd::state_folder(home.path(), Platform::THIS);
-    let held = state.join("userdata/12345/480/ac/one.save");
-    let at = "[2026-12-24 07:00:07] [AppID 480] AutoCloud";
-    let slashed = |path: &Path| path.display().to_string().replace('\\', "/");
-    fs::write(
-        home.path().join("sync"),
-        format!(
-            "mkdir -p '{}' '{}'\n\
-             mv '{}' '{}'\n\
-             printf '%s\\n' '{at} found files for previous user 12345 in root {}' \
-             '{at} saved (move) {} to {}' >> '{}'\n",
-            slashed(held.parent().unwrap()),
-            slashed(&state.join("logs")),
-            slashed(&save),
-            slashed(&held),
-            games.path().display(),
-            save.display(),
-            held.display(),
-            slashed(&state.join("logs/cloud_log.txt")),
-        ),
-    )
-    .unwrap();
-    let (_temp, script) = workshop_item(r#""publishedfileid" "5674""#);
-    let args = ["workshop", script.to_str().unwrap()];
-    let (code, stdout, stderr) = steamship(&args, Some(home.path()), &[]);
-    assert_eq!((code, stderr.as_str()), (Some(0_i32), ""), "{stdout}");
+    let synced = Synced::new();
+    let (stdout, stderr) = synced.upload(false);
+    assert_eq!(stderr, "");
+    assert!(stdout.contains(PUT_BACK), "{stdout}");
+    assert_eq!(fs::read_to_string(&synced.save).unwrap(), "one");
     assert!(
-        stdout.contains(
-            "  saves     \u{2713} 1 file of another Steam account put back, which steamcmd had \
-             moved\n"
-        ),
-        "{stdout}"
-    );
-    assert_eq!(fs::read_to_string(&save).unwrap(), "one");
-    assert!(
-        fs::read_to_string(games.path().join("steam_autocloud.vdf"))
+        fs::read_to_string(synced.games.path().join("steam_autocloud.vdf"))
             .unwrap()
             .contains("\"12345\"")
     );
-    fs::write(
-        home.path().join("sync"),
-        format!(
-            "printf '%s\\n' '{at} saved (move) {} to {}' >> '{}'\n",
-            save.display(),
-            held.display(),
-            slashed(&state.join("logs/cloud_log.txt")),
-        ),
-    )
-    .unwrap();
-    let (again, shown, said) = steamship(&args, Some(home.path()), &[]);
-    assert_eq!(again, Some(0_i32), "{said}");
-    assert!(!shown.contains("  saves "), "{shown}");
+    assert!(!synced.record().exists());
+}
+
+#[test]
+fn saves_a_cut_off_upload_left_moved_are_put_back_by_the_next_command() {
+    let synced = Synced::new();
+    let (_stdout, _stderr) = synced.upload(false);
+    fs::rename(&synced.save, &synced.held).unwrap();
+    fs::rename(synced.home.path().join("record"), synced.record()).unwrap();
+    let (code, stdout, stderr) = steamship(&["logout"], Some(synced.home.path()), &[]);
+    assert_eq!(code, Some(0_i32), "{stderr}");
+    assert!(stdout.contains(PUT_BACK), "{stdout}");
+    assert_eq!(fs::read_to_string(&synced.save).unwrap(), "one");
+    assert!(!synced.record().exists());
+}
+
+#[test]
+fn a_save_written_as_an_item_uploads_stays_and_the_moved_one_is_kept_and_named() {
+    let synced = Synced::new();
+    synced.moving("cp");
+    let (line, stderr) = synced.upload(true);
+    let kept = synced.home.path().join("saves/1/one.save");
+    assert_eq!(fs::read_to_string(&kept).unwrap(), "one");
+    assert!(!synced.held.exists());
     assert!(
-        said.contains("a player's save is not as it was: ")
-            && said.contains(" is there again, so the one steamcmd moved stays at "),
-        "{said}"
+        stderr.contains("a player's save is not as it was: ")
+            && stderr.contains(" is there again, so the one steamcmd moved is kept at "),
+        "{stderr}"
     );
+    let line: serde_json::Value = serde_json::from_str(&line).unwrap();
+    let left = line.pointer("/items/0/saves_left/0").unwrap();
+    assert!(
+        left.as_str().unwrap().contains(" is there again, so "),
+        "{left}"
+    );
+    synced.moving("mv");
+    let (whole, _stderr) = synced.upload(true);
+    assert!(!whole.contains("saves_left"), "{whole}");
 }

@@ -394,7 +394,14 @@ moves the saves of any other Steam account out of the game's save folder, into i
 
 steamship reads those moves in steamcmd's log after each item. It puts every file back and sets the
 folder's `steam_autocloud.vdf` to the account it named before. The `saves` line says how many
-files that was. A save written in the meantime is never replaced: steamship then names both files.
+files that was. Keep the game closed until then, since it would find no saves.
+
+When an upload is cut off, such as by a closed console or a crash, the next steamship command that
+uses steamcmd puts the saves back before anything else. `steamship logout` does too.
+
+A save written in the meantime is never replaced. The one steamcmd moved is then kept in a
+numbered folder in `saves/` in [steamship's home](install.md#the-home-folder), and the run names
+both files. The exit code stays that of the upload.
 
 ### Workshop logs and JSON
 
@@ -428,6 +435,8 @@ It comes once steamcmd has run for the first item and the run's last check is ma
 - `log` is where steamcmd's console was saved, or `null` for a dry run or when the console
   could not be saved.
 - `name` is the item's name in the `--items` file, or `null` for a script.
+- `saves_left` is there only when [a player's save](#saves-on-the-machine-that-uploads) or its
+  folder's `steam_autocloud.vdf` could not be put back. It lists what steamship printed of each.
 - `error` is there only when the run failed. Exit 5 is a new item that no file keeps, or a fault in
   steamcmd's files found after the run.
 

@@ -18,7 +18,8 @@ use steamship::{auto_cloud, ci, dump, release, scripts, steamcmd, workshop};
 use super::exit::{fail, late};
 use super::game::{app_named, app_or_game, game, script_given, shipped_from};
 use super::ready::{
-    dump_in_actions, home, login_refusal, named, ready, restore, run_as, steamcmd_failed,
+    dump_in_actions, home, login_refusal, named, ready, restore, run_as, show_saves,
+    steamcmd_failed,
 };
 use super::released::{refused_unless, release_shown};
 use super::upload::{
@@ -334,9 +335,10 @@ fn upload_item(
         .and_name(account.name());
     let steamcmd_logs = steamcmd::state_folder(home, Platform::THIS).join("logs");
     let marks = dump::Marks::take(&steamcmd_logs);
+    auto_cloud::watch(home).map_err(|error| not_run(&error, Some(&before)))?;
     let spinner = Spinner::start("steam", "uploading", true);
     let finished = steamcmd::workshop(account, &copy).run(home);
-    let players = auto_cloud::put_back(&marks.added(&steamcmd_logs));
+    let players = auto_cloud::settle(home);
     let took = show::took(spinner.elapsed());
     let finished = match finished {
         Ok(finished) => finished,
@@ -420,7 +422,7 @@ fn upload_item(
         code,
         unkept,
         failure,
-        line,
+        line: with_saves(line, &players),
         redactor: redactor_in_use.clone(),
     })
 }
@@ -431,19 +433,13 @@ fn unremoved(console: &Path) -> Option<io::Error> {
         .filter(|error| error.kind() != io::ErrorKind::NotFound)
 }
 
-fn show_saves(saves: &auto_cloud::PutBack) {
-    if saves.files > 0 {
-        show::done(
-            "saves",
-            &format!(
-                "{} of another Steam account put back, which steamcmd had moved",
-                show::counted(saves.files, "file")
-            ),
-        );
+fn with_saves(mut line: serde_json::Value, saves: &auto_cloud::PutBack) -> serde_json::Value {
+    if !saves.left.is_empty()
+        && let Some(fields) = line.as_object_mut()
+    {
+        drop(fields.insert("saves_left".to_owned(), saves.left.clone().into()));
     }
-    for left in &saves.left {
-        show::failure("a player's save is not as it was", left, None);
-    }
+    line
 }
 
 fn after_failure(

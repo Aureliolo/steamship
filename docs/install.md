@@ -220,6 +220,8 @@ macOS. `steamship status` prints the folder in use.
 | `recorded-builds/<app>.json`                    | The builds uploads set live, which `rollback` reads             |
 | `workshop/<app>/<item>/`                        | The script steamcmd was given and its console                   |
 | `fetched/<app>/<branch>-<system>/`              | What `fetch` downloaded                                         |
+| `cloud-log-read-to`                             | Where steamcmd's cloud log stood as a Workshop upload began     |
+| `saves/<number>/`                               | A player's save that a Workshop upload could not put back       |
 
 The token is `steamcmd/config/config.vdf` on Windows, `Steam/config/config.vdf` on Linux and
 `Library/Application Support/Steam/config/config.vdf` on macOS. The `logs/` folder beside `config/`

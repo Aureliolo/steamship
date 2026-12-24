@@ -2,7 +2,12 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::platform::Platform;
+use crate::steamcmd;
+
 const LOG: &str = "cloud_log.txt";
+const RECORD: &str = "cloud-log-read-to";
+const KEPT: &str = "saves";
 const MARKER: &str = "steam_autocloud.vdf";
 const MOVED: &str = "] AutoCloud saved (move) ";
 const FOUND: &str = "] AutoCloud found files for previous user ";
@@ -13,20 +18,65 @@ pub struct PutBack {
     pub left: Vec<String>,
 }
 
+fn log(home: &Path) -> PathBuf {
+    steamcmd::state_folder(home, Platform::THIS)
+        .join("logs")
+        .join(LOG)
+}
+
+/// # Errors
+/// When steamcmd's log cannot be measured or the record of its length cannot be written.
+pub fn watch(home: &Path) -> Result<(), String> {
+    let log = log(home);
+    let length = match fs::metadata(&log) {
+        Ok(metadata) => metadata.len(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => 0,
+        Err(error) => return Err(format!("{}: {error}", log.display())),
+    };
+    let record = home.join(RECORD);
+    fs::write(&record, length.to_string()).map_err(|error| format!("{}: {error}", record.display()))
+}
+
 #[must_use]
-pub fn put_back(added: &[(String, Vec<u8>)]) -> PutBack {
+pub fn settle(home: &Path) -> PutBack {
+    let record = home.join(RECORD);
+    let Ok(text) = fs::read_to_string(&record) else {
+        return PutBack::default();
+    };
+    let log = log(home);
+    let done = match (text.parse::<usize>(), fs::read(&log)) {
+        (Ok(from), Ok(whole)) => {
+            let added = whole.get(from..).unwrap_or(&whole);
+            put_back(&String::from_utf8_lossy(added), &home.join(KEPT))
+        }
+        (Ok(_), Err(error)) if error.kind() != io::ErrorKind::NotFound => {
+            return PutBack {
+                files: 0,
+                left: vec![format!(
+                    "{}: {error}. It names any save steamcmd moved. Make it readable, then run \
+                     steamship again",
+                    log.display()
+                )],
+            };
+        }
+        _ => PutBack::default(),
+    };
+    let _gone: io::Result<()> = fs::remove_file(record);
+    done
+}
+
+fn put_back(added: &str, kept: &Path) -> PutBack {
     let mut done = PutBack::default();
     let mut owners = Vec::new();
-    for (_, log) in added.iter().filter(|(name, _)| name == LOG) {
-        for line in String::from_utf8_lossy(log).lines() {
-            if let Some((file, held)) = moved(line) {
-                match returned(&file, &held) {
-                    Ok(()) => done.files = done.files.saturating_add(1),
-                    Err(why) => done.left.push(why),
-                }
+    for line in added.lines() {
+        if let Some((file, held)) = moved(line) {
+            match returned(&file, &held, kept) {
+                Ok(true) => done.files = done.files.saturating_add(1),
+                Ok(false) => {}
+                Err(why) => done.left.push(why),
             }
-            owners.extend(owner(line));
         }
+        owners.extend(owner(line));
     }
     for (account, folder) in owners {
         let marker = folder.join(MARKER);
@@ -58,30 +108,56 @@ fn owner(line: &str) -> Option<(u32, PathBuf)> {
     Some((account.parse().ok()?, PathBuf::from(folder)))
 }
 
-fn returned(file: &Path, held: &Path) -> Result<(), String> {
+fn returned(file: &Path, held: &Path, kept: &Path) -> Result<bool, String> {
     if fs::symlink_metadata(file).is_ok() {
+        if fs::symlink_metadata(held).is_err() {
+            return Ok(false);
+        }
         return Err(format!(
-            "{} is there again, so the one steamcmd moved stays at {}",
+            "{} is there again, so the one steamcmd moved is kept at {}",
             file.display(),
-            held.display()
+            aside(held, kept).display()
         ));
     }
-    carried(file, held).map_err(|error| {
+    carried(file, held).map(|()| true).map_err(|error| {
         format!(
-            "{}: {error}. steamcmd moved it to {}. Move it back before the game next starts",
+            "{}: {error}. steamcmd moved it, and it is now at {}. Move it back before the game \
+             next starts",
             file.display(),
-            held.display()
+            aside(held, kept).display()
         )
     })
+}
+
+fn aside(held: &Path, kept: &Path) -> PathBuf {
+    own_folder(held, kept)
+        .and_then(|to| fs::rename(held, &to).map(|()| to))
+        .unwrap_or_else(|_| held.to_path_buf())
+}
+
+fn own_folder(held: &Path, kept: &Path) -> io::Result<PathBuf> {
+    let _there: fs::Metadata = fs::symlink_metadata(held)?;
+    let name = held.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+    let own = (1..=u32::MAX)
+        .map(|number| kept.join(number.to_string()))
+        .find(|folder| fs::symlink_metadata(folder).is_err())
+        .ok_or(io::ErrorKind::AlreadyExists)?;
+    fs::create_dir_all(&own)?;
+    Ok(own.join(name))
 }
 
 fn carried(file: &Path, held: &Path) -> io::Result<()> {
     file.parent().map_or(Ok(()), fs::create_dir_all)?;
     // A rename cannot cross drives, and a game's saves may be on another one.
-    fs::rename(held, file).or_else(|_| {
-        let _: u64 = fs::copy(held, file)?;
-        fs::remove_file(held)
-    })
+    fs::rename(held, file).or_else(|_| copied(file, held))
+}
+
+fn copied(file: &Path, held: &Path) -> io::Result<()> {
+    let part = file.with_added_extension("steamship-part");
+    let done = fs::copy(held, &part).and_then(|_| fs::rename(&part, file));
+    let spare = if done.is_ok() { held } else { &part };
+    let _gone: io::Result<()> = fs::remove_file(spare);
+    done
 }
 
 #[cfg(test)]
@@ -114,7 +190,15 @@ mod tests {
             }
         }
 
-        fn log(&self) -> Vec<(String, Vec<u8>)> {
+        fn put_back(&self) -> PutBack {
+            put_back(&self.log(), &self.kept())
+        }
+
+        fn kept(&self) -> PathBuf {
+            self.folder.path().join("home/saves")
+        }
+
+        fn log(&self) -> String {
             let saves = self.saves.display();
             let mut log = format!(
                 "{AT} AutoCloud checking local state for user 67890\r\n\
@@ -128,7 +212,7 @@ mod tests {
                     self.held.join(name).display()
                 );
             }
-            vec![(LOG.to_owned(), log.into_bytes())]
+            log
         }
 
         fn save(&self, name: &str) -> String {
@@ -140,7 +224,7 @@ mod tests {
     fn saves_steamcmd_moved_are_put_back_and_belong_to_their_account_again() {
         let moved = Moved::new();
         assert_eq!(
-            put_back(&moved.log()),
+            moved.put_back(),
             PutBack {
                 files: 2,
                 left: Vec::new()
@@ -159,21 +243,53 @@ mod tests {
     fn a_save_written_since_is_never_replaced() {
         let moved = Moved::new();
         fs::write(moved.saves.join("one.save"), "newer").unwrap();
-        let done = put_back(&moved.log());
+        let done = moved.put_back();
         assert_eq!(done.files, 1);
         assert_eq!(
             done.left,
             [format!(
-                "{} is there again, so the one steamcmd moved stays at {}",
+                "{} is there again, so the one steamcmd moved is kept at {}",
                 moved.saves.join("one.save").display(),
-                moved.held.join("one.save").display()
+                moved.kept().join("1").join("one.save").display()
             )]
         );
         assert_eq!(moved.save("one.save"), "newer");
+        fs::write(moved.held.join("one.save"), "second").unwrap();
+        assert_eq!(moved.put_back().left.len(), 1);
+        let kept =
+            |number: &str| fs::read_to_string(moved.kept().join(number).join("one.save")).unwrap();
         assert_eq!(
-            fs::read_to_string(moved.held.join("one.save")).unwrap(),
-            "one"
+            (kept("1"), kept("2")),
+            ("one".to_owned(), "second".to_owned())
         );
+    }
+
+    #[test]
+    fn putting_saves_back_a_second_time_changes_nothing() {
+        let moved = Moved::new();
+        assert_eq!(moved.put_back().files, 2);
+        assert_eq!(moved.put_back(), PutBack::default());
+        assert_eq!(moved.save("one.save"), "one");
+        assert!(!moved.kept().exists());
+    }
+
+    #[test]
+    fn a_save_copied_from_another_drive_is_whole_or_not_there() {
+        let moved = Moved::new();
+        let (file, held) = (moved.saves.join("one.save"), moved.held.join("one.save"));
+        copied(&file, &held).unwrap();
+        assert_eq!(moved.save("one.save"), "one");
+        assert!(!held.exists());
+        let (folder, other) = (moved.saves.join("slots"), moved.held.join("slots/two.save"));
+        fs::create_dir_all(folder.join("in the way")).unwrap();
+        drop(copied(&folder, &other).unwrap_err());
+        assert!(other.exists());
+        let mut names: Vec<_> = fs::read_dir(&moved.saves)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["one.save", "slots", MARKER]);
     }
 
     #[test]
@@ -182,14 +298,14 @@ mod tests {
         fs::remove_file(moved.held.join("one.save")).unwrap();
         fs::remove_file(moved.saves.join(MARKER)).unwrap();
         fs::create_dir_all(moved.saves.join(MARKER)).unwrap();
-        let done = put_back(&moved.log());
+        let done = moved.put_back();
         assert_eq!(done.files, 1);
         let [save, marker] = done.left.as_slice() else {
             panic!("{:?}", done.left);
         };
         assert!(
             save.ends_with(&format!(
-                "steamcmd moved it to {}. Move it back before the game next starts",
+                "steamcmd moved it, and it is now at {}. Move it back before the game next starts",
                 moved.held.join("one.save").display()
             )),
             "{save}"
@@ -200,15 +316,70 @@ mod tests {
         );
     }
 
+    fn home(log: &str) -> tempfile::TempDir {
+        let home = tempfile::tempdir().unwrap();
+        let path = super::log(home.path());
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, log).unwrap();
+        home
+    }
+
     #[test]
-    fn only_steams_cloud_log_is_read_for_moves() {
+    fn only_what_steamcmd_logged_since_the_watch_began_is_put_back() {
+        let (earlier, moved) = (Moved::new(), Moved::new());
+        let home = home(&earlier.log());
+        assert_eq!(settle(home.path()), PutBack::default());
+        watch(home.path()).unwrap();
+        let log = log(home.path());
+        fs::write(&log, format!("{}{}", earlier.log(), moved.log())).unwrap();
+        assert_eq!(settle(home.path()).files, 2);
+        assert!(earlier.held.join("one.save").exists());
+        assert!(!home.path().join(RECORD).exists());
+    }
+
+    #[test]
+    fn a_log_begun_anew_since_is_read_from_its_start() {
         let moved = Moved::new();
-        let mut log = moved.log();
-        for (name, _) in &mut log {
-            "console_log.txt".clone_into(name);
+        let home = home(&"x".repeat(9_000));
+        watch(home.path()).unwrap();
+        fs::write(log(home.path()), moved.log()).unwrap();
+        assert_eq!(settle(home.path()).files, 2);
+    }
+
+    #[test]
+    fn a_record_cut_short_or_with_no_log_is_dropped() {
+        let moved = Moved::new();
+        let home = home(&moved.log());
+        for record in ["", "0"] {
+            fs::write(home.path().join(RECORD), record).unwrap();
+            if record == "0" {
+                fs::remove_file(log(home.path())).unwrap();
+            }
+            assert_eq!(settle(home.path()), PutBack::default());
+            assert!(!home.path().join(RECORD).exists());
         }
-        assert_eq!(put_back(&log), PutBack::default());
         assert!(moved.held.join("one.save").exists());
-        drop(moved.folder);
+    }
+
+    #[test]
+    fn a_log_that_cannot_be_read_is_named_and_tried_again() {
+        let home = tempfile::tempdir().unwrap();
+        watch(home.path()).unwrap();
+        let log = log(home.path());
+        fs::create_dir_all(&log).unwrap();
+        let done = settle(home.path());
+        let [why] = done.left.as_slice() else {
+            panic!("{:?}", done.left);
+        };
+        assert!(why.starts_with(&log.display().to_string()), "{why}");
+        assert!(home.path().join(RECORD).exists());
+    }
+
+    #[test]
+    fn a_watch_that_cannot_be_recorded_names_the_record() {
+        let home = tempfile::tempdir().unwrap();
+        fs::create_dir_all(home.path().join(RECORD)).unwrap();
+        let why = watch(home.path()).unwrap_err();
+        assert!(why.contains(RECORD), "{why}");
     }
 }

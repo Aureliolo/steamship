@@ -13,7 +13,7 @@ use steamship::redact::Redactor;
 use steamship::show::{self, Hint, Spinner};
 use steamship::typing::{self, Echo};
 use steamship::update::Installed;
-use steamship::{ci, conversation, dump};
+use steamship::{auto_cloud, ci, conversation, dump};
 
 use super::exit::fail;
 use super::key::answer_redactor;
@@ -54,7 +54,24 @@ pub(crate) fn hold(home: &Path) -> Result<install::Held, ExitCode> {
             Err(_) => spinner.failed("not free"),
         }
     }
-    held.map_err(|error| fail(&error, FAILED))
+    let held = held.map_err(|error| fail(&error, FAILED))?;
+    show_saves(&auto_cloud::settle(home));
+    Ok(held)
+}
+
+pub(crate) fn show_saves(saves: &auto_cloud::PutBack) {
+    if saves.files > 0 {
+        show::done(
+            "saves",
+            &format!(
+                "{} of another Steam account put back, which steamcmd had moved",
+                show::counted(saves.files, "file")
+            ),
+        );
+    }
+    for left in &saves.left {
+        show::failure("a player's save is not as it was", left, None);
+    }
 }
 
 pub(crate) fn ready() -> Result<(install::Held, PathBuf, Manifest), ExitCode> {
