@@ -10,11 +10,14 @@ use crate::account::Account;
 use crate::calendar;
 use crate::digest;
 use crate::platform::Platform;
+use crate::project::{self, Project};
+use crate::scripts;
 use crate::steamcmd;
 #[cfg(unix)]
 use crate::unix as native;
 use crate::update;
 use crate::vdf;
+use crate::webapi;
 #[cfg(windows)]
 use crate::windows as native;
 
@@ -319,15 +322,77 @@ fn is_app_script(path: &Path) -> bool {
         .is_some_and(|document| document.block("AppBuild").is_some())
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Uploads {
+    Script,
+    Unfit(String),
+    Game {
+        version_from_ref: bool,
+        web_api_key: bool,
+    },
+}
+
+/// # Errors
+/// When the game at `root` cannot be read, pins another steamship, or names records or a script
+/// that cannot be read.
+pub fn uploads(root: Option<&Path>, script: &Path, running: &str) -> Result<Uploads, String> {
+    // The action runs at the repository's root, so only a game there is found without a script.
+    let Some(game) = root
+        .map(Project::find)
+        .transpose()?
+        .flatten()
+        .filter(|game| Some(game.root.as_path()) == root && same_file(&game.script, script))
+    else {
+        return Ok(Uploads::Script);
+    };
+    game.pinned(running)?;
+    let set_live = scripts::load(&game.script)
+        .map_err(|problems| {
+            let said: Vec<String> = problems.iter().map(ToString::to_string).collect();
+            said.join(", ")
+        })?
+        .set_live;
+    if let Err(why) = game.live_on(set_live.as_deref()) {
+        return Ok(Uploads::Unfit(why));
+    }
+    let records = !game.records(project::ACHIEVEMENTS)?.is_empty()
+        || !game.records(project::LEADERBOARDS)?.is_empty();
+    Ok(Uploads::Game {
+        version_from_ref: game.version().is_err(),
+        web_api_key: records || !game.released || game.green.is_some(),
+    })
+}
+
+fn same_file(one: &Path, other: &Path) -> bool {
+    matches!((fs::canonicalize(one), fs::canonicalize(other)), (Ok(one), Ok(other)) if one == other)
+}
+
 #[must_use]
-pub fn step(script: &str, pinned: &str, release: &str, secret: &str) -> String {
+pub fn step(script: &str, uploads: &Uploads, pinned: &str, release: &str, secret: &str) -> String {
+    let (app, version, key) = match uploads {
+        Uploads::Script | Uploads::Unfit(_) => (true, true, false),
+        &Uploads::Game {
+            version_from_ref,
+            web_api_key,
+        } => (false, version_from_ref, web_api_key),
+    };
+    let mut inputs = Vec::new();
+    if app {
+        inputs.push(format!("app: {script}"));
+    }
+    if version {
+        inputs.push("version: ${{ github.ref_name }}".to_owned());
+    }
+    inputs.push(format!("login: ${{{{ secrets.{secret} }}}}"));
+    if key {
+        inputs.push(format!("web-api-key: ${{{{ secrets.{} }}}}", webapi::KEY));
+    }
     format!(
         "      - name: Upload to Steam\n        \
          uses: Aureliolo/steamship@{pinned} # {release}\n        \
          with:\n          \
-         app: {script}\n          \
-         version: ${{{{ github.ref_name }}}}\n          \
-         login: ${{{{ secrets.{secret} }}}}\n"
+         {}\n",
+        inputs.join("\n          ")
     )
 }
 
@@ -729,6 +794,7 @@ mod tests {
     fn the_step_pins_the_action_by_commit_and_takes_the_login_from_the_secret() {
         let step = step(
             "steam/app_build.vdf",
+            &Uploads::Script,
             "0123abcd",
             "v0.4.0",
             "STEAMSHIP_LOGIN",
@@ -742,5 +808,121 @@ mod tests {
              version: ${{ github.ref_name }}\n          \
              login: ${{ secrets.STEAMSHIP_LOGIN }}\n"
         );
+    }
+
+    fn game(files: &[(&str, &str)]) -> (tempfile::TempDir, PathBuf) {
+        let root = tempfile::tempdir().unwrap();
+        let app = r#""AppBuild" { "AppID" "480" "ContentRoot" ".." "SetLive" "testing"
+            "Depots" { "481" "depot.vdf" } }"#;
+        let depot = r#""DepotBuild" { "DepotID" "481"
+            "FileMapping" { "LocalPath" "*" "DepotPath" "." } }"#;
+        let laid_out = [("steam/app_build.vdf", app), ("steam/depot.vdf", depot)];
+        for (relative, text) in laid_out.iter().chain(files) {
+            let path = root.path().join(relative);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        let script = root.path().join("steam/app_build.vdf");
+        (root, script)
+    }
+
+    fn shown(files: &[(&str, &str)]) -> String {
+        let (root, script) = game(files);
+        let uploads = uploads(Some(root.path()), &script, "1.0.0").unwrap();
+        step(
+            "steam/app_build.vdf",
+            &uploads,
+            "0123abcd",
+            "v1.0.0",
+            "STEAMSHIP_LOGIN",
+        )
+    }
+
+    const WITH: &str = "      - name: Upload to Steam\n        \
+                        uses: Aureliolo/steamship@0123abcd # v1.0.0\n        \
+                        with:\n";
+
+    #[test]
+    fn a_game_folder_s_step_gives_no_script_and_no_version_it_can_read() {
+        let step = shown(&[
+            ("steamship.toml", "released = true\n"),
+            ("CHANGES.md", "## 1.2.0\n"),
+        ]);
+        assert_eq!(
+            step,
+            format!("{WITH}          login: ${{{{ secrets.STEAMSHIP_LOGIN }}}}\n")
+        );
+    }
+
+    #[test]
+    fn a_game_folder_with_no_version_of_its_own_takes_the_ref_s_name() {
+        let step = shown(&[("steamship.toml", "released = true\n")]);
+        assert_eq!(
+            step,
+            format!(
+                "{WITH}          version: ${{{{ github.ref_name }}}}\n          \
+                 login: ${{{{ secrets.STEAMSHIP_LOGIN }}}}\n"
+            )
+        );
+    }
+
+    #[test]
+    fn a_game_whose_upload_needs_the_publisher_key_gets_its_line() {
+        let board = (
+            "mods/base/data/boards.json",
+            r#"[{ "type": "leaderboard", "id": "fastest" }]"#,
+        );
+        let released = ("steamship.toml", "released = true\n");
+        let green = ("steamship.toml", "released = true\ngreen = \"green\"\n");
+        for files in [vec![], vec![released, board], vec![green]] {
+            let step = shown(&files);
+            assert!(
+                step.ends_with("web-api-key: ${{ secrets.STEAMSHIP_WEB_API_KEY }}\n"),
+                "{step}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_script_the_game_folder_does_not_ship_keeps_the_script_form() {
+        let other = r#""AppBuild" { "AppID" "480" "SetLive" "testing" }"#;
+        let (root, script) = game(&[("tools/app_build.vdf", other)]);
+        let beside = root.path().join("tools/app_build.vdf");
+        assert_eq!(
+            uploads(Some(root.path()), &beside, "1.0.0"),
+            Ok(Uploads::Script)
+        );
+        assert_eq!(uploads(None, &script, "1.0.0"), Ok(Uploads::Script));
+        let lone = tempfile::tempdir().unwrap();
+        fs::write(lone.path().join("app.vdf"), other).unwrap();
+        assert_eq!(
+            uploads(Some(lone.path()), &lone.path().join("app.vdf"), "1.0.0"),
+            Ok(Uploads::Script)
+        );
+    }
+
+    #[test]
+    fn a_script_a_game_upload_would_refuse_keeps_the_script_form_and_says_why() {
+        let (root, script) = game(&[("steamship.toml", "branch = \"beta\"\n")]);
+        let uploads = uploads(Some(root.path()), &script, "1.0.0").unwrap();
+        assert!(
+            matches!(&uploads, Uploads::Unfit(why) if why.contains("sets testing live")),
+            "{uploads:?}"
+        );
+    }
+
+    #[test]
+    fn every_input_a_step_gives_is_one_the_action_has() {
+        let action = include_str!("../action.yml").replace('\r', "");
+        for step in [
+            step("a.vdf", &Uploads::Script, "0123abcd", "v1.0.0", "LOGIN"),
+            shown(&[]),
+        ] {
+            let (_, inputs) = step.split_once("with:\n").unwrap();
+            for line in inputs.lines() {
+                let (name, _) = line.trim().split_once(':').unwrap();
+                assert!(action.contains(&format!("\n  {name}:\n")), "{name}");
+            }
+        }
     }
 }

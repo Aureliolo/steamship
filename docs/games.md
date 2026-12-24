@@ -197,6 +197,13 @@ once that branch is made in Steamworks.
 runs the comparisons alone, after checking the scripts and the branch they set live. It needs no
 login.
 
+## The Web API key
+
+An upload or a check of a game with achievement, stat or leaderboard records needs the publisher
+Web API key, to compare them with Steam. So does an upload of a game Steam shows unreleased, to set
+the build live on the default branch. Keep one with `steamship login --web-api-key-only`, or set
+`STEAMSHIP_WEB_API_KEY`. With no key and no terminal to type it at, an upload exits 2.
+
 ## The other commands
 
 Each command run in a game takes from it whatever is not given:
