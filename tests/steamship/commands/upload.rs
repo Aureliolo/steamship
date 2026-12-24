@@ -1320,6 +1320,8 @@ fn a_build_steam_kept_but_set_live_nowhere_is_said_to_be_there_and_found_with_a_
         "the build is on Steam but not live: it is listed in Steamworks under SteamPipe, Builds",
         "\"SetLive\" names \"testing\". Steam sets no build live on a branch the app does not have",
         "see the app's branches with steamship builds 1000",
+        "on a new app, set it live on the default branch first with steamship promote 1000 --build \
+         <BuildID> --branch default, which needs a Web API key",
     ] {
         assert!(stderr.contains(said), "{said:?} in {stderr}");
     }
@@ -2297,7 +2299,10 @@ fn a_game_ships_green_s_tip_behind_main_but_no_older_green_commit() {
     fs::write(root.join("stray.txt"), "not committed").unwrap();
     let (_, stray_why) = refused_for(&["upload", "--version", "0.0.0"]);
     assert!(
-        stray_why.contains("the game's folder holds what its commit does not (stray.txt)"),
+        stray_why.contains(
+            "the game's folder holds what its commit does not (stray.txt). Commit it or put it \
+             away. Name an untracked file the build makes in .gitignore"
+        ),
         "{stray_why}"
     );
 }
@@ -3107,7 +3112,8 @@ fn an_upload_in_a_game_builds_it_then_checks_its_settings_with_steam() {
         "no build account to ask Steam with: {stderr}"
     );
     assert!(
-        stderr.contains("no build account is named. Name it with --account or STEAMSHIP_ACCOUNT"),
+        stderr.contains("no build account is named. Run steamship login at a terminal, or name it with --account \
+         or STEAMSHIP_ACCOUNT"),
         "{stderr}"
     );
 }
@@ -3159,9 +3165,12 @@ fn an_upload_in_a_game_asks_origin_and_refuses_when_origin_cannot_say_or_git_is_
     assert_eq!(unasked, Some(2_i32), "{shown}{reason}");
     let unasked_why = failure(&reason);
     assert!(
-        unasked_why.starts_with("git ls-remote --symref origin HEAD failed in ")
-            && unasked_why.ends_with(": fatal: 'origin' does not appear to be a git repository"),
-        "Git's own first line: {reason}"
+        unasked_why.ends_with(
+            " has no origin remote, and steamship ships a game only from a commit pushed to \
+             origin. Add one and push to it, or name the app build script and its version, as \
+             steamship upload <script> --version <version>"
+        ),
+        "{reason}"
     );
 }
 

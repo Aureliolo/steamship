@@ -805,6 +805,17 @@ pub fn pushed(root: &Path, green: Option<&str>, version: Option<&str>) -> Result
     in_repository(root)?;
     unchanged(root)?;
     let commit = git(root, &["rev-parse", "HEAD"])?;
+    if !git_run(root, &["remote", "get-url", "origin"])?
+        .status
+        .success()
+    {
+        return Err(format!(
+            "{} has no origin remote, and steamship ships a game only from a commit pushed to \
+             origin. Add one and push to it, or name the app build script and its version, as \
+             steamship upload <script> --version <version>",
+            root.display()
+        ));
+    }
     let remote = git(root, &["ls-remote", "--symref", "origin", "HEAD"])?;
     let (branch, at) = remote_head(&remote).ok_or_else(|| {
         "origin names no default branch, which is the one a game is shipped from".to_owned()
@@ -1083,8 +1094,13 @@ pub fn unchanged(root: &Path) -> Result<(), String> {
         .lines()
         .map(|line| line.get(3..).unwrap_or(line))
         .collect();
+    let ignore = if changed.lines().any(|line| line.starts_with("??")) {
+        ". Name an untracked file the build makes in .gitignore"
+    } else {
+        ""
+    };
     Err(format!(
-        "the game's folder holds what its commit does not ({}). Commit it or put it away",
+        "the game's folder holds what its commit does not ({}). Commit it or put it away{ignore}",
         files.join(", ")
     ))
 }

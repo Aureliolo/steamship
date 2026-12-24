@@ -146,7 +146,8 @@ fn account(named: Option<&str>, ask: bool) -> Result<(Account, Source), ExitCode
             .and_then(|name| Account::parse(&name).map_err(|error| fail(&error, REFUSED)))
             .map(|account| (account, Source::Typed)),
         Ok(None) => Err(fail(
-            &"no build account is named. Name it with --account or STEAMSHIP_ACCOUNT",
+            &"no build account is named. Run steamship login at a terminal, or name it with --account \
+             or STEAMSHIP_ACCOUNT",
             REFUSED,
         )),
         Err(error) => Err(fail(

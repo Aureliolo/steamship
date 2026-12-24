@@ -72,6 +72,10 @@ pub(crate) fn run_init(app: u32, mut depots: Vec<init::Depot>, folder: &Path) ->
             return code;
         }
         show::field("branch", &format!("{branch}, the game's, set live"));
+        show::aside(
+            "a new app has only its default branch: before its first upload, keep a Web API key \
+             with steamship login --web-api-key-only",
+        );
     }
     show::success(
         "scripts written",

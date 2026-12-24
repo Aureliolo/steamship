@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
@@ -67,7 +67,7 @@ pub fn folder(path: &Path, app: Option<u32>) -> Report {
     for file in &files {
         content_problems("the build", file, &mut problems);
     }
-    for folder in not_to_ship(path, &files) {
+    for folder in not_to_ship(path, &files).into_keys() {
         problems.push(Problem::new(
             &folder,
             "is in the build. Unity names this folder as one not to ship",
@@ -640,11 +640,12 @@ fn files(depot: &DepotScript, problems: &mut Vec<Problem>) -> BTreeSet<PathBuf> 
     for file in &mapped {
         content_problems(&format!("depot {}", depot.depot_id), file, problems);
     }
-    for folder in not_to_ship(root, &mapped) {
+    for (folder, pattern) in not_to_ship(root, &mapped) {
         problems.push(Problem::new(
             &folder,
             format!(
-                "is in depot {}. Unity names this folder as one not to ship",
+                "is in depot {}. Unity names this folder as one not to ship. Leave it out with \
+                 \"FileExclusion\" \"{pattern}\" in the depot's script",
                 depot.depot_id
             ),
         ));
@@ -669,19 +670,19 @@ fn files(depot: &DepotScript, problems: &mut Vec<Problem>) -> BTreeSet<PathBuf> 
     mapped
 }
 
-fn not_to_ship(root: &Path, files: &BTreeSet<PathBuf>) -> BTreeSet<PathBuf> {
-    let mut folders = BTreeSet::new();
+fn not_to_ship(root: &Path, files: &BTreeSet<PathBuf>) -> BTreeMap<PathBuf, &'static str> {
+    let mut folders = BTreeMap::new();
     for file in files {
         let mut folder = root.to_path_buf();
         let relative = file.strip_prefix(root).unwrap_or(file);
         for part in relative.parent().into_iter().flat_map(Path::components) {
             folder.push(part);
             let name = part.as_os_str().to_string_lossy();
-            if DO_NOT_SHIP
+            if let Some(&pattern) = DO_NOT_SHIP
                 .iter()
-                .any(|pattern| pattern::matches(pattern, &name))
+                .find(|pattern| pattern::matches(pattern, &name))
             {
-                let _new: bool = folders.insert(folder.clone());
+                let _new: Option<&str> = folders.insert(folder.clone(), pattern);
                 break;
             }
         }

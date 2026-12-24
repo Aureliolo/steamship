@@ -405,7 +405,8 @@ fn login_with_no_account_says_how_to_name_one_and_exits_2() {
     assert_eq!(code, Some(2_i32));
     assert_eq!(
         failure(&stderr),
-        "no build account is named. Name it with --account or STEAMSHIP_ACCOUNT"
+        "no build account is named. Run steamship login at a terminal, or name it with --account \
+         or STEAMSHIP_ACCOUNT"
     );
 }
 

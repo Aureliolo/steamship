@@ -40,7 +40,8 @@ fn ci_with_the_script_named_goes_on_to_the_account() {
     );
     assert_eq!(
         failure(&stderr),
-        "no build account is named. Name it with --account or STEAMSHIP_ACCOUNT"
+        "no build account is named. Run steamship login at a terminal, or name it with --account \
+         or STEAMSHIP_ACCOUNT"
     );
 }
 
@@ -550,7 +551,8 @@ fn ci_run_outside_the_repository_reads_origin_where_the_script_is() {
     );
     assert_eq!(
         failure(&stderr),
-        "no build account is named. Name it with --account or STEAMSHIP_ACCOUNT"
+        "no build account is named. Run steamship login at a terminal, or name it with --account \
+         or STEAMSHIP_ACCOUNT"
     );
 }
 

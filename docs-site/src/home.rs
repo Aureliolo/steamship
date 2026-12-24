@@ -157,6 +157,10 @@ const SCRIPTS: &str = "`steam/app_build.vdf` and its depot scripts are Valve's o
                        same ones the Steamworks SDK's ContentBuilder uses. If you already upload \
                        with steamcmd, you already have them.";
 
+const NEW_APP: &str = "A new app has only its default branch: before its first upload, keep a Web \
+                       API key with `steamship login --web-api-key-only`, and give `--default` \
+                       outside a game's folder.";
+
 const SUB: &str = "steamship runs Valve's own steamcmd with your own build scripts, and adds what \
                    steamcmd leaves out. It works with any engine: anything that ends in a folder \
                    of files per platform can be shipped.";
@@ -186,11 +190,12 @@ pub fn html(version: &str) -> String {
         page,
         "</div>\n<section class=\"install\">\n<h2 class=\"step\" id=\"install\">Install</h2>\n\
          {}\n<h2 class=\"step\" id=\"first-upload\">First upload</h2>\n<figure class=\"code\">\
-         <pre><code>{}</code></pre></figure>\n<p class=\"note\">{}</p>\n</section>\n\
+         <pre><code>{}</code></pre></figure>\n<p class=\"note\">{}</p>\n<p class=\"note\">{}</p>\n</section>\n\
          <p class=\"smallprint\">{SMALLPRINT}</p>\n",
         picker(version),
         highlighted(FIRST_UPLOAD),
-        inline(SCRIPTS)
+        inline(SCRIPTS),
+        inline(NEW_APP)
     );
     page
 }
@@ -272,7 +277,7 @@ pub fn text(version: &str) -> String {
     }
     let _rest: fmt::Result = write!(
         page,
-        "\n## First upload\n\n```sh\n{FIRST_UPLOAD}\n```\n\n{SCRIPTS}\n\n{SMALLPRINT}\n"
+        "\n## First upload\n\n```sh\n{FIRST_UPLOAD}\n```\n\n{SCRIPTS}\n\n{NEW_APP}\n\n{SMALLPRINT}\n"
     );
     page
 }

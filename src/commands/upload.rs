@@ -1288,6 +1288,14 @@ fn refused(
             command: &format!("steamship builds {}", prepared.app_id),
             after: "",
         });
+        show::hint(Hint {
+            before: "on a new app, set it live on the default branch first with ",
+            command: &format!(
+                "steamship promote {} --build <BuildID> --branch default",
+                prepared.app_id
+            ),
+            after: ", which needs a Web API key",
+        });
     }
     show::note(logs);
     let (code, word) = if kept.is_some() {

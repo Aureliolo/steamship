@@ -3,6 +3,12 @@
 steamship uploads with your own `app_build` and `depot_build` scripts, the same ones the
 Steamworks SDK's ContentBuilder uses. If you already upload with steamcmd, you already have them.
 
+## Before you start
+
+- A depot for each system you ship, made in Steamworks under SteamPipe, Depots, and published.
+- For a Workshop item, **Enable ISteamUGC for file transfer** ticked in the app's Workshop
+  configuration, and published.
+
 Commands that work on an app take it first, by its ID or its app build script. Files follow it, and
 a switch such as `--check` or `--write` says what to do with them. A file named in digits alone is
 written `./480`, so it is not read as an app.
