@@ -2061,6 +2061,13 @@ fn a_game_writes_its_achievement_import_from_its_own_records_and_catalogues() {
         "the records file alone of the base mod's data: {stdout}"
     );
     assert!(stdout.contains("de.po"), "{stdout}");
+    assert!(
+        stderr.contains(
+            "the import holds no stats. Make them by hand in Steamworks, under Stats & \
+             Achievements\n"
+        ),
+        "{stderr}"
+    );
 
     let (same, unchanged, why_not) = in_game(&root, &["achievements", "--write", "--unchanged"]);
     assert_eq!(same, Some(0_i32), "{unchanged}{why_not}");

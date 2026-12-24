@@ -43,7 +43,6 @@ ships with. Every setting is optional. Each path is relative to the file and sta
 game. A setting steamship does not take is refused.
 
 ```toml
-steamship = "0.9.30"
 build = ["python", "tools/build.py"]
 records = ["mods/base/data"]
 locale = "mods/base/locale"

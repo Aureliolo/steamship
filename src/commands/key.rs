@@ -60,6 +60,10 @@ pub(crate) enum KeyFrom {
     Typed,
 }
 
+pub(crate) fn askable() -> bool {
+    io::stdin().is_terminal() && !show::diverted()
+}
+
 pub(crate) fn web_api(home: &Path) -> Result<(webapi::Api, KeyFrom), ExitCode> {
     if let Some(key) = key_given()? {
         show::field("api key", &format!("from {}", webapi::KEY));
@@ -80,7 +84,7 @@ pub(crate) fn web_api(home: &Path) -> Result<(webapi::Api, KeyFrom), ExitCode> {
             return Err(fail(&error, FAILED));
         }
     }
-    if !io::stdin().is_terminal() || show::diverted() {
+    if !askable() {
         let keep = Hint {
             before: "run ",
             command: "steamship login --web-api-key-only",

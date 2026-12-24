@@ -340,11 +340,16 @@ fn a_folder_unity_says_not_to_ship_is_refused_once() {
         [
             (
                 "Game_BurstDebugInformation_DoNotShip".to_owned(),
-                "is in depot 1002. Unity names this folder as one not to ship".to_owned()
+                "is in depot 1002. Unity names this folder as one not to ship. Leave it out with \
+                 \"FileExclusion\" \"*_BurstDebugInformation_DoNotShip\" in the depot's script"
+                    .to_owned()
             ),
             (
                 "Game_BackUpThisFolder_ButDontShipItWithYourGame".to_owned(),
-                "is in depot 1002. Unity names this folder as one not to ship".to_owned()
+                "is in depot 1002. Unity names this folder as one not to ship. Leave it out with \
+                 \"FileExclusion\" \"*_BackUpThisFolder_ButDontShipItWithYourGame\" in the \
+                 depot's script"
+                    .to_owned()
             ),
         ]
     );

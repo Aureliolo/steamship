@@ -37,6 +37,13 @@ fn init_writes_scripts_check_takes_and_never_overwrites_them() {
         stdout.contains("  branch    testing, the game's, set live\n"),
         "{stdout}"
     );
+    assert!(
+        stdout.contains(
+            "a new app has only its default branch: before its first upload, keep a Web API key \
+             with steamship login --web-api-key-only\n"
+        ),
+        "{stdout}"
+    );
     let written = fs::read_to_string(folder.path().join("steam").join("app_build.vdf")).unwrap();
     assert!(written.contains("\t\"SetLive\" \"testing\"\n"), "{written}");
     let (demo, demo_said, _) = steamship_in(
@@ -54,6 +61,13 @@ fn init_writes_scripts_check_takes_and_never_overwrites_them() {
         let build = folder.path().join("build").join(platform);
         fs::create_dir_all(&build).unwrap();
         fs::write(build.join("game.pck"), "pack").unwrap();
+        for unity in [
+            "Game_BackUpThisFolder_ButDontShipItWithYourGame",
+            "data/Game_BurstDebugInformation_DoNotShip",
+        ] {
+            fs::create_dir_all(build.join(unity)).unwrap();
+            fs::write(build.join(unity).join("lib.txt"), "x").unwrap();
+        }
     }
     let script = folder.path().join("steam").join("app_build.vdf");
     let (checked, said, _) = steamship(&["check", script.to_str().unwrap()], Some(&home), &[]);

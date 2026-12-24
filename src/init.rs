@@ -113,6 +113,9 @@ pub fn scripts(
              \t}}\n\
              \t// Debug symbols stay out of what players download.\n\
              \t\"FileExclusion\" \"*.pdb\"\n\
+             \t// Folders Unity names as not to ship.\n\
+             \t\"FileExclusion\" \"*_BackUpThisFolder_ButDontShipItWithYourGame\"\n\
+             \t\"FileExclusion\" \"*_BurstDebugInformation_DoNotShip\"\n\
              }}\n",
             id = depot.id,
             folder = depot.folder

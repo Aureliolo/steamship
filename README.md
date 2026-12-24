@@ -54,6 +54,8 @@ steamship upload steam/app_build.vdf --version 1.4.0
 `steam/app_build.vdf` and its depot scripts are Valve's own format. If you already upload with
 steamcmd, you already have them. If not, `steamship init <app id>` writes a starting set.
 `--dry-run` computes the whole build with Valve's tool and uploads nothing.
+A new app has only its default branch: before its first upload, keep a Web API key with
+`steamship login --web-api-key-only`, and give `--default` outside a game's folder.
 
 `steamship ci` sets up the same upload from GitHub Actions.
 

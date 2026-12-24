@@ -1026,6 +1026,12 @@ fn name_differences(stale: &[&String], left: &[&String], before: &[String]) {
 }
 
 fn import_notes(listed: &achievements::Listed) {
+    if listed.stats.as_ref().is_some_and(|stats| !stats.is_empty()) {
+        show::note(
+            "the import holds no stats. Make them by hand in Steamworks, under Stats & \
+             Achievements",
+        );
+    }
     if !listed.sets.is_empty() {
         show::note("each set has to be made in the achievement editor before the import");
     }
