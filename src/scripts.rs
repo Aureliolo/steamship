@@ -147,11 +147,13 @@ impl DepotScript {
             .iter()
             .filter_map(|exclusion| {
                 let pattern = from_root(exclusion);
+                let at_the_root = exclusion.starts_with("./") || exclusion.starts_with(".\\");
                 if mapped.iter().any(|file| leaves_out(&pattern, file, false)) {
                     return None;
                 }
                 let meant = mapped.iter().filter(|file| !left_out(file)).find(|file| {
                     iter::successors(Some(file.as_str()), |rest| Some(rest.split_once('/')?.1))
+                        .take(if at_the_root { 1 } else { usize::MAX })
                         .any(|rest| leaves_out(&pattern, rest, true))
                 })?;
                 Some((exclusion.as_str(), meant.clone()))

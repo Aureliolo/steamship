@@ -1156,18 +1156,21 @@ fn an_exclusion_that_leaves_out_nothing_is_refused_only_when_a_file_it_means_shi
         );
         messages(&check(&app))
     };
-    for exclusion in ["notes.txt", "Docs/*", "docs/Notes.txt"] {
+    for exclusion in ["notes.txt", "Docs/*", "docs/Notes.txt", "./docs/Notes.txt"] {
         assert_eq!(
             refused(&format!(r#""FileExclusion" "{exclusion}""#)),
             [format!(
                 "depot 1: FileExclusion \"{exclusion}\" leaves out nothing, and \"docs/notes.txt\" \
                  ships. steamcmd compares it with the whole path from the ContentRoot, upper and \
-                 lower case told apart. Write it as that path, or take it out"
+                 lower case told apart. Write it as that path, start it with ./ if it means one at the \
+                 ContentRoot, or take it out"
             )]
         );
     }
     for exclusions in [
         r#""FileExclusion" "docs""#,
+        r#""FileExclusion" "./notes.txt""#,
+        r#""FileExclusion" ".\notes.txt""#,
         r#""FileExclusion" "*.pdb""#,
         r#""FileExclusion" "notes.txt" "FileExclusion" "docs/*""#,
     ] {
