@@ -375,6 +375,20 @@ mod tests {
         assert!(home.path().join(RECORD).exists());
     }
 
+    // Windows calls a path through a file "not found", as it does a missing log.
+    #[cfg(unix)]
+    #[test]
+    fn a_log_that_cannot_be_measured_is_named_before_steamcmd_runs() {
+        let home = tempfile::tempdir().unwrap();
+        let log = log(home.path());
+        let logs = log.parent().unwrap();
+        fs::create_dir_all(logs.parent().unwrap()).unwrap();
+        fs::write(logs, "").unwrap();
+        let why = watch(home.path()).unwrap_err();
+        assert!(why.starts_with(&log.display().to_string()), "{why}");
+        assert!(!home.path().join(RECORD).exists());
+    }
+
     #[test]
     fn a_watch_that_cannot_be_recorded_names_the_record() {
         let home = tempfile::tempdir().unwrap();
