@@ -1,6 +1,8 @@
+use std::collections::BTreeSet;
 use std::fmt;
 use std::fs;
 use std::io;
+use std::iter;
 use std::path::{Component, Path, PathBuf, is_separator};
 
 use crate::pattern;
@@ -91,7 +93,7 @@ impl DepotScript {
                 .fold(self.content_root.join(folder), |file, part| file.join(part))
                 .join(name);
             (folders.is_empty() || mapping.recursive)
-                && pattern::matches(&pattern, name)
+                && pattern::matches_folding(&pattern, name, cfg!(any(windows, target_os = "macos")))
                 && !self.excludes(&file)
                 && file.is_file()
         })
@@ -125,20 +127,62 @@ impl DepotScript {
     }
 
     fn excluded(&self, root: &Path, file: &Path) -> bool {
-        let relative = file.strip_prefix(root).unwrap_or(file);
-        let relative = relative.to_string_lossy().replace('\\', "/");
-        let name = file
-            .file_name()
-            .map_or_default(|name| name.to_string_lossy());
-        self.exclusions.iter().any(|exclusion| {
-            let exclusion = exclusion.replace('\\', "/");
-            if exclusion.contains('/') {
-                pattern::matches(&exclusion, &relative)
-            } else {
-                pattern::matches(&exclusion, &name)
-            }
-        })
+        let relative = below(root, file);
+        self.exclusions
+            .iter()
+            .any(|exclusion| leaves_out(&from_root(exclusion), &relative, false))
     }
+
+    pub(crate) fn idle_exclusions(&self, mapped: &BTreeSet<PathBuf>) -> Vec<(&str, String)> {
+        let mapped: Vec<String> = mapped
+            .iter()
+            .map(|file| below(&self.content_root, file))
+            .collect();
+        let left_out = |file: &str| {
+            self.exclusions
+                .iter()
+                .any(|exclusion| leaves_out(&from_root(exclusion), file, false))
+        };
+        self.exclusions
+            .iter()
+            .filter_map(|exclusion| {
+                let pattern = from_root(exclusion);
+                if mapped.iter().any(|file| leaves_out(&pattern, file, false)) {
+                    return None;
+                }
+                let meant = mapped.iter().filter(|file| !left_out(file)).find(|file| {
+                    iter::successors(Some(file.as_str()), |rest| Some(rest.split_once('/')?.1))
+                        .any(|rest| leaves_out(&pattern, rest, true))
+                })?;
+                Some((exclusion.as_str(), meant.clone()))
+            })
+            .collect()
+    }
+}
+
+fn below(root: &Path, file: &Path) -> String {
+    let relative = file.strip_prefix(root).unwrap_or(file);
+    relative.to_string_lossy().replace('\\', "/")
+}
+
+fn from_root(exclusion: &str) -> String {
+    let slashed = exclusion.replace('\\', "/");
+    let mut parts = Vec::new();
+    for part in slashed.split('/') {
+        match part {
+            "." => {}
+            ".." => {
+                let _folder: Option<&str> = parts.pop();
+            }
+            _ => parts.push(part),
+        }
+    }
+    parts.join("/")
+}
+
+fn leaves_out(pattern: &str, file: &str, fold: bool) -> bool {
+    iter::successors(Some(file), |path| Some(path.rsplit_once('/')?.0))
+        .any(|path| pattern::matches_folding(pattern, path, fold))
 }
 
 fn resolved(path: &Path) -> PathBuf {
@@ -546,6 +590,37 @@ mod tests {
         assert!(!depot(&[("*/windows/*", true)], &[]).ships(&demo));
         assert!(!depot(&[("*", true)], &["demo/windows/*"]).ships(&demo));
         assert!(!depot(&[("*", true)], &[]).ships(Path::new("")));
+    }
+
+    #[test]
+    fn an_exclusion_leaves_out_what_steamcmd_left_out_in_a_real_run() {
+        for (exclusion, file, left_out) in [
+            ("*.pdb", "x.pdb", true),
+            ("*.pdb", "data/deep/x.pdb", true),
+            ("*.PDB", "x.pdb", false),
+            ("three.txt", "data/three.txt", false),
+            ("three*", "data/three.txt", false),
+            ("deep", "data/deep/two.txt", false),
+            ("data", "data/deep/two.txt", true),
+            ("data*", "data/deep/two.txt", true),
+            ("DATA", "data/two.txt", false),
+            ("*_DoNotShip", "data/Game_DoNotShip/three.txt", true),
+            ("data/*", "data/two.txt", true),
+            ("data\\*", "data/two.txt", true),
+            ("data/", "data/two.txt", false),
+            ("da*txt", "data/two.txt", true),
+            ("./x.pdb", "x.pdb", true),
+            ("/x.pdb", "x.pdb", false),
+            ("data/../x.pdb", "x.pdb", true),
+            ("data/./two.txt", "data/two.txt", true),
+        ] {
+            assert_eq!(
+                !depot(&[("*", true)], &[exclusion]).ships(&Path::new("export").join(file)),
+                left_out,
+                "{exclusion} on {file}"
+            );
+        }
+        assert!(!depot(&[("*.TXT", true)], &[]).ships(&Path::new("export").join("one.txt")));
     }
 
     #[test]

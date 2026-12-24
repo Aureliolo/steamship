@@ -1,6 +1,6 @@
 #[must_use]
 pub fn matches(pattern: &str, text: &str) -> bool {
-    matches_folding(pattern, text, cfg!(any(windows, target_os = "macos")))
+    matches_folding(pattern, text, false)
 }
 
 #[must_use]

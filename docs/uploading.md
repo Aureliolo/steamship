@@ -67,7 +67,14 @@ script with any of these:
   neither, `check` says the branch was not checked.
 - `Preview` or `Local` set in the file. Use `--dry-run` instead.
 - A `ContentRoot` or `LocalPath` that does not exist or matches no files.
+- A `FileExclusion` that leaves out nothing while a file it seems to mean ships, such as
+  `notes.txt` for a file at `docs/notes.txt`.
 - An `InstallScript` that is not a file in the content, or that the depot does not map.
+
+steamcmd compares a `FileExclusion` with the whole path from the `ContentRoot`, where `*` stands
+for folders too: `docs/notes.txt` or `*.pdb`. A pattern that matches a folder leaves out everything
+in it. On Windows too, steamcmd tells upper case from lower in a `FileExclusion` and in the file name
+of a `LocalPath`.
 
 Keys steamship does not know are passed to steamcmd unchanged. `upload` runs the same check
 first. A script it would refuse is never sent.

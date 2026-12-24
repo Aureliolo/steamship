@@ -241,7 +241,7 @@ fn the_action_manifest_is_looked_for_where_the_depots_mappings_install_each_file
 {
 	"DepotID" "1003"
 	"FileMapping" { "LocalPath" "input/*.vdf" "DepotPath" "steam_input/" "Recursive" "0" }
-	"FileExclusion" "old.vdf"
+	"FileExclusion" "input/old.vdf"
 }
 "#,
     );
@@ -1132,6 +1132,42 @@ fn a_mapping_descends_into_folders_only_when_recursive() {
     assert_eq!(names(&check(&flat), 1), ["game.exe"]);
     let deep = project.file("scripts/deep.vdf", script("1", "bin/tools*").as_bytes());
     assert_eq!(names(&check(&deep), 1), ["tool.exe", "game.exe"]);
+}
+
+#[test]
+fn an_exclusion_that_leaves_out_nothing_is_refused_only_when_a_file_it_means_ships() {
+    let project = Project::new();
+    project.put("content/game.exe", b"MZ");
+    project.put("content/docs/notes.txt", b"private");
+    let refused = |exclusions: &str| {
+        let app = project.file(
+            "scripts/app.vdf",
+            format!(
+                r#""AppBuild" {{ "AppID" "1" "ContentRoot" "../content" "Depots" {{ "1" {{
+                    "FileMapping" {{ "LocalPath" "*" "DepotPath" "." "Recursive" "1" }}
+                    {exclusions} }} }} }}"#
+            )
+            .as_bytes(),
+        );
+        messages(&check(&app))
+    };
+    for exclusion in ["notes.txt", "Docs/*", "docs/Notes.txt"] {
+        assert_eq!(
+            refused(&format!(r#""FileExclusion" "{exclusion}""#)),
+            [format!(
+                "depot 1: FileExclusion \"{exclusion}\" leaves out nothing, and \"docs/notes.txt\" \
+                 ships. steamcmd compares it with the whole path from the ContentRoot, upper and \
+                 lower case told apart. Write it as that path, or take it out"
+            )]
+        );
+    }
+    for exclusions in [
+        r#""FileExclusion" "docs""#,
+        r#""FileExclusion" "*.pdb""#,
+        r#""FileExclusion" "notes.txt" "FileExclusion" "docs/*""#,
+    ] {
+        assert_eq!(refused(exclusions), Vec::<String>::new(), "{exclusions}");
+    }
 }
 
 const PROGRAM: &[u8] = b"MZ";
