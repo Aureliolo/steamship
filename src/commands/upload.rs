@@ -50,6 +50,7 @@ pub(crate) fn upload_in(request: &cli::Upload) -> ExitCode {
         green: green::Policy::from_flag(request.allow_ungreen),
         content_root: request.content_root.as_deref(),
         no_default: request.no_default,
+        inside: request.inside,
         build_log: request.build_log.as_deref(),
     };
     if request.no_default && request.app.is_some() && !request.dry_run {
@@ -79,6 +80,7 @@ pub(crate) fn upload_in(request: &cli::Upload) -> ExitCode {
                 content_root: None,
                 shipped: None,
                 kept: None,
+                inside: None,
             })
             .0
         }
@@ -108,6 +110,7 @@ struct Shipping<'command> {
     green: green::Policy,
     content_root: Option<&'command Path>,
     no_default: bool,
+    inside: bool,
     build_log: Option<&'command Path>,
 }
 
@@ -143,6 +146,13 @@ fn try_game_upload(shipping: &Shipping<'_>) -> Result<ExitCode, ExitCode> {
     snapshot_sound(&game, &script, true)?;
     let made_by_build = content_root.is_some_and(|root| !root.exists());
     let kept = shipping.no_default.then(|| Kept::of(&game, &script));
+    let inside = shipping.inside.then_some(game.root.as_path());
+    if let Some(root) = inside {
+        let found = check::against_in(&game.script, None, content_root);
+        if let Some(why) = outside(root, &game.script, content_root, &found) {
+            return Err(fail(&why, REFUSED));
+        }
+    }
     built(&game, content_root, shipping.build_log)?;
     if made_by_build {
         exports_apart(&game, &script)?;
@@ -169,6 +179,7 @@ fn try_game_upload(shipping: &Shipping<'_>) -> Result<ExitCode, ExitCode> {
         content_root,
         shipped: shipped.as_ref(),
         kept: kept.as_ref(),
+        inside,
     });
     if uploaded != ExitCode::SUCCESS || shipping.preview {
         return Ok(uploaded);
@@ -262,69 +273,70 @@ struct Upload<'command> {
     content_root: Option<&'command Path>,
     shipped: Option<&'command green::Shipped>,
     kept: Option<&'command Kept>,
+    inside: Option<&'command Path>,
 }
 
 struct Kept {
-    root: PathBuf,
     scripts: Vec<(PathBuf, Option<Vec<u8>>)>,
-    paths: Vec<PathBuf>,
 }
 
 impl Kept {
     fn of(game: &Project, script: &scripts::AppScript) -> Self {
-        let depots = script.depots.iter();
         Self {
-            root: game.root.clone(),
             scripts: iter::once(&game.script)
-                .chain(depots.clone().map(|depot| &depot.path))
+                .chain(script.depots.iter().map(|depot| &depot.path))
                 .map(|path| (path.clone(), fs::read(path).ok()))
                 .collect(),
-            paths: depots
-                .flat_map(|depot| [depot.path.clone(), depot.content_root.clone()])
-                .collect(),
         }
     }
 
-    fn refusal(&self, found: &check::Report) -> Option<String> {
-        if let Some((path, _)) = self
+    fn refusal(&self) -> Option<String> {
+        let (path, _) = self
             .scripts
             .iter()
-            .find(|(path, before)| fs::read(path).ok() != *before)
-        {
+            .find(|(path, before)| fs::read(path).ok() != *before)?;
+        Some(format!(
+            "{} was rewritten by the build, so nothing goes up. Have the build write to the \
+             content folder alone, and upload again",
+            path.display()
+        ))
+    }
+}
+
+fn outside(
+    root: &Path,
+    script: &Path,
+    content_root: Option<&Path>,
+    found: &check::Report,
+) -> Option<String> {
+    let depots = scripts::load_in(script, content_root)
+        .ok()
+        .into_iter()
+        .flat_map(|app| app.depots);
+    let mut paths: Vec<PathBuf> = depots
+        .flat_map(|depot| [depot.path, depot.content_root])
+        .chain(found.depots.iter().flat_map(|depot| depot.files.clone()))
+        .filter(|path| path.exists())
+        .collect();
+    let root = fs::canonicalize(root);
+    let mut seen = BTreeSet::new();
+    while let Some(path) = paths.pop() {
+        let Some(real) = fs::canonicalize(&path)
+            .ok()
+            .filter(|real| root.as_ref().is_ok_and(|root| real.starts_with(root)))
+        else {
             return Some(format!(
-                "{} was rewritten by the build, so nothing goes up. Have the build write to the \
-                 content folder alone, and upload again",
+                "{} is outside the game's folder, and --inside uploads only what is inside it. \
+                 Move it in, or upload without --inside",
                 path.display()
             ));
+        };
+        if seen.insert(real) {
+            let inner = fs::read_dir(&path).into_iter().flatten().flatten();
+            paths.extend(inner.map(|entry| entry.path()));
         }
-        let shipped = found.depots.iter().flat_map(|depot| &depot.files);
-        self.leaving(self.paths.iter().chain(shipped).cloned().collect())
-            .map(|path| {
-                format!(
-                    "{} is outside the game's folder, and --no-default uploads only what is \
-                     inside it. Move it in, or upload without --no-default",
-                    path.display()
-                )
-            })
     }
-
-    fn leaving(&self, mut paths: Vec<PathBuf>) -> Option<PathBuf> {
-        let root = fs::canonicalize(&self.root);
-        let mut seen = BTreeSet::new();
-        while let Some(path) = paths.pop() {
-            let Some(real) = fs::canonicalize(&path)
-                .ok()
-                .filter(|real| root.as_ref().is_ok_and(|root| real.starts_with(root)))
-            else {
-                return Some(path);
-            };
-            if seen.insert(real) {
-                let inside = fs::read_dir(&path).into_iter().flatten().flatten();
-                paths.extend(inside.map(|entry| entry.path()));
-            }
-        }
-        None
-    }
+    None
 }
 
 struct Ways {
@@ -565,6 +577,13 @@ fn record_live(
     }
 }
 
+fn built_refusal(request: &Upload<'_>, found: &check::Report) -> Option<String> {
+    request.kept.and_then(Kept::refusal).or_else(|| {
+        let root = request.inside?;
+        outside(root, request.script, request.content_root, found)
+    })
+}
+
 fn prepared_copy(
     request: &Upload<'_>,
     home: &Path,
@@ -605,7 +624,7 @@ fn try_upload(request: &Upload<'_>) -> Result<(ExitCode, Option<String>), ExitCo
     let (held, home, manifest) = ready()?;
     restore(packed.as_ref(), &home)?;
     let prepared = prepared_copy(request, &home, &description, branch)?;
-    if let Some(why) = request.kept.and_then(|kept| kept.refusal(&found)) {
+    if let Some(why) = built_refusal(request, &found) {
         return Err(fail(&why, REFUSED));
     }
     if needing {

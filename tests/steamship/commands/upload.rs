@@ -4699,53 +4699,127 @@ fn a_build_that_rewrites_a_script_is_refused_before_steamcmd() {
     }
 }
 
-#[test]
-fn content_outside_the_games_folder_is_refused_with_no_default() {
-    for way in ["content root", "mapping", "link"] {
-        let (temp, root, home) = settled_inn("");
-        let outside = temp.path().join("outside");
-        fs::create_dir_all(&outside).unwrap();
-        fs::write(outside.join("game.txt"), "private").unwrap();
-        if way == "link" {
-            let link = root.join("export").join("linked");
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::symlink;
-                symlink(&outside, &link).unwrap();
-            }
-            #[cfg(windows)]
-            assert!(
-                run::output(
-                    run::command("cmd")
-                        .args(["/c", "mklink", "/J"])
-                        .args([&link, &outside])
-                )
-                .unwrap()
-                .status
-                .success()
-            );
+fn inn_with_content_outside(way: &str) -> (tempfile::TempDir, PathBuf, tempfile::TempDir) {
+    let (temp, root, home) = settled_inn("");
+    let outside = temp.path().join("outside");
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join("game.txt"), "private").unwrap();
+    if way == "link" {
+        let link = root.join("export").join("linked");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            symlink(&outside, &link).unwrap();
+        }
+        #[cfg(windows)]
+        assert!(
+            run::output(
+                run::command("cmd")
+                    .args(["/c", "mklink", "/J"])
+                    .args([&link, &outside])
+            )
+            .unwrap()
+            .status
+            .success()
+        );
+    } else {
+        let (file, from, to) = if way == "mapping" {
+            ("depot.vdf", "\"*\"", "\"../../outside/*\"")
         } else {
-            let (file, from, to) = if way == "mapping" {
-                ("depot.vdf", "\"*\"", "\"../../outside/*\"")
-            } else {
-                ("app_build.vdf", "../export/", "../../outside/")
-            };
-            let script = root.join("steam").join(file);
-            let written = fs::read_to_string(&script).unwrap();
-            assert!(written.contains(from), "{written}");
-            fs::write(&script, written.replace(from, to)).unwrap();
-            pushed(&root, "Content outside the game");
+            ("app_build.vdf", "../export/", "../../outside/")
+        };
+        let script = root.join("steam").join(file);
+        let written = fs::read_to_string(&script).unwrap();
+        assert!(written.contains(from), "{written}");
+        fs::write(&script, written.replace(from, to)).unwrap();
+        pushed(&root, "Content outside the game");
+    }
+    (temp, root, home)
+}
+
+fn assert_refused_as_outside(root: &Path, home: &Path, args: &[&str], case: &str) {
+    let mut given = vec!["upload"];
+    given.extend_from_slice(args);
+    let (code, stdout, stderr) = steamship_in(
+        root,
+        &given,
+        Some(home),
+        &[("STEAMSHIP_NO_UPDATE_CHECK", "1")],
+    );
+    assert_eq!(code, Some(2_i32), "{case}: {stdout}{stderr}");
+    assert!(
+        failure(&stderr)
+            .contains("is outside the game's folder, and --inside uploads only what is inside it"),
+        "{case}: {stderr}"
+    );
+    assert!(!home.join("builds").exists(), "{case}: steamcmd ran");
+}
+
+#[test]
+fn content_outside_the_games_folder_goes_up_with_no_default_alone_and_not_with_inside() {
+    for way in ["content root", "mapping", "link"] {
+        let (_temp, root, home) = inn_with_content_outside(way);
+        for args in [
+            &["--inside"][..],
+            &["--inside", "--no-default"],
+            &["--inside", "--dry-run"],
+        ] {
+            assert_refused_as_outside(&root, home.path(), args, way);
         }
         let (code, stdout, stderr) = no_default(&root, home.path(), &[]);
-        assert_eq!(code, Some(2_i32), "{way}: {stdout}{stderr}");
-        assert!(
-            failure(&stderr).contains(
-                "is outside the game's folder, and --no-default uploads only what is inside it"
-            ),
-            "{way}: {stderr}"
-        );
-        assert!(!home.path().join("builds").exists(), "steamcmd ran");
+        assert_eq!(code, Some(0_i32), "{way}: {stdout}{stderr}");
     }
+}
+
+#[test]
+fn a_depot_script_outside_the_games_folder_is_refused_before_the_build_runs() {
+    let (temp, root, home) = settled_inn(BUILDING);
+    let outside = temp.path().join("outside");
+    fs::create_dir_all(&outside).unwrap();
+    let depot = fs::read_to_string(root.join("steam").join("depot.vdf")).unwrap();
+    fs::write(outside.join("depot.vdf"), depot).unwrap();
+    let script = root.join("steam").join("app_build.vdf");
+    let written = fs::read_to_string(&script).unwrap();
+    assert!(written.contains("\"depot.vdf\""), "{written}");
+    fs::write(
+        &script,
+        written.replace("depot.vdf", "../../outside/depot.vdf"),
+    )
+    .unwrap();
+    pushed(&root, "A depot script outside the game");
+    let before = fs::read_to_string(root.join("export").join("game.txt")).unwrap();
+    assert_refused_as_outside(&root, home.path(), &["--inside"], "depot script");
+    let after = fs::read_to_string(root.join("export").join("game.txt")).unwrap();
+    assert_eq!(after, before, "the build ran");
+}
+
+#[test]
+fn content_the_build_moves_outside_is_refused_with_inside() {
+    let (temp, root, home) = settled_inn(&shell_build(
+        "copy /y ../rewritten steam/app_build.vdf && git config --file ../outside/game.txt game.built now",
+    ));
+    let outside = temp.path().join("outside");
+    fs::create_dir_all(&outside).unwrap();
+    let script = root.join("steam").join("app_build.vdf");
+    let written = fs::read_to_string(&script).unwrap();
+    fs::write(
+        temp.path().join("rewritten"),
+        written.replace("../export/", "../../outside/"),
+    )
+    .unwrap();
+    git(
+        &root,
+        &["update-index", "--assume-unchanged", "steam/app_build.vdf"],
+    );
+    assert_refused_as_outside(&root, home.path(), &["--inside"], "after the build");
+}
+
+#[test]
+fn inside_lets_the_build_make_its_content_folder() {
+    let (_temp, root, home) = settled_inn(&shell_build(&format!("mkdir export && {WRITING}")));
+    fs::remove_dir_all(root.join("export")).unwrap();
+    let (code, stdout, stderr) = no_default(&root, home.path(), &["--inside"]);
+    assert_eq!(code, Some(0_i32), "{stdout}{stderr}");
 }
 
 #[test]
@@ -4819,10 +4893,12 @@ fn no_default_takes_an_app_only_for_a_dry_run() {
         assert_eq!(refused, Some(2_i32), "{said}{why}");
         assert!(why.contains("cannot be used with"), "{why}");
     }
-    let logged = ["upload", "480", "--build-log", "build.log"];
-    let (refused, said, why) = steamship(&logged, None, &[]);
-    assert_eq!(refused, Some(2_i32), "{said}{why}");
-    assert!(why.contains("cannot be used with"), "{why}");
+    for flag in [&["--build-log", "build.log"][..], &["--inside"]] {
+        let asked: Vec<&str> = ["upload", "480"].iter().chain(flag).copied().collect();
+        let (refused, said, why) = steamship(&asked, None, &[]);
+        assert_eq!(refused, Some(2_i32), "{said}{why}");
+        assert!(why.contains("cannot be used with"), "{why}");
+    }
 }
 
 #[test]

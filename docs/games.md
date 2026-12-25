@@ -119,7 +119,8 @@ first that fails:
 
 With `--no-default`, step 6 [never sets default live](uploading.md#never-setting-default).
 `--build-log build.log` writes what the build command prints to that file instead of the console,
-and the run names it. Keep the file outside the game's folder, or ignored by Git.
+and the run names it. Keep the file outside the game's folder, or ignored by Git. `--inside`
+[refuses anything outside the game's folder](uploading.md#keeping-the-upload-inside).
 
 ### The tree and the scripts
 

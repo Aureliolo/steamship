@@ -537,8 +537,9 @@ fn live_branch_found(script: &Path, app: u32, branch: &str) -> Result<Branch, Ex
                 show::aside(&format!(
                     "app {app} has no build live on its default branch, and Steam gives it no \
                      other branch until it has. While the app is unreleased, an upload in the \
-                     game's folder without --no-default, or one with --default, sets its first build live there alone. \
-                     Then make {branch} in Steamworks under SteamPipe, Builds"
+                     game's folder without --no-default, or one with --default, sets its first \
+                     build live there alone. Then make {branch} in Steamworks under SteamPipe, \
+                     Builds"
                 ));
                 return Ok(Branch::Unbranched);
             }

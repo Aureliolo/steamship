@@ -225,8 +225,13 @@ it live on the branch once the branch is made in Steamworks under SteamPipe, Bui
 
 The copy of the app build script that steamcmd reads sets one branch live, the game's. An app with
 only its default branch gets none. After the build command has run, the upload is refused if the
-build rewrote the app build script or a depot script. It is refused too if a content root, depot
-script or mapped file is outside the game's folder, through a link or otherwise.
+build rewrote the app build script or a depot script.
+
+### Keeping the upload inside
+
+In a [game's folder](games.md#shipping), `--inside` refuses a content root, depot script or mapped
+file outside it, through a link or otherwise. It checks what is there before the build command runs,
+and everything again after it. It works with and without `--no-default`.
 
 ### Retries
 
