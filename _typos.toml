@@ -47,8 +47,9 @@ FeetTraveled = "FeetTraveled"
 secur32 = "secur32"
 # The plural of PNG, which typos would otherwise split into "PN" and "Gs".
 PNGs = "PNGs"
-# The handshake method of the Model Context Protocol.
+# The handshake method of the Model Context Protocol, and rmcp's name for that lifecycle.
 initialize = "initialize"
+Initialize = "Initialize"
 
 [files]
 ignore-hidden = false

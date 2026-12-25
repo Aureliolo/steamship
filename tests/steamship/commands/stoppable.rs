@@ -28,7 +28,7 @@ struct Upload {
     beat: PathBuf,
 }
 
-fn beating(beat: &Path) -> String {
+pub(super) fn beating(beat: &Path) -> String {
     format!(
         "i=0; while [ $i -lt 600 ]; do echo >> '{}'; sleep 0.2; i=$((i+1)); done",
         beat.to_str().unwrap().replace('\\', "/")
@@ -122,7 +122,7 @@ fn beats(beat: &Path) -> u64 {
     fs::metadata(beat).map_or(0, |found| found.len())
 }
 
-fn started_beating(beat: &Path) -> bool {
+pub(super) fn started_beating(beat: &Path) -> bool {
     let began = Instant::now();
     while began.elapsed() < Duration::from_secs(60) {
         if beats(beat) > 0 {
@@ -133,7 +133,7 @@ fn started_beating(beat: &Path) -> bool {
     false
 }
 
-fn stopped_beating(beat: &Path) -> bool {
+pub(super) fn stopped_beating(beat: &Path) -> bool {
     let began = Instant::now();
     while began.elapsed() < Duration::from_secs(30) {
         let before = beats(beat);

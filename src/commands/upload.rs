@@ -40,6 +40,8 @@ use super::ready::{
 use super::released::{DEFAULT_RELEASED, app_info, default_unreleased, release_judged};
 use super::settings::try_settings;
 
+pub(crate) const BUILD_REFUSED: &str = "--refuse-build does not run this build command";
+
 pub(crate) fn upload_in(request: &cli::Upload) -> ExitCode {
     let shipping = Shipping {
         version: request.version.as_deref(),
@@ -52,6 +54,7 @@ pub(crate) fn upload_in(request: &cli::Upload) -> ExitCode {
         no_default: request.no_default,
         inside: request.inside,
         build_log: request.build_log.as_deref(),
+        refuse_build: request.refuse_build,
     };
     if request.no_default && request.app.is_some() && !request.dry_run {
         return fail(
@@ -68,6 +71,10 @@ pub(crate) fn upload_in(request: &cli::Upload) -> ExitCode {
         },
         None => None,
     };
+    let here = match request.inside.then(env::current_dir).transpose() {
+        Ok(here) => here,
+        Err(error) => return fail(&format!("the current folder: {error}"), FAILED),
+    };
     match (script.as_deref(), shipping.version) {
         (Some(script), Some(version)) => {
             run_upload(&Upload {
@@ -80,7 +87,7 @@ pub(crate) fn upload_in(request: &cli::Upload) -> ExitCode {
                 content_root: None,
                 shipped: None,
                 kept: None,
-                inside: None,
+                inside: here.as_deref(),
             })
             .0
         }
@@ -112,6 +119,7 @@ struct Shipping<'command> {
     no_default: bool,
     inside: bool,
     build_log: Option<&'command Path>,
+    refuse_build: bool,
 }
 
 fn try_game_upload(shipping: &Shipping<'_>) -> Result<ExitCode, ExitCode> {
@@ -119,6 +127,10 @@ fn try_game_upload(shipping: &Shipping<'_>) -> Result<ExitCode, ExitCode> {
         show::divert();
     }
     let game = game_as(shipping.demo)?;
+    if shipping.refuse_build && !game.build.is_empty() {
+        let why = format!("{BUILD_REFUSED}: {}", game.build.join(" "));
+        return Err(fail(&why, REFUSED));
+    }
     let content_root = content_root_given(shipping.content_root, !game.build.is_empty())?;
     let content_root = content_root.as_deref();
     let release = shipping

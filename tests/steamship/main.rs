@@ -17,6 +17,7 @@ mod commands {
     mod leaderboards;
     mod login;
     mod logout;
+    mod mcp;
     mod presence;
     mod promote;
     mod ready;

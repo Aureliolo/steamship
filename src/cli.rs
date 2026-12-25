@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{ArgAction, Args, Parser, Subcommand};
 
 use crate::platform::Platform;
 use crate::{ci, fetch, init, platform, show, update, webapi, workshop};
@@ -45,7 +45,7 @@ pub const EXIT_CODES: [(u8, &str); 7] = [
 
 pub const ACCOUNT: &str = "STEAMSHIP_ACCOUNT";
 
-pub const VARIABLES: [(&str, &str); 14] = [
+pub const VARIABLES: [(&str, &str); 16] = [
     (
         platform::HOME,
         "Folder for steamcmd, its token and build output, in place of the per-user folder `status` shows",
@@ -101,6 +101,14 @@ pub const VARIABLES: [(&str, &str); 14] = [
     (
         "XDG_RUNTIME_DIR",
         "On Linux, where the session bus socket is looked for when `DBUS_SESSION_BUS_ADDRESS` is not set",
+    ),
+    (
+        "CLAUDE_PROJECT_DIR",
+        "Set by Claude Code. With no folder named, `mcp` may use the game in it",
+    ),
+    (
+        "GIT_CONFIG_COUNT",
+        "How many Git settings the environment holds. `mcp` adds its own after them",
     ),
 ];
 
@@ -564,6 +572,13 @@ pub enum Command {
     /// Removes the login steamcmd saved, the account steamship remembered, the kept Web API key
     /// and the kept branch passwords. The next upload needs `steamship login` first.
     Logout,
+    /// Serve steamship to an AI app over MCP on stdin and stdout.
+    ///
+    /// The app starts it and calls its tools to check a game's build and upload it. Without
+    /// `--full-access true`, an upload goes to the game's test branch, not the default branch.
+    /// Add it with `claude mcp add steamship -- steamship mcp`, or give any other app the command
+    /// `steamship` with the arguments `mcp` and the game's folder.
+    Mcp(Mcp),
     /// Write starter build scripts for an app.
     ///
     /// Writes a commented app build script, and a depot build script for each depot, into
@@ -826,10 +841,12 @@ pub struct Upload {
     /// build script or a depot script is refused.
     #[arg(long, conflicts_with_all = ["default", "allow_ungreen"])]
     pub no_default: bool,
-    /// In a game's folder, refuse content, a depot script or a mapped file outside it, through a
-    /// link or otherwise.
-    #[arg(long, conflicts_with = "app")]
+    /// Refuse content, a depot script or a mapped file outside the current folder, or in a game's
+    /// folder outside the game's, through a link or otherwise.
+    #[arg(long)]
     pub inside: bool,
+    #[arg(long, hide = true, conflicts_with = "app")]
+    pub refuse_build: bool,
     /// In a game's folder, write what the build command prints to FILE instead of the console.
     #[arg(long, value_name = "FILE", conflicts_with = "app")]
     pub build_log: Option<PathBuf>,
@@ -856,6 +873,24 @@ pub struct Upload {
     /// Upload a commit that is not on the game's `green` branch, such as a hotfix.
     #[arg(long)]
     pub allow_ungreen: bool,
+}
+
+/// What the server `mcp` starts may use and do.
+#[derive(Debug, Args)]
+pub struct Mcp {
+    /// A game's folder the app may use. With none, `CLAUDE_PROJECT_DIR` and then the current
+    /// folder, if it holds a game.
+    #[arg(value_name = "FOLDER")]
+    pub folders: Vec<PathBuf>,
+    /// Let an upload run a game's build command.
+    #[arg(long, value_name = "true|false", default_value_t = false, action = ArgAction::Set)]
+    pub allow_build: bool,
+    /// Lift every limit: any steamship command, any folder, and build commands.
+    #[arg(long, value_name = "true|false", default_value_t = false, action = ArgAction::Set)]
+    pub full_access: bool,
+    /// How long a call waits before it answers with a running run.
+    #[arg(long, value_name = "SECONDS", default_value_t = 45)]
+    pub wait: u64,
 }
 
 /// The build `fetch` downloads, and where to.
