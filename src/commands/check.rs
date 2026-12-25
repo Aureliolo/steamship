@@ -9,18 +9,20 @@ use std::time::SystemTime;
 use steamship::cli::{FAILED, REFUSED, Writing};
 use steamship::project::{self, Project};
 use steamship::show::{self, Spinner};
-use steamship::{check, presets, receipt, redist, run, scripts, settings, upload, vdf};
+use steamship::{check, green, presets, receipt, redist, run, scripts, settings, upload, vdf};
 
 use super::achievements::try_achievements;
 use super::builds::{try_builds, try_builds_before_upload};
 use super::exit::{either, fail, first_failure, refusals};
 use super::game::{
     content_root_given, game_achievements, game_as, game_script, script_given, script_named,
+    shipped_from,
 };
 use super::key::{answered, key_at_hand, why_unanswered};
 use super::leaderboards::{Changes, Listing, try_leaderboards};
 use super::presence::{presence_read, try_rich_presence};
-use super::settings::settings_file;
+use super::settings::{settings_file, try_settings};
+use super::upload::{green_commit, nothing_newer_live, version_shipped};
 
 pub(crate) fn check_in(
     app: Option<&str>,
@@ -307,12 +309,7 @@ fn try_game_check(demo: bool, content_root: Option<&Path>) -> Result<ExitCode, E
     snapshot_sound(&game, &script, false)?;
     let app = script_named(&game);
     let compared = compared(&game, &app)?;
-    let builds = either(if game.released {
-        try_builds(&app, 10, false)
-    } else {
-        try_builds_before_upload(&app, 10, if demo { "the demo's" } else { "the game's" })
-    });
-    Ok(first_failure([compared, builds]))
+    Ok(first_failure([compared, listed_builds(&game, &app, demo)]))
 }
 
 pub(crate) fn built(game: &Project, content_root: Option<&Path>) -> Result<(), ExitCode> {
@@ -538,50 +535,150 @@ fn run_check(
     game: Option<&Project>,
     content_root: Option<&Path>,
 ) -> ExitCode {
+    let unchecked_content = if game.is_some() {
+        "not checked (upload checks it once the game is built)"
+    } else {
+        "not checked (--scripts-only)"
+    };
     show::title("check");
-    show::field("script", &script.display().to_string());
-    match checked(script, scripts_only, content_root).and_then(|(report, _)| {
-        if let Some(game) = game {
-            game.live_on(report.set_live.as_deref())
-                .map_err(|why| fail(&why, REFUSED))?;
-        }
-        if report.content {
-            let snapshot = snapshot_beside(script, report.app_id)?;
-            redistributables_shown(
-                &redist::judged(&report, snapshot.as_ref()),
-                snapshot.is_none(),
-            )?;
-        }
-        Ok(report)
-    }) {
-        Ok(report) => {
-            match (report.content, game) {
-                (true, _) => {}
-                (false, Some(_)) => show::field(
-                    "content",
-                    "not checked (upload checks it once the game is built)",
-                ),
-                (false, None) => show::field("content", "not checked (--scripts-only)"),
-            }
-            for depot in report.depots.iter().filter(|_| report.content) {
-                let symbols = match depot.debug_symbols {
-                    0 => String::new(),
-                    count => format!(", {count} of them debug symbols"),
-                };
-                show::field(
-                    "depot",
-                    &format!(
-                        "{}, {}{symbols}",
-                        depot.depot_id,
-                        show::counted(depot.files.len(), "file")
-                    ),
-                );
-            }
+    match shown_check(script, scripts_only, game, content_root, unchecked_content) {
+        Ok(()) => {
             show::success("nothing refused", "");
             ExitCode::SUCCESS
         }
         Err(code) => code,
     }
+}
+
+fn shown_check(
+    script: &Path,
+    scripts_only: bool,
+    game: Option<&Project>,
+    content_root: Option<&Path>,
+    unchecked_content: &str,
+) -> Result<(), ExitCode> {
+    show::field("script", &script.display().to_string());
+    let (report, _) = checked(script, scripts_only, content_root)?;
+    if let Some(game) = game {
+        game.live_on(report.set_live.as_deref())
+            .map_err(|why| fail(&why, REFUSED))?;
+    }
+    if report.content {
+        let snapshot = snapshot_beside(script, report.app_id)?;
+        redistributables_shown(
+            &redist::judged(&report, snapshot.as_ref()),
+            snapshot.is_none(),
+        )?;
+    } else {
+        show::field("content", unchecked_content);
+    }
+    for depot in report.depots.iter().filter(|_| report.content) {
+        let symbols = match depot.debug_symbols {
+            0 => String::new(),
+            count => format!(", {count} of them debug symbols"),
+        };
+        show::field(
+            "depot",
+            &format!(
+                "{}, {}{symbols}",
+                depot.depot_id,
+                show::counted(depot.files.len(), "file")
+            ),
+        );
+    }
+    Ok(())
+}
+
+pub(crate) fn check_for_upload(
+    demo: bool,
+    content_root: Option<&Path>,
+    version: Option<&str>,
+) -> ExitCode {
+    either(try_for_upload(demo, content_root, version))
+}
+
+fn try_for_upload(
+    demo: bool,
+    content_root: Option<&Path>,
+    version: Option<&str>,
+) -> Result<ExitCode, ExitCode> {
+    let game = game_as(demo)?;
+    let content_root = content_root_given(content_root, !game.build.is_empty())?;
+    let root = content_root.as_deref();
+    let release = version
+        .map(ToOwned::to_owned)
+        .or_else(|| game.version().ok());
+    let mut codes = Vec::new();
+    let pushed = noted(
+        &mut codes,
+        shipped_from(&game, game.green.as_deref(), release.as_deref()),
+    );
+    if let Some(passed) = &game.green {
+        held(
+            &mut codes,
+            green_commit(&game.root, passed, green::Policy::Required).map(drop),
+        );
+    }
+    held(&mut codes, version_shipped(&game, version).map(drop));
+    show::title("check");
+    held(&mut codes, game_script(&game, root).map(drop));
+    if let Ok(script) = scripts::load_in(&game.script, root) {
+        let unbuilt = !game.build.is_empty() && !root.is_some_and(Path::is_dir);
+        let unchecked_content = format!(
+            "not checked: {} still has to run, and upload checks the content after it",
+            game.build.join(" ")
+        );
+        held(
+            &mut codes,
+            shown_check(
+                &game.script,
+                unbuilt,
+                None,
+                root.filter(|_| !unbuilt),
+                &unchecked_content,
+            ),
+        );
+        if let (Some(passed), Some(pushed)) = (game.green.as_deref(), &pushed)
+            && let Some(behind) = &pushed.behind
+        {
+            held(
+                &mut codes,
+                nothing_newer_live(&game, &script, behind, (passed, &pushed.default)),
+            );
+        }
+        held(&mut codes, apart(&game));
+        held(&mut codes, exports_apart(&game, &script));
+        let app = script_named(&game);
+        codes.push(match snapshot_sound(&game, &script, true) {
+            Ok(()) => either(try_settings(&app, None, Some(&game.snapshot()), None)),
+            Err(code) => code,
+        });
+        if let Some(code) = noted(&mut codes, compared(&game, &app)) {
+            codes.push(code);
+        }
+        codes.push(listed_builds(&game, &app, demo));
+    }
+    let code = first_failure(codes);
+    if code == ExitCode::SUCCESS {
+        show::success("nothing refused", "");
+    }
+    Ok(code)
+}
+
+fn noted<T>(codes: &mut Vec<ExitCode>, result: Result<T, ExitCode>) -> Option<T> {
+    result.map_err(|code| codes.push(code)).ok()
+}
+
+fn held(codes: &mut Vec<ExitCode>, result: Result<(), ExitCode>) {
+    codes.extend(result.err());
+}
+
+fn listed_builds(game: &Project, app: &str, demo: bool) -> ExitCode {
+    either(if game.released {
+        try_builds(app, 10, false)
+    } else {
+        try_builds_before_upload(app, 10, if demo { "the demo's" } else { "the game's" })
+    })
 }
 
 fn run_check_folder(folder: &Path, scripts_only: bool, demo: bool) -> ExitCode {

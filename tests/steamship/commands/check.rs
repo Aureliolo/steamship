@@ -2,7 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::commands::upload::settled_inn;
 use crate::common;
+use crate::common::git::{commit, git};
 use crate::common::pe::settings_ticking;
 use crate::common::project::Project;
 use steamship::run;
@@ -1183,5 +1185,209 @@ fn a_game_check_with_a_content_root_judges_exports_by_where_it_points() {
             "the export preset \"Windows Desktop Demo\" in export_presets.cfg makes it with"
         ),
         "{why}"
+    );
+}
+
+#[test]
+fn a_check_for_upload_names_a_dirty_tree_and_a_missing_version_in_one_run() {
+    let (_temp, root) = pushed_game(None);
+    fs::remove_file(root.join("project.godot")).unwrap();
+    pushed(&root, "No version");
+    fs::write(root.join("stray.txt"), "stray").unwrap();
+    let (code, stdout, stderr) = in_game(&root, &["check", "--for-upload"]);
+    assert_eq!(code, Some(2_i32), "{stdout}{stderr}");
+    for why in [
+        "the game's folder holds what its commit does not (stray.txt)",
+        "nor a project.godot to take the version from",
+    ] {
+        assert!(stderr.contains(why), "{why}: {stdout}{stderr}");
+    }
+    assert!(!stdout.contains("nothing refused"), "{stdout}");
+}
+
+fn ready_inn(toml: &str) -> (tempfile::TempDir, PathBuf, tempfile::TempDir) {
+    let (temp, root, home) = settled_inn(toml);
+    fs::remove_dir_all(root.join("mods")).unwrap();
+    fs::remove_file(root.join("steam").join("rich_presence_english.vdf")).unwrap();
+    pushed(&root, "Nothing to compare");
+    (temp, root, home)
+}
+
+fn run_in_inn(root: &Path, home: &Path, args: &[&str]) -> (Option<i32>, String, String) {
+    let (host, _requests) = web_api(vec![
+        ("500 Internal Server Error", ""),
+        ("200 OK", INN_APPS),
+        ("500 Internal Server Error", ""),
+        ("200 OK", INN_APPS),
+    ]);
+    let mut variables = web_api_variables(&host).to_vec();
+    variables.push(("STEAMSHIP_NO_UPDATE_CHECK", "1"));
+    steamship_in(root, args, Some(home), &variables)
+}
+
+#[test]
+fn a_clean_pushed_game_passes_a_check_for_upload_and_is_told_its_build_still_has_to_run() {
+    let (_temp, root, home) = ready_inn("build = [\"git\", \"--version\"]\n");
+    let (code, stdout, stderr) = run_in_inn(&root, home.path(), &["check", "--for-upload"]);
+    assert_eq!(code, Some(0_i32), "{stdout}{stderr}");
+    assert!(
+        stdout.contains(
+            "  content   not checked: git --version still has to run, and upload checks the \
+             content after it\n"
+        ),
+        "{stdout}{stderr}"
+    );
+    assert!(stdout.contains("nothing refused"), "{stdout}{stderr}");
+}
+
+#[test]
+fn a_check_for_upload_refuses_settings_that_drifted_from_the_snapshot_as_upload_does() {
+    let (_temp, root, home) = ready_inn("");
+    let snapshot = root.join("steam").join("settings.vdf");
+    let kept = fs::read_to_string(&snapshot).unwrap();
+    fs::write(&snapshot, kept.replace("TidalMillInn", "TidalMill")).unwrap();
+    pushed(&root, "A snapshot Steam has moved from");
+    for args in [["check", "--for-upload"].as_slice(), ["upload"].as_slice()] {
+        let (code, stdout, stderr) = run_in_inn(&root, home.path(), args);
+        assert_eq!(code, Some(2_i32), "{args:?}: {stdout}{stderr}");
+        assert!(stderr.contains("installdir"), "{args:?}: {stdout}{stderr}");
+        assert!(!stdout.contains("nothing refused"), "{args:?}: {stdout}");
+    }
+}
+
+#[test]
+fn a_game_with_no_version_file_passes_a_check_for_upload_only_with_a_version_given() {
+    let (_temp, root, home) = ready_inn("");
+    fs::remove_file(root.join("project.godot")).unwrap();
+    pushed(&root, "No version file");
+    let (refused, stdout, stderr) = run_in_inn(&root, home.path(), &["check", "--for-upload"]);
+    assert_eq!(refused, Some(2_i32), "{stdout}{stderr}");
+    assert!(
+        stderr.contains("nor a project.godot to take the version from"),
+        "{stdout}{stderr}"
+    );
+    let (passed, shown, why) = run_in_inn(
+        &root,
+        home.path(),
+        &["check", "--for-upload", "--version", "1.2.0"],
+    );
+    assert_eq!(passed, Some(0_i32), "{shown}{why}");
+    assert!(shown.contains("  version   1.2.0\n"), "{shown}{why}");
+}
+
+#[test]
+fn a_check_for_upload_takes_the_tag_of_the_version_given_on_an_older_green_commit() {
+    let (_temp, root) = pushed_game(Some("green = \"green\"\n"));
+    let tested = common::git::head(&root);
+    git(&root, &["tag", "v9.9.9"]);
+    git(&root, &["push", "--quiet", "origin", "v9.9.9"]);
+    commit(&root, "Both move past the tag");
+    pushed(&root, "Both move past the tag");
+    git(&root, &["checkout", "--quiet", "--detach", &tested]);
+    let (_, stdout, stderr) = in_game(&root, &["check", "--for-upload", "--version", "9.9.9"]);
+    assert!(stdout.contains("origin's tag v9.9.9"), "{stdout}{stderr}");
+}
+
+#[test]
+fn a_check_for_upload_of_a_demo_refuses_exports_and_scripts_that_are_not_apart() {
+    let (_temp, root) = pushed_game(None);
+    with_demo(&root, "../../export/", DEMO_TYPED);
+    fs::write(
+        root.join("export_presets.cfg"),
+        "[preset.0]\nname=\"Full\"\ncustom_features=\"\"\nexport_path=\"export/game.txt\"\n",
+    )
+    .unwrap();
+    pushed(&root, "A demo that ships the full game's export");
+    let (code, stdout, stderr) = in_game(&root, &["check", "--for-upload", "--demo"]);
+    assert_eq!(code, Some(2_i32), "{stdout}{stderr}");
+    assert!(
+        stderr.contains("the export preset \"Full\""),
+        "{stdout}{stderr}"
+    );
+}
+
+#[test]
+fn a_check_for_upload_refuses_a_demo_naming_the_full_game_s_app() {
+    let (_temp, root) = pushed_game(None);
+    with_demo(&root, "../../export/", DEMO_TYPED);
+    let script = root.join("steam").join("demo").join("app_build.vdf");
+    let same = fs::read_to_string(&script)
+        .unwrap()
+        .replace("1000070", "1000050");
+    fs::write(&script, same).unwrap();
+    pushed(&root, "A demo under the full game's app");
+    let (code, stdout, stderr) = in_game(&root, &["check", "--for-upload", "--demo"]);
+    assert_eq!(code, Some(2_i32), "{stdout}{stderr}");
+    assert!(stderr.contains("A demo is its own app"), "{stdout}{stderr}");
+}
+
+#[test]
+fn a_check_for_upload_refuses_what_upload_would_refuse_before_the_build() {
+    let (_temp, root) = pushed_game(Some("green = \"green\"\n"));
+    git(&root, &["push", "--quiet", "origin", "--delete", "green"]);
+    fs::remove_file(root.join("steam").join("settings.vdf")).unwrap();
+    git(&root, &["add", "--all"]);
+    commit(&root, "No snapshot");
+    git(&root, &["push", "--quiet", "origin", "main"]);
+    let (code, stdout, stderr) = in_game(&root, &["check", "--for-upload"]);
+    assert_eq!(code, Some(2_i32), "{stdout}{stderr}");
+    for why in ["is not on origin's green branch", "settings.vdf is missing"] {
+        assert!(stderr.contains(why), "{why}: {stdout}{stderr}");
+    }
+    assert!(!stdout.contains("steamship settings"), "{stdout}{stderr}");
+}
+
+#[test]
+fn a_check_for_upload_checks_the_content_of_a_game_with_no_build_command() {
+    let (_temp, root) = pushed_game(None);
+    fs::remove_dir_all(root.join("export")).unwrap();
+    let (code, stdout, stderr) = in_game(&root, &["check", "--for-upload"]);
+    assert_eq!(code, Some(2_i32), "{stdout}{stderr}");
+    assert!(stderr.contains("export"), "{stdout}{stderr}");
+    assert!(!stdout.contains("not checked: "), "{stdout}");
+}
+
+#[test]
+fn a_check_for_upload_takes_no_app_and_no_scripts_only() {
+    for also in ["480", "--scripts-only"] {
+        let (code, _, stderr) = steamship(&["check", "--for-upload", also], None, &[]);
+        assert_eq!(code, Some(2_i32), "{also}: {stderr}");
+        assert!(stderr.contains("cannot be used with"), "{also}: {stderr}");
+    }
+    let (code, _, stderr) = steamship(&["check", "--version", "1.2.0"], None, &[]);
+    assert_eq!(code, Some(2_i32), "{stderr}");
+    assert!(stderr.contains("--for-upload"), "{stderr}");
+}
+
+#[test]
+fn a_check_for_upload_checks_the_content_already_in_a_content_root_a_build_writes() {
+    let (_temp, root) = pushed_game(Some("build = [\"git\", \"--version\"]\n"));
+    let built = two_files();
+    let (_, stdout, stderr) = in_game(
+        &root,
+        &[
+            "check",
+            "--for-upload",
+            "--content-root",
+            built.path().to_str().unwrap(),
+        ],
+    );
+    assert!(stdout.contains("2 files, checked"), "{stdout}{stderr}");
+    let (_, unbuilt, why) = in_game(&root, &["check", "--for-upload", "--content-root", "later"]);
+    assert!(unbuilt.contains("still has to run"), "{unbuilt}{why}");
+}
+
+#[test]
+fn a_check_for_upload_compares_green_s_tip_behind_main_with_what_is_live() {
+    let (_temp, root) = pushed_game(Some("green = \"green\"\n"));
+    let tested = common::git::head(&root);
+    commit(&root, "Main moves past green");
+    git(&root, &["push", "--quiet", "origin", "main"]);
+    git(&root, &["checkout", "--quiet", "--detach", &tested]);
+    let (code, stdout, stderr) = in_game(&root, &["check", "--for-upload"]);
+    assert_eq!(code, Some(2_i32), "{stdout}{stderr}");
+    assert!(
+        stderr.contains("needs a Web API key to see which builds are live"),
+        "{stdout}{stderr}"
     );
 }
