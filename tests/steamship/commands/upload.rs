@@ -2264,7 +2264,7 @@ fn ending_signals(pid: u32) -> (u64, u64) {
 
 #[cfg(unix)]
 fn uploading(launcher: Option<&str>) -> (Child, String, tempfile::TempDir, tempfile::TempDir) {
-    let home = faked_with("#!/bin/sh\necho $$ > \"$HOME/steamcmd.pid\"\nexec sleep 60\n");
+    let home = faked_with("#!/bin/sh\nsleep 1\necho $$ > \"$HOME/steamcmd.pid\"\nexec sleep 60\n");
     let (project, script) = project(true);
     let steamship = env!("CARGO_BIN_EXE_steamship");
     let started = run::spawn(
