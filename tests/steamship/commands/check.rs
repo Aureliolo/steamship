@@ -1362,11 +1362,17 @@ fn a_check_for_upload_takes_no_app_and_no_scripts_only() {
 #[test]
 fn a_check_for_upload_checks_the_content_already_in_a_content_root_a_build_writes() {
     let (_temp, root) = pushed_game(Some("build = [\"git\", \"--version\"]\n"));
+    let built = two_files();
     let (_, stdout, stderr) = in_game(
         &root,
-        &["check", "--for-upload", "--content-root", "export"],
+        &[
+            "check",
+            "--for-upload",
+            "--content-root",
+            built.path().to_str().unwrap(),
+        ],
     );
-    assert!(stdout.contains("1 file, checked"), "{stdout}{stderr}");
+    assert!(stdout.contains("2 files, checked"), "{stdout}{stderr}");
     let (_, unbuilt, why) = in_game(&root, &["check", "--for-upload", "--content-root", "later"]);
     assert!(unbuilt.contains("still has to run"), "{unbuilt}{why}");
 }
