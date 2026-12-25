@@ -50,6 +50,9 @@ jobs:
       - name: Test the action's step
         run: bash .github/action-run-test.sh
 
+      - name: Test the MCP bundle and its registry entry
+        run: bash .github/mcpb-test.sh
+
   zizmor:
     name: zizmor
     runs-on: ubuntu-26.04

@@ -70,7 +70,7 @@ jobs:
           }
           export -f verify
           subjects=()
-          for subject in dist/steamship-* dist/steamship_* dist/steamship.json; do
+          for subject in dist/steamship-* dist/steamship_* dist/steamship.json dist/server.json; do
             if [[ "${subject}" != "${bundle}" ]]; then
               subjects+=("${subject}")
             fi
@@ -457,3 +457,49 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: cargo publish --locked --no-verify
+
+  registry:
+    name: MCP registry
+    if: >-
+      !cancelled() && github.repository == 'Aureliolo/steamship' && vars.MCP_REGISTRY == 'publish'
+      && needs.publish.result == 'success'
+      && (needs.crates.result == 'success' || needs.crates.result == 'skipped')
+    needs: [publish, crates]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read # Reads the tagged scripts and the published release.
+      id-token: write # The MCP Registry takes GitHub's OIDC token as the login.
+
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # From the release, not this run's build: a re-run packs a bundle with another SHA-256.
+      - name: Download the release's server.json and check who built it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bundle="steamship-${GITHUB_REF_NAME#v}.intoto.jsonl"
+          bash .github/release-download.sh "${GITHUB_REF_NAME}" release server.json "${bundle}"
+          gh attestation verify release/server.json --bundle "release/${bundle}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release-build.yml" \
+            --source-ref "${GITHUB_REF}" --deny-self-hosted-runners
+
+      - name: Install mcp-publisher
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$(bash .github/pin.sh MCP_PUBLISHER_TAG)"
+          archive=mcp-publisher_linux_amd64.tar.gz
+          bash .github/tool-download.sh modelcontextprotocol/registry "${tag}" "${archive}" \
+            "$(bash .github/pin.sh MCP_PUBLISHER_SHA256)" "${RUNNER_TEMP}"
+          tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}" mcp-publisher
+
+      - name: Publish the entry and read it back
+        run: bash .github/mcp-publish.sh release/server.json "${RUNNER_TEMP}/mcp-publisher"

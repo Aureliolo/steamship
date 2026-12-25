@@ -1,0 +1,35 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Aureliolo/steamship",
+  "title": "steamship",
+  "description": "Check a Steam game's build and upload it to a test branch with Valve's steamcmd.",
+  "repository": {
+    "url": "https://github.com/Aureliolo/steamship",
+    "source": "github"
+  },
+  "version": "0.0.0",
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "",
+      "fileSha256": "",
+      "transport": {
+        "type": "stdio"
+      }
+    },
+    {
+      "registryType": "cargo",
+      "identifier": "steamship",
+      "version": "0.0.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ]
+    }
+  ]
+}
