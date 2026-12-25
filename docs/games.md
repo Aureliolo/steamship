@@ -199,7 +199,9 @@ login.
 `steamship check --for-upload` answers whether an upload would go ahead. It runs the same checks
 and every refusal `upload` would make before the build: uncommitted files, a commit that is not
 the one to ship, `green`, the version, a newer build live and a missing settings snapshot. It
-names them all in one run. With a `build` command, the content is checked once the build has run,
+also compares Steam's settings with that snapshot, as `upload` does after the build, so it needs
+the saved login. It names them all in one run. `--version` is judged as `upload --version` is, for
+a game whose files name none. With a `build` command, the content is checked once the build has run,
 and the output says so. It builds and uploads nothing.
 
 ## The Web API key

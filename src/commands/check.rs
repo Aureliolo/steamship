@@ -21,7 +21,7 @@ use super::game::{
 use super::key::{answered, key_at_hand, why_unanswered};
 use super::leaderboards::{Changes, Listing, try_leaderboards};
 use super::presence::{presence_read, try_rich_presence};
-use super::settings::settings_file;
+use super::settings::{settings_file, try_settings};
 use super::upload::{green_commit, nothing_newer_live, version_shipped};
 
 pub(crate) fn check_in(
@@ -589,15 +589,25 @@ fn shown_check(
     Ok(())
 }
 
-pub(crate) fn check_for_upload(demo: bool, content_root: Option<&Path>) -> ExitCode {
-    either(try_for_upload(demo, content_root))
+pub(crate) fn check_for_upload(
+    demo: bool,
+    content_root: Option<&Path>,
+    version: Option<&str>,
+) -> ExitCode {
+    either(try_for_upload(demo, content_root, version))
 }
 
-fn try_for_upload(demo: bool, content_root: Option<&Path>) -> Result<ExitCode, ExitCode> {
+fn try_for_upload(
+    demo: bool,
+    content_root: Option<&Path>,
+    version: Option<&str>,
+) -> Result<ExitCode, ExitCode> {
     let game = game_as(demo)?;
     let content_root = content_root_given(content_root, !game.build.is_empty())?;
     let root = content_root.as_deref();
-    let release = game.version().ok();
+    let release = version
+        .map(ToOwned::to_owned)
+        .or_else(|| game.version().ok());
     let mut codes = Vec::new();
     let pushed = noted(
         &mut codes,
@@ -609,7 +619,7 @@ fn try_for_upload(demo: bool, content_root: Option<&Path>) -> Result<ExitCode, E
             green_commit(&game.root, passed, green::Policy::Required).map(drop),
         );
     }
-    held(&mut codes, version_shipped(&game, None).map(drop));
+    held(&mut codes, version_shipped(&game, version).map(drop));
     show::title("check");
     held(&mut codes, game_script(&game, root).map(drop));
     if let Ok(script) = scripts::load_in(&game.script, root) {
@@ -638,8 +648,11 @@ fn try_for_upload(demo: bool, content_root: Option<&Path>) -> Result<ExitCode, E
         }
         held(&mut codes, apart(&game));
         held(&mut codes, exports_apart(&game, &script));
-        held(&mut codes, snapshot_sound(&game, &script, true));
         let app = script_named(&game);
+        codes.push(match snapshot_sound(&game, &script, true) {
+            Ok(()) => either(try_settings(&app, None, Some(&game.snapshot()), None)),
+            Err(code) => code,
+        });
         if let Some(code) = noted(&mut codes, compared(&game, &app)) {
             codes.push(code);
         }

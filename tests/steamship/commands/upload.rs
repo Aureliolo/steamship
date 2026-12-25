@@ -3396,7 +3396,7 @@ const INN_STEAMCMD: &str = "#!/bin/sh\n\
     echo \"Successfully finished AppID 1000050 $finished\" > \"$output/app_build_1000050.log\"\n\
     echo 'Logging in user build_bot to Steam Public...OK'\n";
 
-fn settled_inn(toml: &str) -> (tempfile::TempDir, PathBuf, tempfile::TempDir) {
+pub(super) fn settled_inn(toml: &str) -> (tempfile::TempDir, PathBuf, tempfile::TempDir) {
     let (temp, root) = pushed_game(Some(toml));
     fs::remove_file(
         root.join("mods")

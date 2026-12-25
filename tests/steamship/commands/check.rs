@@ -2,6 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::commands::upload::settled_inn;
 use crate::common;
 use crate::common::git::{commit, git};
 use crate::common::pe::settings_ticking;
@@ -1204,13 +1205,30 @@ fn a_check_for_upload_names_a_dirty_tree_and_a_missing_version_in_one_run() {
     assert!(!stdout.contains("nothing refused"), "{stdout}");
 }
 
+fn ready_inn(toml: &str) -> (tempfile::TempDir, PathBuf, tempfile::TempDir) {
+    let (temp, root, home) = settled_inn(toml);
+    fs::remove_dir_all(root.join("mods")).unwrap();
+    fs::remove_file(root.join("steam").join("rich_presence_english.vdf")).unwrap();
+    pushed(&root, "Nothing to compare");
+    (temp, root, home)
+}
+
+fn run_in_inn(root: &Path, home: &Path, args: &[&str]) -> (Option<i32>, String, String) {
+    let (host, _requests) = web_api(vec![
+        ("500 Internal Server Error", ""),
+        ("200 OK", INN_APPS),
+        ("500 Internal Server Error", ""),
+        ("200 OK", INN_APPS),
+    ]);
+    let mut variables = web_api_variables(&host).to_vec();
+    variables.push(("STEAMSHIP_NO_UPDATE_CHECK", "1"));
+    steamship_in(root, args, Some(home), &variables)
+}
+
 #[test]
 fn a_clean_pushed_game_passes_a_check_for_upload_and_is_told_its_build_still_has_to_run() {
-    let (code, stdout, stderr) = check_with_unbuilt_app(
-        Some("build = [\"git\", \"--version\"]\n"),
-        &["check", "--for-upload"],
-        INN_APPS,
-    );
+    let (_temp, root, home) = ready_inn("build = [\"git\", \"--version\"]\n");
+    let (code, stdout, stderr) = run_in_inn(&root, home.path(), &["check", "--for-upload"]);
     assert_eq!(code, Some(0_i32), "{stdout}{stderr}");
     assert!(
         stdout.contains(
@@ -1220,6 +1238,54 @@ fn a_clean_pushed_game_passes_a_check_for_upload_and_is_told_its_build_still_has
         "{stdout}{stderr}"
     );
     assert!(stdout.contains("nothing refused"), "{stdout}{stderr}");
+}
+
+#[test]
+fn a_check_for_upload_refuses_settings_that_drifted_from_the_snapshot_as_upload_does() {
+    let (_temp, root, home) = ready_inn("");
+    let snapshot = root.join("steam").join("settings.vdf");
+    let kept = fs::read_to_string(&snapshot).unwrap();
+    fs::write(&snapshot, kept.replace("TidalMillInn", "TidalMill")).unwrap();
+    pushed(&root, "A snapshot Steam has moved from");
+    for args in [["check", "--for-upload"].as_slice(), ["upload"].as_slice()] {
+        let (code, stdout, stderr) = run_in_inn(&root, home.path(), args);
+        assert_eq!(code, Some(2_i32), "{args:?}: {stdout}{stderr}");
+        assert!(stderr.contains("installdir"), "{args:?}: {stdout}{stderr}");
+        assert!(!stdout.contains("nothing refused"), "{args:?}: {stdout}");
+    }
+}
+
+#[test]
+fn a_game_with_no_version_file_passes_a_check_for_upload_only_with_a_version_given() {
+    let (_temp, root, home) = ready_inn("");
+    fs::remove_file(root.join("project.godot")).unwrap();
+    pushed(&root, "No version file");
+    let (refused, stdout, stderr) = run_in_inn(&root, home.path(), &["check", "--for-upload"]);
+    assert_eq!(refused, Some(2_i32), "{stdout}{stderr}");
+    assert!(
+        stderr.contains("nor a project.godot to take the version from"),
+        "{stdout}{stderr}"
+    );
+    let (passed, shown, why) = run_in_inn(
+        &root,
+        home.path(),
+        &["check", "--for-upload", "--version", "1.2.0"],
+    );
+    assert_eq!(passed, Some(0_i32), "{shown}{why}");
+    assert!(shown.contains("  version   1.2.0\n"), "{shown}{why}");
+}
+
+#[test]
+fn a_check_for_upload_takes_the_tag_of_the_version_given_on_an_older_green_commit() {
+    let (_temp, root) = pushed_game(Some("green = \"green\"\n"));
+    let tested = common::git::head(&root);
+    git(&root, &["tag", "v9.9.9"]);
+    git(&root, &["push", "--quiet", "origin", "v9.9.9"]);
+    commit(&root, "Both move past the tag");
+    pushed(&root, "Both move past the tag");
+    git(&root, &["checkout", "--quiet", "--detach", &tested]);
+    let (_, stdout, stderr) = in_game(&root, &["check", "--for-upload", "--version", "9.9.9"]);
+    assert!(stdout.contains("origin's tag v9.9.9"), "{stdout}{stderr}");
 }
 
 #[test]
@@ -1268,6 +1334,7 @@ fn a_check_for_upload_refuses_what_upload_would_refuse_before_the_build() {
     for why in ["is not on origin's green branch", "settings.vdf is missing"] {
         assert!(stderr.contains(why), "{why}: {stdout}{stderr}");
     }
+    assert!(!stdout.contains("steamship settings"), "{stdout}{stderr}");
 }
 
 #[test]
@@ -1287,6 +1354,9 @@ fn a_check_for_upload_takes_no_app_and_no_scripts_only() {
         assert_eq!(code, Some(2_i32), "{also}: {stderr}");
         assert!(stderr.contains("cannot be used with"), "{also}: {stderr}");
     }
+    let (code, _, stderr) = steamship(&["check", "--version", "1.2.0"], None, &[]);
+    assert_eq!(code, Some(2_i32), "{stderr}");
+    assert!(stderr.contains("--for-upload"), "{stderr}");
 }
 
 #[test]

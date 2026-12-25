@@ -211,9 +211,14 @@ pub enum Command {
         /// In a game's folder, check what `upload` would refuse before the build as well: the tree
         /// and its commit, `green`, the version, the builds live and the settings snapshot. Every
         /// refusal is named, not the first alone. The content is checked too, unless the game's
-        /// build command still has to run. Nothing is built or uploaded.
+        /// build command still has to run. Steam's settings are compared with the snapshot, with
+        /// the saved login. Nothing is built or uploaded.
         #[arg(long, conflicts_with_all = ["app", "scripts_only"])]
         for_upload: bool,
+        /// With `--for-upload`, judge this version, as `upload --version` does, instead of the one
+        /// the game's files give.
+        #[arg(long, requires = "for_upload")]
+        version: Option<String>,
     },
     /// Check, build and upload, then print the build ID.
     ///

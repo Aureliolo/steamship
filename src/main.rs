@@ -129,14 +129,16 @@ fn run(command: Command) -> ExitCode {
             for_upload: true,
             demo,
             content_root,
+            version,
             ..
-        } => check_for_upload(demo, content_root.as_deref()),
+        } => check_for_upload(demo, content_root.as_deref(), version.as_deref()),
         Command::Check {
             app,
             scripts_only,
             demo,
             content_root,
             for_upload: false,
+            ..
         } => check_in(app.as_deref(), scripts_only, demo, content_root.as_deref()),
         Command::Assets { folder } => run_assets(&folder),
         Command::Ci {
