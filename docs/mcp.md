@@ -214,8 +214,7 @@ It opens:
 - `steamship ci`, which puts your Steam login token in a CI secret.
 - Build commands, without `--allow-build`.
 - Any folder on the computer, with content from anywhere.
-- `upload` and `dry_run` no longer require Claude apps to ask you. Your app's approval settings
-  decide.
+- `upload` no longer requires Claude apps to ask you. Your app's approval settings decide.
 
 It keeps:
 
