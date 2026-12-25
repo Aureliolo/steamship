@@ -117,6 +117,10 @@ first that fails:
 7. The branch's description becomes the version, or `description`. The branches and last builds
    are shown.
 
+With `--no-default`, step 6 [never sets default live](uploading.md#never-setting-default).
+`--build-log build.log` writes what the build command prints to that file instead of the console,
+and the run names it. Keep the file outside the game's folder, or ignored by Git.
+
 ### The tree and the scripts
 
 The tree is refused while it holds anything its commit does not, untracked files included. It is

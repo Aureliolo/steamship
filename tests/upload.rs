@@ -258,3 +258,29 @@ fn scripts_outside_a_repository_are_refused() {
         Err(Error::Description(reason)) if reason.ends_with("which the build description names")
     ));
 }
+
+#[test]
+fn the_copy_names_one_branch_to_set_live_however_many_the_script_does() {
+    let project = Project::new();
+    let original = project.file(
+        "steam/app_build.vdf",
+        &APP.replace("\"Depots\"", "\"setlive\" \"default\"\n\t\"Depots\""),
+    );
+    let prepared =
+        upload::prepare(&project.root.join("home"), &original, "1.0 abc", false).unwrap();
+    let branches: Vec<_> = app_block(&prepared.script)
+        .pairs
+        .into_iter()
+        .filter(|pair| pair.key.eq_ignore_ascii_case("SetLive"))
+        .map(|pair| pair.value)
+        .collect();
+    assert_eq!(branches, [vdf::Value::Text("testing".to_owned())]);
+}
+
+#[test]
+fn the_copy_of_a_preview_sets_nothing_live() {
+    let project = Project::new();
+    let original = project.file("steam/app_build.vdf", APP);
+    let prepared = upload::prepare(&project.root.join("home"), &original, "1.0 abc", true).unwrap();
+    assert_eq!(app_block(&prepared.script).text("SetLive"), None);
+}

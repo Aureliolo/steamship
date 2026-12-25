@@ -218,9 +218,16 @@ pub fn prepare_in(
     fs::create_dir_all(&output).map_err(at(&output))?;
     let mut rewritten = Block::default();
     for pair in &app.pairs {
-        let decided = ["ContentRoot", "BuildOutput", "Desc", "Preview", "Local"]
-            .iter()
-            .any(|key| pair.key.eq_ignore_ascii_case(key));
+        let decided = [
+            "ContentRoot",
+            "BuildOutput",
+            "Desc",
+            "Preview",
+            "Local",
+            "SetLive",
+        ]
+        .iter()
+        .any(|key| pair.key.eq_ignore_ascii_case(key));
         if decided {
             continue;
         }
@@ -249,8 +256,10 @@ pub fn prepare_in(
         written(&output).map_err(|reason| problem(&reason))?,
     );
     set("Desc", description.to_owned());
-    if preview {
-        set("Preview", "1".to_owned());
+    match app.text("SetLive") {
+        _ if preview => set("Preview", "1".to_owned()),
+        Some(branch) => set("SetLive", branch.to_owned()),
+        None => {}
     }
     let whole = Block {
         pairs: vec![Pair {

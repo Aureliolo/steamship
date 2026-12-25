@@ -3397,6 +3397,13 @@ const INN_STEAMCMD: &str = "#!/bin/sh\n\
     echo 'Logging in user build_bot to Steam Public...OK'\n";
 
 pub(super) fn settled_inn(toml: &str) -> (tempfile::TempDir, PathBuf, tempfile::TempDir) {
+    settled_inn_faking(toml, INN_STEAMCMD)
+}
+
+fn settled_inn_faking(
+    toml: &str,
+    steamcmd: &str,
+) -> (tempfile::TempDir, PathBuf, tempfile::TempDir) {
     let (temp, root) = pushed_game(Some(toml));
     fs::remove_file(
         root.join("mods")
@@ -3405,7 +3412,7 @@ pub(super) fn settled_inn(toml: &str) -> (tempfile::TempDir, PathBuf, tempfile::
             .join("achievements.json"),
     )
     .unwrap();
-    let home = faked_with(INN_STEAMCMD);
+    let home = faked_with(steamcmd);
     saved_login(home.path());
     let quiet = [("STEAMSHIP_NO_UPDATE_CHECK", "1")];
 
@@ -4592,4 +4599,272 @@ fn a_content_root_changes_neither_the_json_nor_the_exit_code_of_an_upload() {
     );
     assert_eq!(code, Some(0_i32), "{stdout}{stderr}");
     assert_eq!(summary_of(&stdout), summary_of(&plain));
+}
+
+fn shell_build(steps: &str) -> String {
+    let (program, flag, steps) = if cfg!(windows) {
+        ("cmd", "/c", steps.replace('/', "\\").replace("\\y ", "/y "))
+    } else {
+        (
+            "sh",
+            "-c",
+            steps.replace("type ", "cat ").replace("copy /y ", "cp "),
+        )
+    };
+    format!("build = [{program:?}, {flag:?}, {steps:?}]\n")
+}
+
+const WRITING: &str = "git config --file export/game.txt game.built now";
+
+fn no_default(root: &Path, home: &Path, args: &[&str]) -> (Option<i32>, String, String) {
+    let mut given = vec!["upload", "--no-default"];
+    given.extend_from_slice(args);
+    steamship_in(
+        root,
+        &given,
+        Some(home),
+        &[("STEAMSHIP_NO_UPDATE_CHECK", "1")],
+    )
+}
+
+#[test]
+fn a_game_uploaded_with_no_default_goes_to_testing_and_no_call_names_default() {
+    let (_temp, root, home) = settled_inn(BUILDING);
+    let (host, requests) = web_api(vec![
+        ("200 OK", BETAS),
+        ("200 OK", testing_live(4242)),
+        ("200 OK", DESCRIBED),
+        ("200 OK", UPDATED),
+        ("200 OK", BETAS),
+        ("200 OK", BUILDS),
+    ]);
+    let (code, stdout, stderr) = steamship_in(
+        &root,
+        &["upload", "--no-default", "--json"],
+        Some(home.path()),
+        &web_api_variables(&host),
+    );
+    assert_eq!(code, Some(0_i32), "{stdout}{stderr}");
+    let json = summary_of(&stdout);
+    assert_eq!(at(&json, "/branch"), "testing", "{json}");
+    assert_eq!(at(&json, "/default"), false, "{json}");
+    assert!(
+        stderr.contains("app 1000050: BuildID 4242, set live on testing\n"),
+        "{stderr}"
+    );
+    let asked: Vec<String> =
+        iter::repeat_with(|| requests.recv_timeout(Duration::from_secs(10)).unwrap())
+            .take(6)
+            .collect();
+    assert!(
+        !asked
+            .iter()
+            .any(|each| each.contains("SetAppBuildLive") || each.contains("betakey=public")),
+        "{asked:?}"
+    );
+}
+
+#[test]
+fn a_build_that_rewrites_a_script_is_refused_before_steamcmd() {
+    let app = r#""AppBuild" { "AppID" "1000050" "ContentRoot" "../export/" "SetLive" "testing" "Depots" { "1000051" "depot.vdf" } }"#;
+    for (script, rewritten) in [
+        ("app_build.vdf", app.replace("\"testing\"", "\"beta\"")),
+        (
+            "app_build.vdf",
+            app.replace("../export/", "../export/../export/"),
+        ),
+        (
+            "depot.vdf",
+            r#""DepotBuild" { "DepotID" "1000051" "FileMapping" { "LocalPath" "*" "DepotPath" "other" "Recursive" "1" } }"#.to_owned(),
+        ),
+    ] {
+        let (temp, root, home) = settled_inn(&shell_build(&format!(
+            "copy /y ../rewritten steam/{script} && {WRITING}"
+        )));
+        fs::write(temp.path().join("rewritten"), rewritten).unwrap();
+        git(
+            &root,
+            &["update-index", "--assume-unchanged", &format!("steam/{script}")],
+        );
+        let (code, stdout, stderr) = no_default(&root, home.path(), &[]);
+        assert_eq!(code, Some(2_i32), "{stdout}{stderr}");
+        assert!(
+            failure(&stderr).ends_with(
+                "was rewritten by the build, so nothing goes up. Have the build write to the \
+                 content folder alone, and upload again"
+            ) && failure(&stderr).contains(script),
+            "{stderr}"
+        );
+        assert!(!home.path().join("builds").exists(), "steamcmd ran");
+    }
+}
+
+#[test]
+fn content_outside_the_games_folder_is_refused_with_no_default() {
+    for way in ["content root", "mapping", "link"] {
+        let (temp, root, home) = settled_inn("");
+        let outside = temp.path().join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("game.txt"), "private").unwrap();
+        if way == "link" {
+            let link = root.join("export").join("linked");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::symlink;
+                symlink(&outside, &link).unwrap();
+            }
+            #[cfg(windows)]
+            assert!(
+                run::output(
+                    run::command("cmd")
+                        .args(["/c", "mklink", "/J"])
+                        .args([&link, &outside])
+                )
+                .unwrap()
+                .status
+                .success()
+            );
+        } else {
+            let (file, from, to) = if way == "mapping" {
+                ("depot.vdf", "\"*\"", "\"../../outside/*\"")
+            } else {
+                ("app_build.vdf", "../export/", "../../outside/")
+            };
+            let script = root.join("steam").join(file);
+            let written = fs::read_to_string(&script).unwrap();
+            assert!(written.contains(from), "{written}");
+            fs::write(&script, written.replace(from, to)).unwrap();
+            pushed(&root, "Content outside the game");
+        }
+        let (code, stdout, stderr) = no_default(&root, home.path(), &[]);
+        assert_eq!(code, Some(2_i32), "{way}: {stdout}{stderr}");
+        assert!(
+            failure(&stderr).contains(
+                "is outside the game's folder, and --no-default uploads only what is inside it"
+            ),
+            "{way}: {stderr}"
+        );
+        assert!(!home.path().join("builds").exists(), "steamcmd ran");
+    }
+}
+
+#[test]
+fn what_the_build_prints_goes_to_the_build_log_and_not_to_the_console() {
+    let (temp, root, home) = settled_inn(&shell_build(&format!(
+        "type ../secret && type ../secret >&2 && {WRITING}"
+    )));
+    fs::write(temp.path().join("secret"), "token-from-the-build\n").unwrap();
+    let log = temp.path().join("build.log");
+    let (code, stdout, stderr) =
+        no_default(&root, home.path(), &["--build-log", log.to_str().unwrap()]);
+    assert_eq!(code, Some(0_i32), "{stdout}{stderr}");
+    let kept = fs::read_to_string(&log).unwrap();
+    assert_eq!(kept.matches("token-from-the-build").count(), 2, "{kept}");
+    assert!(
+        !format!("{stdout}{stderr}").contains("token-from-the-build"),
+        "{stdout}{stderr}"
+    );
+    assert!(
+        stdout.contains(&format!("  build log {}\n", log.display())),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn a_failed_build_names_its_log_and_a_log_that_cannot_be_made_stops_the_upload() {
+    let (temp, root) = pushed_game(Some(
+        "build = [\"git\", \"rev-parse\", \"--verify\", \"--quiet\", \"none\"]\n",
+    ));
+    let log = temp.path().join("build.log");
+    let (code, stdout, stderr) = in_game(&root, &["upload", "--build-log", log.to_str().unwrap()]);
+    assert_eq!(code, Some(1_i32), "{stdout}{stderr}");
+    let named = format!(
+        "so nothing goes up. Read what it printed in {}",
+        log.display()
+    );
+    assert!(failure(&stderr).ends_with(&named), "{stderr}");
+
+    let nowhere = temp.path().join("gone").join("build.log");
+    let (refused, said, why) =
+        in_game(&root, &["upload", "--build-log", nowhere.to_str().unwrap()]);
+    assert_eq!(refused, Some(1_i32), "{said}{why}");
+    assert!(
+        failure(&why).starts_with(&format!("--build-log {}: ", nowhere.display())),
+        "{why}"
+    );
+}
+
+#[test]
+fn no_default_takes_an_app_only_for_a_dry_run() {
+    let home = faked_with(
+        "#!/bin/sh\n\
+         mkdir -p \"$HOME/apps/1000/output\"\n\
+         echo 'Successfully finished AppID 1000 build preview.' > \"$HOME/apps/1000/output/app_build_1000.log\"\n\
+         echo 'Logging in user build_bot to Steam Public...OK'\n",
+    );
+    saved_login(home.path());
+    let (_project, script) = project(true);
+    let given = ["--version", "1.4.0", "--no-default"];
+    let (code, stdout, stderr) = upload(&script, home.path(), &given, &[]);
+    assert_eq!(code, Some(2_i32), "{stdout}{stderr}");
+    assert!(
+        failure(&stderr).starts_with("--no-default uploads a game from its folder."),
+        "{stderr}"
+    );
+    let previewing = ["--version", "1.4.0", "--no-default", "--dry-run"];
+    let (previewed, shown, warned) = upload(&script, home.path(), &previewing, &[]);
+    assert_eq!(previewed, Some(0_i32), "{shown}{warned}");
+    for other in ["--default", "--allow-ungreen"] {
+        let (refused, said, why) = steamship(&["upload", "--no-default", other], None, &[]);
+        assert_eq!(refused, Some(2_i32), "{said}{why}");
+        assert!(why.contains("cannot be used with"), "{why}");
+    }
+    let logged = ["upload", "480", "--build-log", "build.log"];
+    let (refused, said, why) = steamship(&logged, None, &[]);
+    assert_eq!(refused, Some(2_i32), "{said}{why}");
+    assert!(why.contains("cannot be used with"), "{why}");
+}
+
+#[test]
+fn an_app_with_no_branch_yet_is_given_no_way_onto_default_with_no_default() {
+    let (_temp, root, home) = settled_inn(BUILDING);
+    let (host, _requests) = web_api(vec![
+        ("500 Internal Server Error", ""),
+        (
+            "200 OK",
+            r#"{"applist": {"apps": {"app": [{"appid": 1000050, "app_type": "game", "app_name": "Inn"}]}}}"#,
+        ),
+    ]);
+    let (code, stdout, stderr) = steamship_in(
+        &root,
+        &["upload", "--no-default"],
+        Some(home.path()),
+        &web_api_variables(&host),
+    );
+    assert_eq!(code, Some(5_i32), "{stdout}{stderr}");
+    assert!(
+        stderr.contains("BuildID 4242 uploaded, but set live nowhere")
+            && stderr.contains("promote 1000050 --build 4242 --branch testing")
+            && !stderr.contains("--branch default"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_refused_commit_is_given_no_way_onto_default_with_no_default() {
+    let refusing = format!(
+        "{}exit 6\n",
+        INN_STEAMCMD.replace(
+            "Successfully finished AppID 1000050 $finished",
+            "[..]: ERROR! Failed to commit build for AppID 1000050 : Failure"
+        )
+    );
+    let (_temp, root, home) = settled_inn_faking(BUILDING, &refusing);
+    let (code, stdout, stderr) = no_default(&root, home.path(), &[]);
+    assert_eq!(code, Some(5_i32), "{stdout}{stderr}");
+    assert!(
+        stderr.contains("see the app's branches with steamship builds 1000050")
+            && !stderr.contains("--branch default"),
+        "{stderr}"
+    );
 }
