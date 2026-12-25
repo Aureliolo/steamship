@@ -256,6 +256,9 @@ impl Session {
             }
             (Era::Modern, "subscriptions/listen") => Incoming::Reply(acknowledged(id)),
             (Era::Legacy, "ping") => Incoming::Reply(answer(id, era, json!({}))),
+            (_, "tools/list") if params.contains_key("cursor") => {
+                refuse(Some(id), INVALID_PARAMS, "Unknown cursor. List without one")
+            }
             (_, "tools/list") => Incoming::Reply(answer(id, era, listing(era, self.full_access))),
             (_, "tools/call") => call(id, era, params, self.full_access),
             _ => refuse(Some(id), METHOD_NOT_FOUND, "Method not found"),
@@ -349,11 +352,12 @@ fn unmet(id: &Value, meta: Option<&Map<String, Value>>) -> Option<Incoming> {
         return missing(VERSION_KEY);
     };
     if version != MODERN {
+        let [latest, older] = LEGACY;
         return Some(Incoming::Reply(error(
             Some(id),
             UNSUPPORTED_VERSION,
             "Unsupported protocol version",
-            Some(json!({"supported": [MODERN], "requested": clean(version)})),
+            Some(json!({"supported": [MODERN, latest, older], "requested": clean(version)})),
         )));
     }
     if !field(CAPABILITIES_KEY).is_some_and(Value::is_object) {

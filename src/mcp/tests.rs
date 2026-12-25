@@ -316,6 +316,20 @@ fn only_the_limited_instructions_and_descriptions_claim_the_limits() {
 }
 
 #[test]
+fn a_tool_list_asked_with_a_cursor_is_refused_in_either_era() {
+    let (mut session, _) = opened(false, "2025-11-25");
+    let cursor = json!({"cursor": "next"});
+    for refused in [
+        session.receive(&legacy(2, "tools/list", &cursor)),
+        session.receive(&modern(3, "tools/list", cursor.clone())),
+    ] {
+        let refused = reply(refused);
+        assert_eq!(*at(&refused, "/error/code"), -32602_i32);
+        assert_eq!(refused.pointer("/result"), None);
+    }
+}
+
+#[test]
 fn discovery_names_the_one_modern_revision() {
     let found = reply(Session::default().receive(&modern(7, "server/discover", json!({}))));
     assert_eq!(*at(&found, "/id"), 7_i32);
@@ -378,7 +392,10 @@ fn a_modern_request_missing_a_required_field_or_asking_an_unknown_revision_is_re
     assert_eq!(*at(&unknown, "/error/code"), -32022_i32);
     assert_eq!(
         *at(&unknown, "/error/data"),
-        json!({"supported": ["2026-07-28"], "requested": "1900-01-01"})
+        json!({
+            "supported": ["2026-07-28", "2025-11-25", "2025-06-18"],
+            "requested": "1900-01-01"
+        })
     );
     for method in ["server/discover", "subscriptions/listen"] {
         let bare = reply(
