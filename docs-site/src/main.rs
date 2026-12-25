@@ -34,13 +34,14 @@ struct Page {
     summary: &'static str,
 }
 
-const PAGES: [Page; 6] = [
+const PAGES: [Page; 7] = [
     Page {
         source: Source::Home,
         name: "index",
         title: "steamship",
         nav: "Overview",
-        summary: "What steamship does, what it guarantees, and how to install it.",
+        summary: "Upload your game's builds to Steam from a terminal, CI or an AI app. Scripts and files \
+                  are checked before anything is sent. Install it and see how.",
     },
     Page {
         source: Source::File("install.md"),
@@ -69,6 +70,13 @@ const PAGES: [Page; 6] = [
         title: "Uploading from CI",
         nav: "CI",
         summary: "Uploads from GitHub Actions or any other CI, and keeping steamship current.",
+    },
+    Page {
+        source: Source::File("mcp.md"),
+        name: "mcp",
+        title: "AI apps",
+        nav: "AI apps",
+        summary: "Letting an AI app check and upload a game, and what it may do.",
     },
     Page {
         source: Source::Commands,
@@ -187,8 +195,9 @@ fn fill(template: &str, page: Page, body: &str, version: &str) -> String {
 
 fn llms() -> String {
     let mut index = String::from(
-        "# steamship\n\n> Uploads game builds to Steam with Valve's steamcmd, set up pinned and \
-         verified, with a clear result and no passwords.\n\n## Pages\n\n",
+        "# steamship\n\n> Uploads your game's builds to Steam from a terminal, CI or an AI app (MCP). It \
+         checks scripts and files before anything is sent, runs Valve's own steamcmd, and gives the \
+         BuildID or the reason it failed.\n\n## Pages\n\n",
     );
     for page in PAGES {
         let _written: fmt::Result = writeln!(

@@ -47,6 +47,8 @@ messages.
   and one for each part several commands share.
 - The command line is the supported interface. The library's modules are public only for the
   tests and fuzz targets.
+- `steamship mcp` runs steamship itself for every tool that checks, reads or uploads. Its limits
+  are defaults that `--full-access` lifts.
 - `docs/` is the site's source. `docs-site/` renders it, with every command's help, into
   `target/site`.
 - `fuzz/` holds a cargo-fuzz target per parser, a workspace member so it shares the lint table.
