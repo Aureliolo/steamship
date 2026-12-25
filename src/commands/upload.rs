@@ -314,7 +314,15 @@ fn outside(
         .into_iter()
         .flat_map(|app| app.depots);
     let mut paths: Vec<PathBuf> = depots
-        .flat_map(|depot| [depot.path, depot.content_root])
+        .flat_map(|depot| {
+            let mapped = depot.mappings.iter().filter_map(|mapping| {
+                let local = scripts::native(&mapping.local_path);
+                Some(depot.content_root.join(Path::new(&local).parent()?))
+            });
+            let mut held: Vec<PathBuf> = mapped.collect();
+            held.extend([depot.path, depot.content_root]);
+            held
+        })
         .chain(found.depots.iter().flat_map(|depot| depot.files.clone()))
         .filter(|path| path.exists())
         .collect();

@@ -4699,6 +4699,25 @@ fn a_build_that_rewrites_a_script_is_refused_before_steamcmd() {
     }
 }
 
+fn link_folder(link: &Path, target: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        symlink(target, link).unwrap();
+    }
+    #[cfg(windows)]
+    assert!(
+        run::output(
+            run::command("cmd")
+                .args(["/c", "mklink", "/J"])
+                .args([link, target])
+        )
+        .unwrap()
+        .status
+        .success()
+    );
+}
+
 fn inn_with_content_outside(way: &str) -> (tempfile::TempDir, PathBuf, tempfile::TempDir) {
     let (temp, root, home) = settled_inn("");
     let outside = temp.path().join("outside");
@@ -4706,22 +4725,7 @@ fn inn_with_content_outside(way: &str) -> (tempfile::TempDir, PathBuf, tempfile:
     fs::write(outside.join("game.txt"), "private").unwrap();
     if way == "link" {
         let link = root.join("export").join("linked");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::symlink;
-            symlink(&outside, &link).unwrap();
-        }
-        #[cfg(windows)]
-        assert!(
-            run::output(
-                run::command("cmd")
-                    .args(["/c", "mklink", "/J"])
-                    .args([&link, &outside])
-            )
-            .unwrap()
-            .status
-            .success()
-        );
+        link_folder(&link, &outside);
     } else {
         let (file, from, to) = if way == "mapping" {
             ("depot.vdf", "\"*\"", "\"../../outside/*\"")
@@ -4769,6 +4773,25 @@ fn content_outside_the_games_folder_goes_up_with_no_default_alone_and_not_with_i
         let (code, stdout, stderr) = no_default(&root, home.path(), &[]);
         assert_eq!(code, Some(0_i32), "{way}: {stdout}{stderr}");
     }
+}
+
+#[test]
+fn a_link_in_a_folder_mapped_beside_the_content_root_is_refused_with_inside() {
+    let (temp, root, home) = settled_inn("");
+    let depot = root.join("steam").join("depot.vdf");
+    let written = fs::read_to_string(&depot).unwrap();
+    let mapped = r#""FileMapping" { "LocalPath" "../extra/*" "DepotPath" "extra" } "FileMapping""#;
+    fs::write(&depot, written.replacen(r#""FileMapping""#, mapped, 1)).unwrap();
+    let ignored = fs::read_to_string(root.join(".gitignore")).unwrap();
+    fs::write(root.join(".gitignore"), format!("{ignored}extra/\n")).unwrap();
+    pushed(&root, "A folder mapped beside the content root");
+    let outside = temp.path().join("outside");
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join("game.txt"), "private").unwrap();
+    fs::create_dir_all(root.join("extra")).unwrap();
+    fs::write(root.join("extra").join("game.txt"), "shipped").unwrap();
+    link_folder(&root.join("extra").join("linked"), &outside);
+    assert_refused_as_outside(&root, home.path(), &["--inside"], "mapped folder");
 }
 
 #[test]
