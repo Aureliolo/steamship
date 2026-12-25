@@ -816,8 +816,8 @@ pub struct Upload {
     /// Also set the build live on the default branch, while Steam shows the app unreleased. This
     /// goes through Steam's partner Web API, with the publisher key as `builds` finds it. Once
     /// the app is released, the build goes up without this. Set its default branch live in
-    /// Steamworks then. In a game's folder, an upload does this without the flag, unless
-    /// `--no-default` is given.
+    /// Steamworks then. `steamship upload` with no app or script does this without the flag,
+    /// unless `--no-default` is given.
     #[arg(long, conflicts_with = "dry_run")]
     pub default: bool,
     /// Never set the default branch live, even while the app is unreleased.

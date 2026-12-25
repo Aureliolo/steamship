@@ -44,7 +44,11 @@ Every way to install, and how to verify a download, is on the
 
 ## Quick start
 
+This is for an app that already has a build on Steam. For a new app, follow
+[Your first upload](docs/uploading.md#your-first-upload).
+
 ```sh
+# once, with a Steam account that may upload the app
 steamship login
 steamship check steam/app_build.vdf
 steamship upload steam/app_build.vdf --version 1.4.0 --dry-run
@@ -52,16 +56,16 @@ steamship upload steam/app_build.vdf --version 1.4.0
 ```
 
 `steam/app_build.vdf` and its depot scripts are Valve's own format. If you already upload with
-steamcmd, you already have them. If not, `steamship init <app id>` writes a starting set.
-`--dry-run` computes the whole build with Valve's tool and uploads nothing.
-A new app has only its default branch: before its first upload, keep a Web API key with
-`steamship login --web-api-key-only`, and give `--default` outside a game's folder.
+steamcmd, you already have them. If not, `steamship init <app ID> --depot <depot ID>=<build folder>`
+writes them, as [Starting scripts](docs/uploading.md#starting-scripts) shows. The scripts have to be
+in a Git repository with a commit, which the build's description names. `--dry-run` computes the
+whole build with Valve's tool and uploads nothing.
 
 `steamship ci` sets up the same upload from GitHub Actions.
 
-In a game's folder, every command finds the game's files itself. There `steamship upload` alone
-builds, checks and ships the pushed commit, as
-[Shipping a game](https://aureliolo.github.io/steamship/games.html) describes.
+Once your game is in Git, `steamship upload` alone can build, check and ship the pushed commit.
+[Shipping a game](docs/games.md#what-you-need) lists what it needs. For a first upload, name the
+script as above.
 
 ## Documentation
 

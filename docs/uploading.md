@@ -2,10 +2,75 @@
 
 steamship uploads with your own `app_build` and `depot_build` scripts, the same ones the
 Steamworks SDK's ContentBuilder uses. If you already upload with steamcmd, you already have them.
+If not, [`init`](#starting-scripts) writes them.
+
+## Your first upload
+
+For an app with no build on Steam yet. The example is a Windows game, app 480 with depot 481, with
+its build in `build/windows`. Install [steamship](install.md) and
+[Git](https://git-scm.com/downloads), and run the commands in the folder that holds `build`.
+
+1. In Steamworks, set up what [Before you start](#before-you-start) lists. Note the app ID and the
+   depot ID.
+2. Write the build scripts, with your own IDs and build folder
+   ([starting scripts](#starting-scripts)). With scripts of your own, skip this and name yours
+   below.
+
+   ```sh
+   steamship init 480 --depot 481=build/windows
+   ```
+
+3. If the folder is not in a Git repository with a commit, make one. It can be empty:
+
+   ```sh
+   git init
+   git commit --allow-empty -m "first upload"
+   ```
+
+4. Log in with a Steam account that may upload the app ([the build account](#the-build-account)).
+   When it asks for the publisher [Web API key](#the-web-api-key), paste it. steamship needs the
+   key to see that the app is new.
+
+   ```sh
+   steamship login
+   ```
+
+5. Check the scripts and the build. `check` says the script's branch, `testing` as `init` writes
+   it here, is not on Steam yet. That is expected.
+
+   ```sh
+   steamship check steam/app_build.vdf
+   ```
+
+6. Upload. `--default` sets the build live on the
+   [default branch](#the-default-branch). The run exits 0 and prints a `steamship promote` command
+   for `testing`.
+
+   ```sh
+   steamship upload steam/app_build.vdf --version 0.1.0 --default
+   ```
+
+7. In Steamworks under SteamPipe, Builds, create the branch `testing`. Then run the `promote`
+   command the upload printed.
+8. See the build live on `testing`:
+
+   ```sh
+   steamship builds 480
+   ```
+
+To play it, open the game's Properties in Steam, choose the branch under Game Versions & Betas and
+let Steam update.
+
+A script of your own may set another branch live: use its name for `testing`. With no `SetLive`,
+you are done after step 6.
 
 ## Before you start
 
 - A depot for each system you ship, made in Steamworks under SteamPipe, Depots, and published.
+- A launch option naming your game's program, under Installation, General Installation, and
+  published.
+- Git, and a commit in the repository that holds the scripts. The build's description names it, so
+  without one an upload exits 2.
 - For a Workshop item, **Enable ISteamUGC for file transfer** ticked in the app's Workshop
   configuration, and published.
 
@@ -18,6 +83,8 @@ written `./480`, so it is not read as an app.
 Valve recommends a Steam account of its own for uploads. It should have only **Edit App
 Metadata** and **Publish App Changes To Steam**, in a
 [permission group](https://partner.steamgames.com/pub/groups/) holding only the apps it uploads.
+Your own account works if it has both permissions. For a separate one, create a Steam account, then
+add it in Steamworks under Users & Permissions.
 Its login token can do everything those permissions allow. Treat
 [steamship's home](install.md#the-home-folder), where the token lives, like a password.
 
@@ -43,11 +110,15 @@ account, the Web API key and the kept branch passwords.
 
 ## Starting scripts
 
-If you have no build scripts yet, `init` writes them, commented, in Valve's format:
+If you have no build scripts yet, `init` writes them, commented, in Valve's format. Run it in the
+folder that holds your exported build. Replace 480 with your app's ID and 481 with the depot's ID
+from SteamPipe, Depots. `build/windows` is the folder your engine exported to:
 
 ```sh
-steamship init 480 --depot 481=build/windows --depot 482=build/linux
+steamship init 480 --depot 481=build/windows
 ```
+
+Give `--depot` once for each system you ship, such as `--depot 482=build/linux` too.
 
 It writes `steam/app_build.vdf` and a `depot_build_<ID>.vdf` for each depot. Each ships every
 file in its folder except debug symbols. Without `--depot`, the one depot is the app's ID plus one
@@ -70,7 +141,8 @@ script with any of these:
 - `SetLive` naming `default` or `public`, which steamcmd never sets live (see
   [the default branch](#the-default-branch)).
 - `SetLive` naming a branch the app does not have, when a Web API key is set or kept. With
-  neither, `check` says the branch was not checked.
+  neither, `check` says the branch was not checked. An app with no build live on its default branch
+  yet is let through, since it cannot have other branches.
 - `Preview` or `Local` set in the file. Use `--dry-run` instead.
 - A `ContentRoot` or `LocalPath` that does not exist or matches no files.
 - A `FileExclusion` that leaves out nothing while a file it seems to mean ships, such as
@@ -208,14 +280,11 @@ the build by its description and gives its BuildID and the `promote` command, as
 
 ### An app with no default build
 
-An app with no build live on its default branch, such as a new demo, has
-[no other branch yet](#the-first-branch-of-a-new-app). With a Web API key at hand, steamship sees this
-before uploading. It then has steamcmd upload the build without setting it live on the `SetLive`
-branch.
-
-With `--default`, the build is set live on default. The run gives the `promote` command that sets
-it live on the branch once the branch is made in Steamworks under SteamPipe, Builds. Without
-`--default`, the build is live nowhere. The run fails and gives the `promote` command for default.
+An app with no build live on its default branch, such as a new demo, has no other branch yet.
+[Your first upload](#your-first-upload) is the order to follow. With a Web API key at hand,
+steamship sees this before uploading. It then has steamcmd upload the build without setting it live
+on the `SetLive` branch. Without `--default`, the build is live nowhere: the run exits 5 and gives
+the `promote` command for default.
 
 ### Never setting default
 
@@ -504,13 +573,7 @@ default branch can be rolled back only while the app is unreleased, as with `pro
 
 ### The first branch of a new app
 
-A new app has only its default branch. Steamworks lets you create others only once a build is
-live on it. The first upload of a script that sets a beta branch live therefore leaves the build on
-Steam, live nowhere. Then:
-
-1. Set that build live on the default branch with `promote`, as below.
-2. Create the branch the script names in Steamworks under SteamPipe, Builds.
-3. Upload again, or `promote` the build.
+See [Your first upload](#your-first-upload).
 
 ### The default branch
 
@@ -585,8 +648,12 @@ no key, prints no JSON and exits 2. With `--json`, steamship never asks for a ke
 ### The Web API key
 
 `builds`, `promote` and `branch` use Steam's partner Web API, which steamcmd cannot reach. They
-need the publisher key of a group that holds the app, from Steamworks under Users & Permissions,
-Manage Groups. The key comes from `STEAMSHIP_WEB_API_KEY`, or else from the one steamship keeps.
+need the publisher key of a group that holds the app. This is not the personal key from
+steamcommunity.com. As a Steamworks administrator, open Users & Permissions, Manage Groups. Make a
+group that holds only this app, press Create WebAPI Key, choose its permissions and save.
+[Valve's page](https://partner.steamgames.com/doc/webapi_overview/auth) describes them.
+
+The key comes from `STEAMSHIP_WEB_API_KEY`, or else from the one steamship keeps.
 At a terminal with neither, steamship asks for it. Once the command works, it offers to keep it.
 
 `steamship login` offers to keep one too. `steamship login --web-api-key-only` does only that, after
@@ -594,8 +661,7 @@ Steam has checked the key.
 
 A kept key is in the system's credential store: Windows Credential Manager, the macOS Keychain,
 or GNOME Keyring or KWallet on Linux. It is sent in a request header, never in an address. The
-key can do everything its group may, for every app the group holds. Give it a group of its own
-with only the apps and permissions it needs.
+key can do everything its group may, for every app the group holds.
 
 ### When the Web API does not answer
 
