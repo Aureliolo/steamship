@@ -279,12 +279,10 @@ impl Server {
             )?;
         }
         for waiter in &mut self.waiters {
-            let Some(token) = &waiter.call.progress else {
+            let untold = now.duration_since(waiter.told).checked_sub(PROGRESS);
+            let (Some(token), Some(_)) = (&waiter.call.progress, untold) else {
                 continue;
             };
-            if now.duration_since(waiter.told) < PROGRESS {
-                continue;
-            }
             waiter.told = now;
             let said = self
                 .runs
@@ -300,12 +298,14 @@ impl Server {
     }
 
     fn stop(&mut self) {
-        for run in self.runs.values_mut() {
-            run.cancel.store(true, Ordering::Relaxed);
-            if let Some(worker) = run.worker.take() {
-                let _ended = worker.join();
-            }
+        let Some(run) = self.running.and_then(|run| self.runs.get_mut(&run)) else {
+            return;
+        };
+        run.cancel.store(true, Ordering::Relaxed);
+        if let Some(worker) = run.worker.take() {
+            let _ended = worker.join();
         }
+        log(&format!("{} was stopped", run.tool));
     }
 }
 

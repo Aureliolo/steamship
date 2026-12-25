@@ -310,3 +310,97 @@ fn holds_a_game(folder: &Path) -> bool {
         Err(_) => true,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    use serde_json::{Value, json};
+    use steamship::mcp::tools::Tool;
+    use steamship::mcp::{Call, Era, Outcome, State};
+
+    use super::{Folders, Job, holds_a_game, plain, resolved};
+
+    fn game() -> (tempfile::TempDir, PathBuf) {
+        let temp = tempfile::tempdir().unwrap();
+        let root = resolved(temp.path()).unwrap();
+        fs::create_dir_all(root.join("steam")).unwrap();
+        fs::write(root.join("steam").join("app_build.vdf"), "").unwrap();
+        (temp, root)
+    }
+
+    fn planned(
+        allowed: &[&Path],
+        full_access: bool,
+        tool: Tool,
+        arguments: &Value,
+    ) -> Result<Job, Box<Outcome>> {
+        let folders = Folders {
+            allowed: allowed.iter().map(|folder| folder.to_path_buf()).collect(),
+            allow_build: false,
+            full_access,
+        };
+        let call = Call {
+            id: Value::Null,
+            era: Era::Modern,
+            tool,
+            arguments: arguments.as_object().unwrap().clone(),
+            progress: None,
+        };
+        folders.job(&call, PathBuf::from("build.log"))
+    }
+
+    #[test]
+    fn a_check_asks_what_an_upload_would_only_in_a_games_folder_and_for_the_whole_game() {
+        let (_temp, root) = game();
+        let empty = tempfile::tempdir().unwrap();
+        let elsewhere = resolved(empty.path()).unwrap();
+        let checked = |folder: &Path, arguments: &Value| {
+            planned(&[folder], false, Tool::Check, arguments)
+                .ok()
+                .unwrap()
+                .args
+        };
+        assert_eq!(checked(&root, &json!({})), ["check", "--for-upload"]);
+        assert_eq!(
+            checked(&root, &json!({"scripts_only": true})),
+            ["check", "--scripts-only"]
+        );
+        let script = root.join("steam").join("app_build.vdf");
+        assert_eq!(
+            checked(&root, &json!({"script": script})),
+            ["check".as_ref(), script.as_os_str()]
+        );
+        assert_eq!(checked(&elsewhere, &json!({})), ["check"]);
+    }
+
+    #[test]
+    fn with_no_folder_allowed_only_what_needs_none_runs_until_full_access() {
+        let state = |full_access, tool, arguments: &Value| {
+            planned(&[], full_access, tool, arguments)
+                .err()
+                .map(|refused| refused.state)
+        };
+        assert_eq!(state(false, Tool::Status, &json!({})), None);
+        assert_eq!(state(false, Tool::Builds, &json!({"app": 480_u32})), None);
+        assert_eq!(state(false, Tool::Upload, &json!({})), Some(State::Refused));
+        assert_eq!(state(true, Tool::Upload, &json!({})), None);
+    }
+
+    #[test]
+    fn only_a_folder_with_a_game_of_its_own_is_allowed_unasked() {
+        let (_temp, root) = game();
+        assert!(holds_a_game(&root));
+        assert!(!holds_a_game(&root.join("steam")));
+        let empty = tempfile::tempdir().unwrap();
+        assert!(!holds_a_game(&resolved(empty.path()).unwrap()));
+    }
+
+    #[test]
+    fn a_drives_path_loses_the_prefix_windows_adds_and_a_shares_path_keeps_it() {
+        assert_eq!(plain(Path::new(r"\\?\C:\game")), Path::new(r"C:\game"));
+        let share = Path::new(r"\\?\UNC\server\game");
+        assert_eq!(plain(share), share);
+    }
+}

@@ -188,7 +188,7 @@ fn outcome(job: &Job, code: Option<i32>, mut said: Vec<String>, printed: &str) -
         .map_or(0, |data| Value::Object(data.clone()).to_string().len());
     let text: usize = said.iter().map(|line| length(line)).sum();
     outcome.data = data;
-    if size > 0 && size.saturating_add(text.min(MOST)) > MOST {
+    if size.saturating_add(text.min(MOST)) > MOST {
         outcome.data = None;
         notes.push(format!(
             "data is left out, as it makes the result over 20,000 characters. {}",
@@ -295,37 +295,146 @@ fn failing(said: &[String]) -> Vec<&String> {
 
 // An unpacked archive, as an app's bundle is, has not put steamship on PATH.
 fn typed(command: &str) -> String {
-    match env::current_exe() {
-        Ok(program) if installed() == Installed::Archive => {
-            command.replacen("steamship", &format!("\"{}\"", program.display()), 1)
-        }
-        _ => command.to_owned(),
-    }
+    env::current_exe()
+        .ok()
+        .filter(|_| installed() == Installed::Archive)
+        .map_or_else(
+            || command.to_owned(),
+            |program| command.replacen("steamship", &format!("\"{}\"", program.display()), 1),
+        )
 }
 
 #[cfg(test)]
 mod tests {
+    use std::env;
     use std::path::PathBuf;
 
-    use steamship::mcp::State;
     use steamship::mcp::tools::Tool;
+    use steamship::mcp::{Outcome, State};
 
-    use super::{Job, ended};
+    use super::{Job, MOST, ended, next, ordered, outcome};
+
+    fn job(tool: Tool, json: bool) -> Job {
+        Job {
+            tool,
+            args: Vec::new(),
+            directory: PathBuf::new(),
+            json,
+            log: None,
+            notes: Vec::new(),
+        }
+    }
+
+    fn lines(of: &[&str]) -> Vec<String> {
+        of.iter().copied().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn only_a_command_without_data_reports_what_it_printed() {
+        let ran = |json, printed| {
+            outcome(
+                &job(Tool::Command, json),
+                Some(0_i32),
+                lines(&["said"]),
+                printed,
+            )
+        };
+        assert_eq!(ran(false, "one\ntwo\n").report, ["said", "one", "two"]);
+        assert_eq!(ran(true, "{\"count\":1}\n").report, ["said"]);
+    }
+
+    #[test]
+    fn data_is_left_out_once_it_and_the_report_pass_the_limit_with_how_to_ask_for_less() {
+        let ran = |tool, size: usize, said: &[&str]| {
+            let printed = format!("{{\"a\":\"{}\"}}", "x".repeat(size.saturating_sub(8)));
+            assert_eq!(printed.len(), size);
+            outcome(&job(tool, true), Some(0_i32), lines(said), &printed)
+        };
+        let told =
+            |given: &Outcome, what: &str| given.report.iter().any(|line| line.ends_with(what));
+
+        assert!(ran(Tool::Builds, MOST, &[]).data.is_some());
+        let over = ran(Tool::Builds, MOST.saturating_add(1), &[]);
+        assert_eq!(over.data, None);
+        assert!(told(&over, "Call builds with a smaller count"), "{over:?}");
+
+        let line = "y".repeat(99);
+        let fits = [line.as_str(); 100];
+        let one_more = [line.as_str(); 101];
+        let half = MOST.div_euclid(2);
+        assert!(ran(Tool::Records, half, &fits).data.is_some());
+        let both = ran(Tool::Records, half, &one_more);
+        assert_eq!(both.data, None);
+        assert!(
+            told(
+                &both,
+                "Call records with compare true, which lists only the differences"
+            ),
+            "{both:?}"
+        );
+    }
+
+    #[test]
+    fn a_failures_own_lines_come_first_and_a_run_that_worked_keeps_its_order() {
+        let said = [
+            "checking",
+            "  \u{2717} refused",
+            "    why",
+            "  carried on",
+            "    with this",
+        ];
+        assert_eq!(
+            ordered(State::Failed, lines(&said), lines(&["a note"])),
+            [
+                "a note",
+                "  \u{2717} refused",
+                "    why",
+                "checking",
+                "  carried on",
+                "    with this",
+            ]
+        );
+        assert_eq!(ordered(State::Done, lines(&said), Vec::new()), said);
+    }
+
+    #[test]
+    fn what_to_do_next_names_the_login_only_when_the_failure_asks_for_it() {
+        let steamship = env::current_exe().unwrap();
+        let login = format!("\"{}\" login", steamship.display());
+        let after = |state, said: &[&str]| next(state, &lines(said));
+
+        assert_eq!(after(State::NeedsLogin, &[]), Some(login.clone()));
+        let within = ["  \u{2717} no login", "    run steamship login"];
+        assert_eq!(after(State::Failed, &within), Some(login.clone()));
+        assert_eq!(
+            after(
+                State::Failed,
+                &["  \u{2717} no key: steamship login --web-api-key-only"]
+            ),
+            Some(format!("{login} --web-api-key-only"))
+        );
+        assert_eq!(after(State::Done, &within), None);
+        assert_eq!(after(State::Failed, &["    run steamship login"]), None);
+        assert_eq!(
+            after(
+                State::Failed,
+                &["  \u{2717} refused", "  hint", "    run steamship login"]
+            ),
+            None
+        );
+    }
 
     #[test]
     fn an_upload_that_finished_as_the_cancel_arrived_still_says_its_build_id() {
-        let job = Job {
-            tool: Tool::Upload,
-            args: Vec::new(),
-            directory: PathBuf::new(),
-            json: true,
-            log: None,
-            notes: Vec::new(),
-        };
+        let job = job(Tool::Upload, true);
         let printed = r#"{"build_id":4242,"live":false}"#;
         let finished = ended(&job, true, Some(0_i32), Vec::new(), printed);
         assert_eq!(finished.summary, "BuildID 4242 is uploaded");
         let stopped = ended(&job, true, Some(1_i32), Vec::new(), "");
         assert_eq!(stopped.state, State::Cancelled);
+        assert_eq!(
+            stopped.next.as_deref(),
+            Some("Call builds to see whether the upload arrived")
+        );
     }
 }

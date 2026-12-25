@@ -13,37 +13,43 @@ use rmcp::transport::TokioChildProcess;
 use serde_json::{Value, json};
 use steamship::mcp::tools::FULL_ACCESS_HINT;
 use steamship::run;
+use tempfile::NamedTempFile;
 use tokio::process::Command as Spawned;
 use tokio::runtime::Builder;
+use tokio::time::timeout;
 
 use super::stoppable::{beating, started_beating, stopped_beating};
 use super::upload::{BUILDING, settled_inn, testing_live};
 #[cfg(windows)]
 use crate::shell;
 use crate::{
-    BETAS, BUILDS, DESCRIBED, UPDATED, at, faked, faked_with, project, pushed, pushed_game,
-    saved_login, set_up, web_api, web_api_variables, with_demo,
+    BETAS, BUILDS, DESCRIBED, Session, UPDATED, at, faked, faked_with, project, pushed,
+    pushed_game, saved_login, set_up, web_api, web_api_variables, with_demo,
 };
 
-const PATIENCE: Duration = Duration::from_secs(120);
+const PATIENCE: Duration = Duration::from_secs(45);
+const LONGEST: Duration = Duration::from_secs(90);
 
 struct Client {
     server: Child,
     input: Option<ChildStdin>,
     said: Receiver<String>,
+    log: NamedTempFile,
     last: u64,
+    progress: Option<u64>,
 }
 
 impl Client {
     fn start(folder: &Path, home: &Path, args: &[&str], variables: &[(&str, &str)]) -> Self {
         let mut given = vec!["mcp"];
         given.extend_from_slice(args);
+        let log = NamedTempFile::new().unwrap();
         let mut command = set_up(folder, &given, Some(home), variables);
         let _: &mut Command = command
             .env_remove("CLAUDE_PROJECT_DIR")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .stderr(log.reopen().unwrap());
         let mut server = run::spawn(&mut command).unwrap();
         let output = BufReader::new(server.stdout.take().unwrap());
         let (sender, said) = mpsc::channel();
@@ -58,7 +64,9 @@ impl Client {
             input: server.stdin.take(),
             server,
             said,
+            log,
             last: 0,
+            progress: None,
         };
         let asked = client.ask("initialize", &json!({"protocolVersion": "2025-11-25"}));
         assert_eq!(
@@ -79,18 +87,36 @@ impl Client {
         id
     }
 
-    fn reply(&self, id: u64) -> Value {
-        let line = self.said.recv_timeout(PATIENCE).unwrap();
-        let reply: Value = serde_json::from_str(&line).expect(&line);
-        assert_eq!(at(&reply, "/id"), id, "{line}");
-        reply
+    fn reply(&mut self, id: u64) -> Value {
+        loop {
+            let line = self.said.recv_timeout(PATIENCE).unwrap();
+            let reply: Value = serde_json::from_str(&line).expect(&line);
+            if at(&reply, "/method") == "notifications/progress" {
+                let after = at(&reply, "/params/progress").as_u64();
+                assert!(after >= Some(10), "{line}");
+                self.progress = after;
+                continue;
+            }
+            assert_eq!(at(&reply, "/id"), id, "{line}");
+            return reply;
+        }
     }
 
     fn send(&mut self, tool: &str, arguments: &Value) -> u64 {
-        self.ask("tools/call", &json!({"name": tool, "arguments": arguments}))
+        let params = json!({
+            "name": tool,
+            "arguments": arguments,
+            "_meta": {"progressToken": "progress"},
+        });
+        self.ask("tools/call", &params)
     }
 
     fn call(&mut self, tool: &str, arguments: &Value) -> Value {
+        let outcome = self.begin(tool, arguments);
+        self.finish(outcome)
+    }
+
+    fn begin(&mut self, tool: &str, arguments: &Value) -> Value {
         let id = self.send(tool, arguments);
         at(&self.reply(id), "/result/structuredContent")
     }
@@ -98,8 +124,8 @@ impl Client {
     fn finish(&mut self, mut outcome: Value) -> Value {
         let began = Instant::now();
         while at(&outcome, "/state") == "running" {
-            assert!(began.elapsed() < PATIENCE, "{outcome}");
-            outcome = self.call("run_wait", &json!({"run": at(&outcome, "/run")}));
+            assert!(began.elapsed() < LONGEST, "{outcome}");
+            outcome = self.begin("run_wait", &json!({"run": at(&outcome, "/run")}));
         }
         outcome
     }
@@ -111,19 +137,23 @@ impl Client {
         );
     }
 
-    fn close(&mut self) {
+    fn close(&mut self) -> String {
         drop(self.input.take());
         let began = Instant::now();
         while self.server.try_wait().unwrap().is_none() {
             assert!(began.elapsed() < PATIENCE, "the server did not end");
             thread::sleep(Duration::from_millis(50));
         }
+        fs::read_to_string(self.log.path()).unwrap()
     }
 }
 
 impl Drop for Client {
     fn drop(&mut self) {
         drop(self.input.take());
+        if thread::panicking() {
+            let _gone = self.server.kill();
+        }
         let _ended = self.server.wait();
     }
 }
@@ -159,10 +189,10 @@ fn an_upload_of_an_unreleased_app_reaches_the_test_branch_and_never_asks_for_def
     let args = ["--allow-build", "true", "--wait", "1"];
     let mut client = Client::start(&root, home.path(), &args, &web_api_variables(&host));
 
-    let first = client.call("upload", &json!({}));
+    let first = client.begin("upload", &json!({}));
     assert_eq!(at(&first, "/state"), "running", "{first}");
     assert!(text(&at(&first, "/next")).contains("run_wait"), "{first}");
-    let second = client.call("status", &json!({}));
+    let second = client.begin("status", &json!({}));
     assert_eq!(at(&second, "/run"), at(&first, "/run"), "{second}");
 
     let done = client.finish(first);
@@ -200,13 +230,16 @@ fn assert_ending_leaves_nothing_running(
     beat: &Path,
     ending: Ending,
 ) {
-    let id = client.send(tool, arguments);
+    let id = if matches!(ending, Ending::Cancelled) {
+        client.ask("tools/call", &json!({"name": tool, "arguments": arguments}))
+    } else {
+        client.send(tool, arguments)
+    };
     assert!(started_beating(beat), "{ending:?}: never started");
     match ending {
         Ending::RunCancel => {
             let first = at(&client.reply(id), "/result/structuredContent");
             let stopped = client.call("run_cancel", &json!({"run": at(&first, "/run")}));
-            let stopped = client.finish(stopped);
             assert_eq!(at(&stopped, "/state"), "cancelled", "{stopped}");
         }
         Ending::Cancelled => {
@@ -217,7 +250,14 @@ fn assert_ending_leaves_nothing_running(
             }));
             client.silent();
         }
-        Ending::InputClosed => client.close(),
+        Ending::InputClosed => {
+            let log = client.close();
+            let ended = format!(
+                "steamship mcp: {tool} was stopped\nsteamship mcp: stopped: the input ended\n"
+            );
+            assert!(log.starts_with("steamship mcp: started\n"), "{log}");
+            assert!(log.ends_with(&ended), "{log}");
+        }
     }
     assert!(stopped_beating(beat), "{ending:?}: still running");
 }
@@ -247,6 +287,20 @@ fn cancelling_a_long_run_or_closing_the_input_leaves_no_steamcmd_and_no_build_co
         let arguments = json!({"script": script, "version": "1.4.0"});
         assert_ending_leaves_nothing_running(waiting, "dry_run", &arguments, &cmd, ending);
     }
+}
+
+#[test]
+fn a_call_that_takes_long_tells_the_app_that_it_is_still_going() {
+    let marks = tempfile::tempdir().unwrap();
+    let built = marks.path().join("build");
+    let (_temp, root) = pushed_game(Some(&building(&beating(&built))));
+    let home = faked();
+    let args = ["--allow-build", "true", "--wait", "20"];
+    let mut client = Client::start(&root, home.path(), &args, &[]);
+    let first = client.begin("upload", &json!({}));
+    assert_eq!(at(&first, "/state"), "running", "{first}");
+    assert!(client.progress >= Some(10), "{:?}", client.progress);
+    let _log = client.close();
 }
 
 const PREVIEWED: &str = "#!/bin/sh\n\
@@ -292,12 +346,11 @@ fn a_folder_outside_the_allowed_ones_is_refused_with_what_to_do_until_full_acces
             "{refused}"
         );
     }
-    client.close();
+    let _log = client.close();
 
-    let args = [allowed_name, "--full-access", "true", "--wait", "100"];
+    let args = [allowed_name, "--full-access", "true", "--wait", "20"];
     let mut trusted = Client::start(&allowed, home.path(), &args, &[]);
-    let started = trusted.call("dry_run", &dry_run);
-    let done = trusted.finish(started);
+    let done = trusted.call("dry_run", &dry_run);
     assert_eq!(at(&done, "/state"), "done", "{done}");
     let status = trusted.call("status", &json!({}));
     assert!(text(&status).contains("mcp mode: full access"), "{status}");
@@ -317,7 +370,7 @@ fn content_outside_the_games_folder_is_refused_until_full_access() {
     let home = previewing();
     let dry_run = json!({"script": script, "version": "1.4.0"});
 
-    let mut client = Client::start(&root, home.path(), &["--wait", "100"], &[]);
+    let mut client = Client::start(&root, home.path(), &["--wait", "20"], &[]);
     let refused = client.call("dry_run", &dry_run);
     assert_eq!(at(&refused, "/state"), "refused", "{refused}");
     assert!(
@@ -328,12 +381,11 @@ fn content_outside_the_games_folder_is_refused_until_full_access() {
         text(&at(&refused, "/report")).contains(FULL_ACCESS_HINT),
         "{refused}"
     );
-    client.close();
+    let _log = client.close();
 
-    let args = ["--full-access", "true", "--wait", "100"];
+    let args = ["--full-access", "true", "--wait", "20"];
     let mut trusted = Client::start(&root, home.path(), &args, &[]);
-    let started = trusted.call("dry_run", &dry_run);
-    let done = trusted.finish(started);
+    let done = trusted.call("dry_run", &dry_run);
     assert_eq!(at(&done, "/state"), "done", "{done}");
 }
 
@@ -345,7 +397,7 @@ fn a_build_command_is_refused_with_the_command_and_the_setting_that_allows_it() 
     pushed(&root, "A demo");
     let quiet = [("STEAMSHIP_NO_UPDATE_CHECK", "1")];
 
-    let mut client = Client::start(&root, home.path(), &["--wait", "100"], &quiet);
+    let mut client = Client::start(&root, home.path(), &["--wait", "20"], &quiet);
     for (tool, arguments, command) in [
         ("upload", &json!({}), "git config --file export/game.txt"),
         ("dry_run", &json!({}), "git config --file export/game.txt"),
@@ -364,12 +416,11 @@ fn a_build_command_is_refused_with_the_command_and_the_setting_that_allows_it() 
     }
     let built = root.join("export").join("game.txt");
     assert!(!fs::read_to_string(&built).unwrap().contains("now"));
-    client.close();
+    let _log = client.close();
 
-    let args = ["--full-access", "true", "--wait", "100"];
+    let args = ["--full-access", "true", "--wait", "20"];
     let mut trusted = Client::start(&root, home.path(), &args, &quiet);
-    let started = trusted.call("dry_run", &json!({}));
-    let done = trusted.finish(started);
+    let done = trusted.call("dry_run", &json!({}));
     assert_eq!(at(&done, "/state"), "done", "{done}");
     assert!(fs::read_to_string(&built).unwrap().contains("now"));
 }
@@ -387,10 +438,9 @@ fn a_build_command_finds_git_told_to_run_nothing_a_repository_names() {
         ("GIT_CONFIG_KEY_0", "user.name"),
         ("GIT_CONFIG_VALUE_0", "somebody"),
     ];
-    let args = ["--allow-build", "true", "--wait", "100"];
+    let args = ["--allow-build", "true", "--wait", "20"];
     let mut client = Client::start(&root, home.path(), &args, &variables);
-    let started = client.call("dry_run", &json!({}));
-    let done = client.finish(started);
+    let done = client.call("dry_run", &json!({}));
     assert_eq!(at(&done, "/state"), "done", "{done}");
     assert_eq!(
         fs::read_to_string(root.join("export").join("game.txt"))
@@ -398,6 +448,19 @@ fn a_build_command_finds_git_told_to_run_nothing_a_repository_names() {
             .trim(),
         "3 user.name safe.bareRepository explicit core.fsmonitor false 0"
     );
+}
+
+#[test]
+fn a_person_who_types_it_at_a_terminal_is_told_how_to_add_it_to_an_app() {
+    let home = tempfile::tempdir().unwrap();
+    let steamship = env!("CARGO_BIN_EXE_steamship");
+    #[cfg(windows)]
+    let line = format!("{steamship} mcp");
+    #[cfg(unix)]
+    let line = format!("'{steamship}' mcp");
+    let mut session = Session::start(&line, home.path());
+    session.wait_for("claude mcp add steamship -- steamship mcp");
+    assert_eq!(session.end().wait().unwrap(), Some(2_i32));
 }
 
 #[test]
@@ -415,7 +478,7 @@ fn the_official_client_lists_the_tools_and_calls_one_in_both_eras() {
             preferred_versions: vec![ProtocolVersion::V_2026_07_28],
         },
     ] {
-        runtime.block_on(async {
+        let talk = async {
             let command = set_up(&root_of(&script), &["mcp"], Some(home.path()), &[]);
             let transport = TokioChildProcess::new(Spawned::from(command)).unwrap();
             let client = serve_client_with_lifecycle((), transport, lifecycle)
@@ -430,6 +493,7 @@ fn the_official_client_lists_the_tools_and_calls_one_in_both_eras() {
             let said = status.structured_content.unwrap();
             assert!(text(&said).contains("mcp mode: the test branch"), "{said}");
             let _quit = client.cancel().await.unwrap();
-        });
+        };
+        runtime.block_on(async { timeout(PATIENCE, talk).await.unwrap() });
     }
 }
