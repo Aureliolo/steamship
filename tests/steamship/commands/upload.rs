@@ -3611,7 +3611,7 @@ fn a_games_first_upload_to_an_app_with_no_branch_yet_succeeds_and_says_how_to_de
         "make testing in Steamworks under SteamPipe, Builds, and set the build live there with \
          steamship promote 1000050 --build 4242 --branch testing",
         "once it is made, describe testing with steamship branch 1000050 testing --description \
-         \"testing\"",
+         <text>, where <text> is the description in steamship.toml",
         "steamship builds\n",
     ] {
         assert!(shown.contains(line), "{line:?} in {shown}");
@@ -3625,6 +3625,71 @@ fn a_games_first_upload_to_an_app_with_no_branch_yet_succeeds_and_says_how_to_de
             .iter()
             .any(|request| request.contains("UpdateAppBranchDescription")),
         "a branch Steam does not have yet is not described: {asked:?}"
+    );
+}
+
+#[test]
+fn a_branch_or_description_a_shell_would_act_on_is_never_printed_inside_a_command() {
+    let (_temp, root, home) = settled_inn(&format!(
+        "branch = \"beta; calc\"\ndescription = \"$(x)\"\n{BUILDING}"
+    ));
+    let script = root.join("steam").join("app_build.vdf");
+    let written = fs::read_to_string(&script).unwrap();
+    fs::write(
+        &script,
+        written.replace("\"SetLive\" \"testing\"", "\"SetLive\" \"beta; calc\""),
+    )
+    .unwrap();
+    pushed(&root, "The script names a branch with a space");
+    let (host, _requests) = web_api(vec![
+        ("500 Internal Server Error", ""),
+        (
+            "200 OK",
+            r#"{"applist": {"apps": {"app": [
+                {"appid": 1000050, "app_type": "game", "app_name": "Tidal Mill Inn"}
+            ]}}}"#,
+        ),
+        ("200 OK", SET_LIVE),
+        ("200 OK", BETAS),
+        ("200 OK", BUILDS),
+    ]);
+    let (code, stdout, stderr) = steamship_in(
+        &root,
+        &["upload"],
+        Some(home.path()),
+        &web_api_variables(&host),
+    );
+    let shown = format!("{stdout}{stderr}");
+    assert_eq!(code, Some(0_i32), "{shown}");
+    for line in [
+        "make beta; calc in Steamworks under SteamPipe, Builds, and set the build live there with \
+         steamship promote 1000050 --build 4242 --branch <branch>\n",
+        "once it is made, describe beta; calc with steamship branch 1000050 <branch> \
+         --description <text>, where <text> is the description in steamship.toml\n",
+    ] {
+        assert!(shown.contains(line), "{line:?} in {shown}");
+    }
+    assert!(!shown.contains("$(x)"), "{shown}");
+}
+
+#[test]
+fn a_build_that_failed_on_an_unsafe_branch_names_it_beside_the_command() {
+    let home = faked_with(BUILT_THEN_FAILED);
+    let (_project, script) = project(true);
+    let written = fs::read_to_string(&script).unwrap();
+    fs::write(&script, written.replace("\"testing\"", "\"beta; calc\"")).unwrap();
+    let (code, stdout, stderr) = upload(
+        &script,
+        home.path(),
+        &["--version", "1.4.0"],
+        &[("STEAMSHIP_LOGIN", &packed_login())],
+    );
+    assert_eq!(code, Some(5_i32), "{stdout}{stderr}");
+    assert!(
+        stderr.contains(
+            "steamship promote 1000 --build 777 --branch <branch>, where <branch> is beta; calc\n"
+        ),
+        "{stderr}"
     );
 }
 
@@ -3663,7 +3728,10 @@ fn a_game_whose_branch_steam_will_not_describe_is_uploaded_all_the_same() {
     );
     assert!(!crossed(&stderr, "Steam answered HTTP 500"), "{stderr}");
     assert!(
-        stderr.contains("steamship branch 1000050 testing --description \"0.3.1\""),
+        stderr.contains(
+            "steamship branch 1000050 testing --description <text>, where <text> is the version \
+             uploaded"
+        ),
         "{stderr}"
     );
     assert!(
@@ -3700,7 +3768,10 @@ fn a_branch_gone_once_the_build_is_live_is_a_note() {
     );
     assert!(!crossed(&stderr, "has no branch \"testing\""), "{stderr}");
     assert!(
-        stderr.contains("steamship branch 1000050 testing --description \"0.3.1\""),
+        stderr.contains(
+            "steamship branch 1000050 testing --description <text>, where <text> is the version \
+             uploaded"
+        ),
         "{stderr}"
     );
 }
