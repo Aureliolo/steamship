@@ -31,6 +31,7 @@ pub mod macho;
 pub mod macos;
 pub mod magic;
 pub mod manifest;
+pub mod mcp;
 pub mod parallel;
 pub mod pattern;
 pub mod pe;

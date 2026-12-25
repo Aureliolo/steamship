@@ -159,6 +159,8 @@ question_mark_used = "allow"
 missing_docs_in_private_items = "allow"
 # Items read top down, the entry point first.
 arbitrary_source_item_ordering = "allow"
+# A folder module is mcp.rs beside mcp/, which mod_module_files keeps to.
+self_named_module_files = "allow"
 # A hint for callers in other crates, and this library has none (see src/lib.rs).
 missing_inline_in_public_items = "allow"
 # A function that is called once still names a step, which is why it was split out.

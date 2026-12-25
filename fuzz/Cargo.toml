@@ -105,3 +105,10 @@ path = "fuzz_targets/editor.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "mcp"
+path = "fuzz_targets/mcp.rs"
+test = false
+doc = false
+bench = false
