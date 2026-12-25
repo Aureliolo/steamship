@@ -113,12 +113,7 @@ fn try_game_upload(shipping: &Shipping<'_>) -> Result<ExitCode, ExitCode> {
             green: false,
         }),
     };
-    let version = match shipping.version {
-        Some(version) => version.to_owned(),
-        None => game.version().map_err(|why| fail(&why, REFUSED))?,
-    };
-    upload::shippable(&version).map_err(|error| fail(&error, REFUSED))?;
-    show::field("version", &version);
+    let version = version_shipped(&game, shipping.version)?;
     let script = game_script(&game, content_root)?;
     if let (Some(passed), Some(behind), false) =
         (game.green.as_deref(), &pushed.behind, shipping.preview)
@@ -188,6 +183,16 @@ fn try_game_upload(shipping: &Shipping<'_>) -> Result<ExitCode, ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+pub(crate) fn version_shipped(game: &Project, given: Option<&str>) -> Result<String, ExitCode> {
+    let version = match given {
+        Some(version) => version.to_owned(),
+        None => game.version().map_err(|why| fail(&why, REFUSED))?,
+    };
+    upload::shippable(&version).map_err(|error| fail(&error, REFUSED))?;
+    show::field("version", &version);
+    Ok(version)
+}
+
 fn needs_redistributable(found: &check::Report) -> Result<bool, ExitCode> {
     let needs = redist::judged(found, None);
     if !needs.refused.is_empty() {
@@ -253,7 +258,7 @@ impl Ways {
     }
 }
 
-fn nothing_newer_live(
+pub(crate) fn nothing_newer_live(
     game: &Project,
     script: &scripts::AppScript,
     behind: &project::Behind,
@@ -404,7 +409,7 @@ fn in_history(
     Ok(())
 }
 
-fn green_commit(
+pub(crate) fn green_commit(
     root: &Path,
     branch: &str,
     policy: green::Policy,

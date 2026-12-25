@@ -48,7 +48,7 @@ use commands::achievements::achievements_in;
 use commands::assets::run_assets;
 use commands::branch::branch_in;
 use commands::builds::try_builds;
-use commands::check::check_in;
+use commands::check::{check_for_upload, check_in};
 use commands::ci::{Setup, try_ci};
 use commands::drm::try_drm_wrap;
 use commands::exit::either;
@@ -126,10 +126,17 @@ fn run(command: Command) -> ExitCode {
     match command {
         Command::Completions { shell } => run_completions(shell),
         Command::Check {
+            for_upload: true,
+            demo,
+            content_root,
+            ..
+        } => check_for_upload(demo, content_root.as_deref()),
+        Command::Check {
             app,
             scripts_only,
             demo,
             content_root,
+            for_upload: false,
         } => check_in(app.as_deref(), scripts_only, demo, content_root.as_deref()),
         Command::Assets { folder } => run_assets(&folder),
         Command::Ci {
