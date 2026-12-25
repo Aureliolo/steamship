@@ -217,6 +217,22 @@ With `--default`, the build is set live on default. The run gives the `promote` 
 it live on the branch once the branch is made in Steamworks under SteamPipe, Builds. Without
 `--default`, the build is live nowhere. The run fails and gives the `promote` command for default.
 
+### Never setting default
+
+`--no-default` never sets the default branch live, even while the app is unreleased. It works in a
+[game's folder](games.md#shipping), or with an app and `--dry-run`. It cannot be given with
+`--default` or `--allow-ungreen`.
+
+The copy of the app build script that steamcmd reads sets one branch live, the game's. An app with
+only its default branch gets none. After the build command has run, the upload is refused if the
+build rewrote the app build script or a depot script.
+
+### Keeping the upload inside
+
+In a [game's folder](games.md#shipping), `--inside` refuses a content root, depot script or mapped
+file outside it, through a link or otherwise. It checks what is there before the build command runs,
+and everything again after it. It works with and without `--no-default`.
+
 ### Retries
 
 steamcmd builds each depot against the manifest of the branch's last build. Steam's CDN serves

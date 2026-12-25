@@ -1,7 +1,9 @@
+use std::collections::BTreeSet;
 use std::env;
 use std::fmt::Display;
 use std::fs;
 use std::io;
+use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
@@ -47,7 +49,17 @@ pub(crate) fn upload_in(request: &cli::Upload) -> ExitCode {
         demo: request.demo,
         green: green::Policy::from_flag(request.allow_ungreen),
         content_root: request.content_root.as_deref(),
+        no_default: request.no_default,
+        inside: request.inside,
+        build_log: request.build_log.as_deref(),
     };
+    if request.no_default && request.app.is_some() && !request.dry_run {
+        return fail(
+            &"--no-default uploads a game from its folder. Run steamship upload --no-default \
+              there with no app, or add --dry-run",
+            REFUSED,
+        );
+    }
     let default = request.default;
     let script = match request.app.as_deref() {
         Some(app) => match script_given(Some(app), false) {
@@ -67,6 +79,8 @@ pub(crate) fn upload_in(request: &cli::Upload) -> ExitCode {
                 json: shipping.json,
                 content_root: None,
                 shipped: None,
+                kept: None,
+                inside: None,
             })
             .0
         }
@@ -83,6 +97,10 @@ pub(crate) fn upload_in(request: &cli::Upload) -> ExitCode {
     }
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a switch of its own on the command line"
+)]
 struct Shipping<'command> {
     version: Option<&'command str>,
     preview: bool,
@@ -91,6 +109,9 @@ struct Shipping<'command> {
     demo: bool,
     green: green::Policy,
     content_root: Option<&'command Path>,
+    no_default: bool,
+    inside: bool,
+    build_log: Option<&'command Path>,
 }
 
 fn try_game_upload(shipping: &Shipping<'_>) -> Result<ExitCode, ExitCode> {
@@ -124,7 +145,15 @@ fn try_game_upload(shipping: &Shipping<'_>) -> Result<ExitCode, ExitCode> {
     exports_apart(&game, &script)?;
     snapshot_sound(&game, &script, true)?;
     let made_by_build = content_root.is_some_and(|root| !root.exists());
-    built(&game, content_root)?;
+    let kept = shipping.no_default.then(|| Kept::of(&game, &script));
+    let inside = shipping.inside.then_some(game.root.as_path());
+    if let Some(root) = inside {
+        let found = check::against_in(&game.script, None, content_root);
+        if let Some(why) = outside(root, &game.script, content_root, &found) {
+            return Err(fail(&why, REFUSED));
+        }
+    }
+    built(&game, content_root, shipping.build_log)?;
     if made_by_build {
         exports_apart(&game, &script)?;
     }
@@ -144,11 +173,13 @@ fn try_game_upload(shipping: &Shipping<'_>) -> Result<ExitCode, ExitCode> {
         preview: shipping.preview,
         // Valve sets a released app's default branch live only with its own approval:
         // https://partner.steamgames.com/doc/store/application/builds
-        default: !shipping.preview && !game.released,
+        default: !shipping.preview && !game.released && !shipping.no_default,
         account: shipping.account,
         json: shipping.json,
         content_root,
         shipped: shipped.as_ref(),
+        kept: kept.as_ref(),
+        inside,
     });
     if uploaded != ExitCode::SUCCESS || shipping.preview {
         return Ok(uploaded);
@@ -241,6 +272,79 @@ struct Upload<'command> {
     json: bool,
     content_root: Option<&'command Path>,
     shipped: Option<&'command green::Shipped>,
+    kept: Option<&'command Kept>,
+    inside: Option<&'command Path>,
+}
+
+struct Kept {
+    scripts: Vec<(PathBuf, Option<Vec<u8>>)>,
+}
+
+impl Kept {
+    fn of(game: &Project, script: &scripts::AppScript) -> Self {
+        Self {
+            scripts: iter::once(&game.script)
+                .chain(script.depots.iter().map(|depot| &depot.path))
+                .map(|path| (path.clone(), fs::read(path).ok()))
+                .collect(),
+        }
+    }
+
+    fn refusal(&self) -> Option<String> {
+        let (path, _) = self
+            .scripts
+            .iter()
+            .find(|(path, before)| fs::read(path).ok() != *before)?;
+        Some(format!(
+            "{} was rewritten by the build, so nothing goes up. Have the build write to the \
+             content folder alone, and upload again",
+            path.display()
+        ))
+    }
+}
+
+fn outside(
+    root: &Path,
+    script: &Path,
+    content_root: Option<&Path>,
+    found: &check::Report,
+) -> Option<String> {
+    let depots = scripts::load_in(script, content_root)
+        .ok()
+        .into_iter()
+        .flat_map(|app| app.depots);
+    let mut paths: Vec<PathBuf> = depots
+        .flat_map(|depot| {
+            let mapped = depot.mappings.iter().filter_map(|mapping| {
+                let local = scripts::native(&mapping.local_path);
+                Some(depot.content_root.join(Path::new(&local).parent()?))
+            });
+            let mut held: Vec<PathBuf> = mapped.collect();
+            held.extend([depot.path, depot.content_root]);
+            held
+        })
+        .chain(found.depots.iter().flat_map(|depot| depot.files.clone()))
+        .filter(|path| path.exists())
+        .collect();
+    let root = fs::canonicalize(root);
+    let mut seen = BTreeSet::new();
+    while let Some(path) = paths.pop() {
+        let Some(real) = fs::canonicalize(&path)
+            .ok()
+            .filter(|real| root.as_ref().is_ok_and(|root| real.starts_with(root)))
+        else {
+            return Some(format!(
+                "{} is outside the game's folder, and --inside uploads only what is inside it. \
+                 Move it in, or upload without --inside",
+                path.display()
+            ));
+        };
+        if seen.insert(real) {
+            let inner = fs::read_dir(&path).into_iter().flatten().flatten();
+            paths.extend(inner.map(|entry| entry.path()));
+        }
+    }
+    None
 }
 
 struct Ways {
@@ -481,6 +585,13 @@ fn record_live(
     }
 }
 
+fn built_refusal(request: &Upload<'_>, found: &check::Report) -> Option<String> {
+    request.kept.and_then(Kept::refusal).or_else(|| {
+        let root = request.inside?;
+        outside(root, request.script, request.content_root, found)
+    })
+}
+
 fn prepared_copy(
     request: &Upload<'_>,
     home: &Path,
@@ -520,10 +631,13 @@ fn try_upload(request: &Upload<'_>) -> Result<(ExitCode, Option<String>), ExitCo
     show::field("build", &description);
     let (held, home, manifest) = ready()?;
     restore(packed.as_ref(), &home)?;
+    let prepared = prepared_copy(request, &home, &description, branch)?;
+    if let Some(why) = built_refusal(request, &found) {
+        return Err(fail(&why, REFUSED));
+    }
     if needing {
         ticked_on_steam(&found, (&held, &home, &manifest), &account, packed.as_ref())?;
     }
-    let prepared = prepared_copy(request, &home, &description, branch)?;
     let (default, in_run) = default_key(
         request.default,
         (&held, &home, &manifest),
@@ -577,6 +691,7 @@ fn try_upload(request: &Upload<'_>) -> Result<(ExitCode, Option<String>), ExitCo
         answers: redactor.as_ref(),
         packed: packed.as_ref(),
         default: default.as_ref().map(|(api, _)| api),
+        no_default: request.kept.is_some(),
     };
     let reported = report(&outcome, reporting);
     record_live(&home, &prepared, (&outcome, reported.live), request.shipped);
@@ -1156,6 +1271,7 @@ struct Reporting<'upload> {
     answers: Option<&'upload Redactor>,
     packed: Option<&'upload ci::Login>,
     default: Option<&'upload webapi::Api>,
+    no_default: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -1194,6 +1310,7 @@ fn report(outcome: &upload::Outcome, reporting: Reporting<'_>) -> Reported {
         answers,
         packed,
         default,
+        no_default,
     } = reporting;
     let app = prepared.app_id;
     let (code, failure) = match outcome {
@@ -1211,7 +1328,9 @@ fn report(outcome: &upload::Outcome, reporting: Reporting<'_>) -> Reported {
                         answers,
                     )
                 },
-                |branch| first_on_default(app, *build_id, branch, default, logs, answers),
+                |branch| {
+                    first_on_default(app, *build_id, branch, (default, no_default), logs, answers)
+                },
             );
             return live;
         }
@@ -1267,7 +1386,7 @@ fn report(outcome: &upload::Outcome, reporting: Reporting<'_>) -> Reported {
             for line in &lines {
                 show::failure(line, "", None);
             }
-            let (code, failure) = refused(reasons, &lines, prepared, logs);
+            let (code, failure) = refused(reasons, &lines, (prepared, no_default), logs);
             (code, Some(failure))
         }
     };
@@ -1281,7 +1400,7 @@ fn report(outcome: &upload::Outcome, reporting: Reporting<'_>) -> Reported {
 fn refused(
     reasons: &[String],
     lines: &[String],
-    prepared: &upload::Prepared,
+    (prepared, no_default): (&upload::Prepared, bool),
     logs: &str,
 ) -> (ExitCode, Failure) {
     let kept = upload::commit_refused(reasons, prepared.set_live.as_deref());
@@ -1293,14 +1412,16 @@ fn refused(
             command: &format!("steamship builds {}", prepared.app_id),
             after: "",
         });
-        show::hint(Hint {
-            before: "on a new app, set it live on the default branch first with ",
-            command: &format!(
-                "steamship promote {} --build <BuildID> --branch default",
-                prepared.app_id
-            ),
-            after: ", which needs a Web API key",
-        });
+        if !no_default {
+            show::hint(Hint {
+                before: "on a new app, set it live on the default branch first with ",
+                command: &format!(
+                    "steamship promote {} --build <BuildID> --branch default",
+                    prepared.app_id
+                ),
+                after: ", which needs a Web API key",
+            });
+        }
     }
     show::note(logs);
     let (code, word) = if kept.is_some() {
@@ -1374,7 +1495,7 @@ fn first_on_default(
     app: u32,
     build_id: u64,
     branch: &str,
-    default: Option<&webapi::Api>,
+    (default, no_default): (Option<&webapi::Api>, bool),
     logs: &str,
     answers: Option<&Redactor>,
 ) -> Reported {
@@ -1388,12 +1509,13 @@ fn first_on_default(
             "app {app} has no branch but default until a build is live there, so steamcmd was \
              not asked to set it live on {branch}"
         );
+        let on_default = format!("steamship promote {app} --build {build_id} --branch default");
         show::failure(
             &headline,
             &reason,
-            Some(Hint {
+            (!no_default).then_some(Hint {
                 before: "set it live on default with ",
-                command: &format!("steamship promote {app} --build {build_id} --branch default"),
+                command: &on_default,
                 after: "",
             }),
         );

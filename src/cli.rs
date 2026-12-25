@@ -247,12 +247,12 @@ pub enum Command {
     /// come from that history, as Steam shows, which needs a Web API key. That includes the default
     /// branch until `steamship.toml` sets `released`. `--dry-run` skips the comparison with Steam.
     ///
-    /// While the app is unreleased, the build goes live on the default branch too. A game whose
-    /// `steamship.toml` sets `released = true` never gets a build live on default. Once the build
-    /// is live, the branch's description becomes the version, or the file's `description`. An app
-    /// with only the default branch gets the build on default alone. steamship then prints the
-    /// commands that set it live on the game's branch and describe that branch, to run once the
-    /// branch exists.
+    /// While the app is unreleased, the build goes live on the default branch too, unless
+    /// `--no-default` is given. A game whose `steamship.toml` sets `released = true` never gets a
+    /// build live on default. Once the build is live, the branch's description becomes the version,
+    /// or the file's `description`. An app with only the default branch gets the build on default
+    /// alone. steamship then prints the commands that set it live on the game's branch and describe
+    /// that branch, to run once the branch exists.
     Upload(Upload),
     /// Upload a Workshop item, then print its ID.
     ///
@@ -816,9 +816,23 @@ pub struct Upload {
     /// Also set the build live on the default branch, while Steam shows the app unreleased. This
     /// goes through Steam's partner Web API, with the publisher key as `builds` finds it. Once
     /// the app is released, the build goes up without this. Set its default branch live in
-    /// Steamworks then. In a game's folder, an upload does this without the flag.
+    /// Steamworks then. In a game's folder, an upload does this without the flag, unless
+    /// `--no-default` is given.
     #[arg(long, conflicts_with = "dry_run")]
     pub default: bool,
+    /// Never set the default branch live, even while the app is unreleased.
+    ///
+    /// It works in a game's folder, or with an app and `--dry-run`. A build that rewrites the app
+    /// build script or a depot script is refused.
+    #[arg(long, conflicts_with_all = ["default", "allow_ungreen"])]
+    pub no_default: bool,
+    /// In a game's folder, refuse content, a depot script or a mapped file outside it, through a
+    /// link or otherwise.
+    #[arg(long, conflicts_with = "app")]
+    pub inside: bool,
+    /// In a game's folder, write what the build command prints to FILE instead of the console.
+    #[arg(long, value_name = "FILE", conflicts_with = "app")]
+    pub build_log: Option<PathBuf>,
     /// In a game's folder, ship the demo, a separate app, instead of the full game. It is built
     /// with the demo's `build` command. Its depots are kept apart from the full game's and ship
     /// only the Godot exports made with the demo's feature. It is checked against the demo's own

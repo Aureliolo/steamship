@@ -312,7 +312,11 @@ fn try_game_check(demo: bool, content_root: Option<&Path>) -> Result<ExitCode, E
     Ok(first_failure([compared, listed_builds(&game, &app, demo)]))
 }
 
-pub(crate) fn built(game: &Project, content_root: Option<&Path>) -> Result<(), ExitCode> {
+pub(crate) fn built(
+    game: &Project,
+    content_root: Option<&Path>,
+    log: Option<&Path>,
+) -> Result<(), ExitCode> {
     let Some((program, args)) = game.build.split_first() else {
         show::field(
             "build",
@@ -336,21 +340,29 @@ pub(crate) fn built(game: &Project, content_root: Option<&Path>) -> Result<(), E
             FAILED,
         )
     })?;
+    let (out, errors) = match log {
+        Some(file) => logged(file)?,
+        None => (io::stderr().into(), process::Stdio::inherit()),
+    };
     let started = SystemTime::now();
     let finished = run::spawn(
         run::command(program)
             .args(args)
             .current_dir(&game.root)
             .stdin(process::Stdio::null())
-            .stdout(io::stderr()),
+            .stdout(out)
+            .stderr(errors),
     )
     .and_then(|mut child| child.wait());
     let took = show::took(started.elapsed().unwrap_or_default());
     match finished {
         Ok(status) if status.success() => {}
         Ok(status) => {
+            let read = log.map_or_else(String::new, |file| {
+                format!(". Read what it printed in {}", file.display())
+            });
             return Err(fail(
-                &format!("{named} failed after {took} ({status}), so nothing goes up"),
+                &format!("{named} failed after {took} ({status}), so nothing goes up{read}"),
                 FAILED,
             ));
         }
@@ -385,6 +397,14 @@ pub(crate) fn built(game: &Project, content_root: Option<&Path>) -> Result<(), E
     }
     show::done("build", &format!("built in {took}"));
     Ok(())
+}
+
+fn logged(file: &Path) -> Result<(process::Stdio, process::Stdio), ExitCode> {
+    let made = fs::File::create(file).and_then(|out| Ok((out.try_clone()?, out)));
+    let (out, errors) =
+        made.map_err(|error| fail(&format!("--build-log {}: {error}", file.display()), FAILED))?;
+    show::field("build log", &file.display().to_string());
+    Ok((out.into(), errors.into()))
 }
 
 pub(crate) fn checked(
@@ -517,8 +537,9 @@ fn live_branch_found(script: &Path, app: u32, branch: &str) -> Result<Branch, Ex
                 show::aside(&format!(
                     "app {app} has no build live on its default branch, and Steam gives it no \
                      other branch until it has. While the app is unreleased, an upload in the \
-                     game's folder or one with --default sets its first build live there alone. \
-                     Then make {branch} in Steamworks under SteamPipe, Builds"
+                     game's folder without --no-default, or one with --default, sets its first \
+                     build live there alone. Then make {branch} in Steamworks under SteamPipe, \
+                     Builds"
                 ));
                 return Ok(Branch::Unbranched);
             }
