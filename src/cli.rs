@@ -137,6 +137,8 @@ pub struct Cli {
     /// Show how long each step took, at the end of its line.
     #[arg(long, global = true)]
     pub times: bool,
+    #[arg(long, global = true, hide = true)]
+    pub parent_pipe: bool,
     #[command(subcommand)]
     pub command: Command,
 }

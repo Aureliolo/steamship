@@ -93,6 +93,9 @@ fn main() -> ExitCode {
             if parsed.times {
                 show::time_steps();
             }
+            if parsed.parent_pipe {
+                run::watch_parent_pipe();
+            }
             parsed.command
         }
         Err(error) => error.exit(),

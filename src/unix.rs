@@ -5,7 +5,7 @@
 
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read as _, Seek as _, SeekFrom};
+use std::io::{self, PipeWriter, Read as _, Seek as _, SeekFrom};
 use std::mem::MaybeUninit;
 use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
 use std::os::unix::fs::{
@@ -180,6 +180,66 @@ fn exit_code(status: ExitStatus) -> Option<i32> {
     status
         .code()
         .or_else(|| status.signal().map(|signal| signal.saturating_add(128)))
+}
+
+#[derive(Debug)]
+pub struct Stoppable {
+    child: Child,
+    group: i32,
+    parent_pipe: Option<PipeWriter>,
+}
+
+impl Stoppable {
+    /// # Errors
+    /// When the pipe or the process cannot be made.
+    pub fn start(
+        program: &Path,
+        args: &[OsString],
+        environment: &[(OsString, OsString)],
+        directory: &Path,
+        output: PipeWriter,
+        errors: PipeWriter,
+    ) -> io::Result<Self> {
+        let (input, parent_pipe) = io::pipe()?;
+        let child = run::spawn(
+            run::command(program)
+                .args(args)
+                .envs(environment.iter().map(|(name, value)| (name, value)))
+                .current_dir(directory)
+                .stdin(input)
+                .stdout(output)
+                .stderr(errors)
+                .process_group(0),
+        )?;
+        let group = i32::try_from(child.id()).map_err(io::Error::other)?;
+        Ok(Self {
+            child,
+            group,
+            parent_pipe: Some(parent_pipe),
+        })
+    }
+
+    /// # Errors
+    /// When the process cannot be waited for.
+    pub fn ended_within(&mut self, pause: Duration) -> io::Result<Option<i32>> {
+        Ok(ended_within(&mut self.child, pause)?.and_then(exit_code))
+    }
+
+    pub fn ask_to_end(&mut self) {
+        self.parent_pipe = None;
+    }
+
+    pub fn stop_all(&self) {
+        stop_group(self.group);
+    }
+}
+
+pub fn watch_parent_pipe() {
+    let _watching = thread::spawn(|| {
+        drop(io::copy(&mut io::stdin(), &mut io::sink()));
+        // SAFETY: only sends a signal, to the group steamship is in.
+        let _: i32 = unsafe { libc::killpg(0, libc::SIGTERM) };
+    });
 }
 
 #[derive(Debug)]

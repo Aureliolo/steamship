@@ -23,6 +23,7 @@ mod commands {
     mod rollback;
     mod settings;
     mod status;
+    mod stoppable;
     mod text;
     mod upload;
     mod workshop;

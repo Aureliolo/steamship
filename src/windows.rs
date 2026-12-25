@@ -121,6 +121,7 @@ pub fn run(
     let desktop = Desktop::create()?;
     let job = Job::create()?;
     let (reader, writer) = io::pipe()?;
+    let errors = writer.try_clone()?;
     let input = File::open("NUL")?;
     let process = spawn(
         program,
@@ -129,8 +130,13 @@ pub fn run(
         directory,
         &desktop,
         &job,
-        Streams::Handles([input.as_raw_handle(), writer.as_raw_handle()]),
+        Streams::Handles([
+            input.as_raw_handle(),
+            writer.as_raw_handle(),
+            errors.as_raw_handle(),
+        ]),
     )?;
+    drop(errors);
     drop(writer);
     drop(input);
     let seen = Arc::new(AtomicBool::new(false));
@@ -468,6 +474,65 @@ impl Process {
 }
 
 #[derive(Debug)]
+pub struct Stoppable {
+    process: Process,
+    job: Job,
+    _desktop: Desktop,
+}
+
+impl Stoppable {
+    /// # Errors
+    /// When the desktop, the job or the process cannot be made.
+    pub fn start(
+        program: &Path,
+        args: &[OsString],
+        environment: &[(OsString, OsString)],
+        directory: &Path,
+        output: PipeWriter,
+        errors: PipeWriter,
+    ) -> io::Result<Self> {
+        silence_error_dialogues();
+        let desktop = Desktop::create()?;
+        let job = Job::create()?;
+        let input = File::open("NUL")?;
+        let process = spawn(
+            program,
+            args,
+            environment_block(environment).as_deref(),
+            directory,
+            &desktop,
+            &job,
+            Streams::Handles([
+                input.as_raw_handle(),
+                output.as_raw_handle(),
+                errors.as_raw_handle(),
+            ]),
+        )?;
+        drop(output);
+        drop(errors);
+        Ok(Self {
+            process,
+            job,
+            _desktop: desktop,
+        })
+    }
+
+    /// # Errors
+    /// When the process cannot be waited for.
+    pub fn ended_within(&self, pause: Duration) -> io::Result<Option<i32>> {
+        self.process.ended_within(pause)
+    }
+
+    pub fn ask_to_end(&mut self) {
+        self.job.stop_all();
+    }
+
+    pub fn stop_all(&self) {
+        self.job.stop_all();
+    }
+}
+
+#[derive(Debug)]
 pub struct Terminal {
     process: Process,
     closing: Option<JoinHandle<()>>,
@@ -747,7 +812,7 @@ impl Drop for Keys {
 
 #[derive(Clone, Copy)]
 enum Streams {
-    Handles([RawHandle; 2]),
+    Handles([RawHandle; 3]),
     Console(HPCON),
 }
 
@@ -791,10 +856,10 @@ fn spawn(
         (shell.as_path(), script.as_slice())
     });
     let _handing_down = handing_down();
-    let (mut list, [input, output], inherit, creation) = match streams {
+    let (mut list, [input, output, errors], inherit, creation) = match streams {
         Streams::Handles(handles) => {
             for handle in handles {
-                // SAFETY: both handles are open for the length of this call.
+                // SAFETY: the handles are open for the length of this call.
                 if unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) }
                     == 0_i32
                 {
@@ -812,7 +877,7 @@ fn spawn(
         // talks to the pseudo console, where one left to default could take steamship's.
         Streams::Console(console) => (
             AttributeList::on_console(console)?,
-            [INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE],
+            [INVALID_HANDLE_VALUE; 3],
             0_i32,
             CREATION,
         ),
@@ -826,7 +891,7 @@ fn spawn(
             dwFlags: STARTF_USESTDHANDLES,
             hStdInput: input,
             hStdOutput: output,
-            hStdError: output,
+            hStdError: errors,
             ..STARTUPINFOW::default()
         },
         lpAttributeList: list.pointer(),
@@ -852,8 +917,8 @@ fn spawn(
         )
     };
     if inherit != 0_i32 {
-        for handle in [input, output] {
-            // SAFETY: both handles are open for the length of this call. Should Windows refuse,
+        for handle in [input, output, errors] {
+            // SAFETY: the handles are open for the length of this call. Should Windows refuse,
             // the handle is the caller's to close straight after, which ends the moment as well.
             let _: i32 = unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) };
         }
@@ -890,17 +955,17 @@ fn spawn(
 
 struct AttributeList {
     storage: Vec<usize>,
-    _handles: Option<Box<[RawHandle; 2]>>,
+    _handles: Option<Box<[RawHandle; 3]>>,
 }
 
 impl AttributeList {
-    fn handing_down(handles: &[RawHandle; 2]) -> io::Result<Self> {
+    fn handing_down(handles: &[RawHandle; 3]) -> io::Result<Self> {
         let kept = Box::new(*handles);
         let value = (&raw const *kept).cast();
         Self::with(
             PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
             value,
-            size_of::<[RawHandle; 2]>(),
+            size_of::<[RawHandle; 3]>(),
             Some(kept),
         )
     }
@@ -919,7 +984,7 @@ impl AttributeList {
         attribute: u32,
         value: *const c_void,
         size_of_value: usize,
-        handles: Option<Box<[RawHandle; 2]>>,
+        handles: Option<Box<[RawHandle; 3]>>,
     ) -> io::Result<Self> {
         let mut size = 0_usize;
         // SAFETY: a zero-length buffer asks for the size needed and fails as expected.
@@ -1835,7 +1900,11 @@ mod tests {
             &env::temp_dir(),
             &desktop,
             &job,
-            Streams::Handles([input.as_raw_handle(), writer.as_raw_handle()]),
+            Streams::Handles([
+                input.as_raw_handle(),
+                writer.as_raw_handle(),
+                writer.try_clone().unwrap().as_raw_handle(),
+            ]),
         )
         .unwrap();
         for handle in [input.as_raw_handle(), writer.as_raw_handle()] {
@@ -1981,7 +2050,11 @@ mod tests {
             &env::temp_dir(),
             &desktop,
             &job,
-            Streams::Handles([input.as_raw_handle(), writer.as_raw_handle()]),
+            Streams::Handles([
+                input.as_raw_handle(),
+                writer.as_raw_handle(),
+                writer.try_clone().unwrap().as_raw_handle(),
+            ]),
         )
         .unwrap();
         drop(writer);
@@ -2028,7 +2101,11 @@ mod tests {
             &env::temp_dir(),
             &desktop,
             &job,
-            Streams::Handles([input.as_raw_handle(), output.as_raw_handle()]),
+            Streams::Handles([
+                input.as_raw_handle(),
+                output.as_raw_handle(),
+                output.try_clone().unwrap().as_raw_handle(),
+            ]),
         )
         .unwrap();
         (desktop, job, process)

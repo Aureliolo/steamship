@@ -1,6 +1,6 @@
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io::{self, BufReader, Read, Write as _};
+use std::io::{self, BufReader, PipeWriter, Read, Write as _};
 #[cfg(windows)]
 use std::os::windows::process::CommandExt as _;
 use std::path::Path;
@@ -62,6 +62,68 @@ pub fn output(command: &mut Command) -> io::Result<Output> {
             .stderr(Stdio::piped()),
     )?
     .wait_with_output()
+}
+
+const GRACE: Duration = Duration::from_secs(10);
+
+#[derive(Debug)]
+pub struct Stoppable {
+    child: native::Stoppable,
+    code: Option<i32>,
+}
+
+impl Stoppable {
+    /// # Errors
+    /// When the program cannot be started.
+    pub fn start(
+        program: &Path,
+        args: &[OsString],
+        environment: &[(OsString, OsString)],
+        directory: &Path,
+        output: PipeWriter,
+        errors: PipeWriter,
+    ) -> io::Result<Self> {
+        let child =
+            native::Stoppable::start(program, args, environment, directory, output, errors)?;
+        Ok(Self { child, code: None })
+    }
+
+    /// # Errors
+    /// When the program cannot be waited for.
+    pub fn wait(&mut self, limit: Duration) -> io::Result<Option<i32>> {
+        if self.code.is_none() {
+            let unstopped = AtomicBool::new(false);
+            self.code = waited(limit, &unstopped, None, |pause| {
+                self.child.ended_within(pause)
+            })?;
+            if self.code.is_some() {
+                self.child.stop_all();
+            }
+        }
+        Ok(self.code)
+    }
+
+    /// # Errors
+    /// When the program cannot be waited for.
+    pub fn stop(&mut self) -> io::Result<Option<i32>> {
+        self.child.ask_to_end();
+        if self.wait(GRACE)?.is_none() {
+            self.child.stop_all();
+        }
+        self.wait(GRACE)
+    }
+}
+
+#[cfg_attr(
+    windows,
+    expect(
+        clippy::missing_const_for_fn,
+        reason = "const only where a job does this, and on Unix a thread does"
+    )
+)]
+pub fn watch_parent_pipe() {
+    #[cfg(unix)]
+    native::watch_parent_pipe();
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -291,6 +353,7 @@ where
 mod tests {
     use super::*;
     use std::env;
+    use std::io::PipeReader;
     use std::sync::mpsc;
     use std::thread;
     #[cfg(windows)]
@@ -1151,5 +1214,110 @@ mod tests {
         let limit = Duration::from_secs(5);
         let error = run(&missing, &[], &[], &env::temp_dir(), limit, &[], None).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    }
+    #[cfg(windows)]
+    const COUNTS: &str = "(for /l %i in (1,1,9000) do @echo line %i)";
+    #[cfg(unix)]
+    const COUNTS: &str = "i=0; while [ $i -lt 9000 ]; do i=$((i+1)); echo line $i; done";
+
+    fn stoppable(line: &str, output: PipeWriter, errors: PipeWriter) -> Stoppable {
+        Stoppable::start(
+            Path::new(SHELL.0),
+            &shell_args(line),
+            &[],
+            &env::temp_dir(),
+            output,
+            errors,
+        )
+        .unwrap()
+    }
+
+    fn reading(pipe: PipeReader) -> thread::JoinHandle<String> {
+        thread::spawn(move || String::from_utf8_lossy(&to_the_end(pipe)).into_owned())
+    }
+
+    fn lines_down_one_pipe(line: &str) -> (Option<i32>, Vec<String>) {
+        let (reader, writer) = io::pipe().unwrap();
+        let mut program = stoppable(line, writer.try_clone().unwrap(), writer);
+        let said = reading(reader);
+        let code = program.wait(Duration::from_secs(60)).unwrap();
+        let lines = said.join().unwrap();
+        (
+            code,
+            lines.lines().map(|each| each.trim().to_owned()).collect(),
+        )
+    }
+
+    #[test]
+    fn a_stoppable_program_that_ends_by_itself_gives_its_exit_code_and_all_it_wrote() {
+        let (code, lines) = lines_down_one_pipe(&format!("{COUNTS}{THEN}exit 3"));
+        assert_eq!(code, Some(3_i32));
+        assert_eq!(lines.len(), 9_000);
+        assert_eq!(lines.last().map(String::as_str), Some("line 9000"));
+    }
+
+    const IN_TURNS: &str = if cfg!(windows) {
+        "echo one&& echo two 1>&2&& echo three"
+    } else {
+        "echo one; echo two 1>&2; echo three"
+    };
+    const THEN: &str = if cfg!(windows) { "&& " } else { "; " };
+
+    #[test]
+    fn both_streams_down_one_pipe_arrive_in_the_order_they_were_written() {
+        let (code, lines) = lines_down_one_pipe(IN_TURNS);
+        assert_eq!(code, Some(0_i32));
+        assert_eq!(lines, ["one", "two", "three"]);
+    }
+
+    #[test]
+    fn the_streams_of_a_stoppable_program_can_be_read_apart() {
+        let (output, written) = io::pipe().unwrap();
+        let (errors, complained) = io::pipe().unwrap();
+        let mut program = stoppable(IN_TURNS, written, complained);
+        let (said, warned) = (reading(output), reading(errors));
+        assert_eq!(program.wait(Duration::from_secs(30)).unwrap(), Some(0_i32));
+        let words = |text: String| text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert_eq!(words(said.join().unwrap()), "one three");
+        assert_eq!(words(warned.join().unwrap()), "two");
+    }
+
+    #[test]
+    fn what_a_stoppable_program_left_running_ends_with_it() {
+        let started = Instant::now();
+        let (code, _) = lines_down_one_pipe(SHELL.3);
+        assert_eq!(code, Some(4_i32));
+        assert!(
+            started.elapsed() < STOPPED_BY,
+            "took {:?}",
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    fn stopping_a_program_ends_everything_it_started() {
+        let (reader, writer) = io::pipe().unwrap();
+        let mut program = stoppable(SHELL.2, writer.try_clone().unwrap(), writer);
+        let said = reading(reader);
+        assert_eq!(program.wait(Duration::from_millis(500)).unwrap(), None);
+        let asked = Instant::now();
+        let code = program.stop().unwrap();
+        let took = asked.elapsed();
+        drop(said.join().unwrap());
+        assert!(
+            asked.elapsed() < Duration::from_secs(15),
+            "{:?}",
+            asked.elapsed()
+        );
+        #[cfg(unix)]
+        {
+            assert_eq!(code, Some(137_i32));
+            assert!(took >= GRACE, "killed after {took:?}");
+        }
+        #[cfg(windows)]
+        {
+            assert_eq!(code, Some(1_i32));
+            assert!(took < Duration::from_secs(5), "took {took:?}");
+        }
     }
 }
