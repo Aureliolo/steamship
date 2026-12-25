@@ -1,5 +1,7 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Cursor, Read as _};
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
 use zip::ZipArchive;
@@ -28,12 +30,22 @@ enum Formats {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Nothing,
+    Id,
+    Badge,
+    Before(&'static str),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Asset {
     name: &'static str,
     stem: &'static str,
     size: Size,
     formats: Formats,
     per_language: bool,
+    part: Option<Part>,
+    limit: Option<usize>,
 }
 
 impl Asset {
@@ -41,6 +53,23 @@ impl Asset {
         Self {
             per_language: false,
             ..self
+        }
+    }
+
+    const fn smaller_than_350_kb(self) -> Self {
+        Self {
+            limit: Some(358_400),
+            ..self
+        }
+    }
+
+    fn id_in<'stem>(&self, stem: &'stem str) -> Option<&'stem str> {
+        let rest = stem.strip_prefix(self.stem)?;
+        match self.part? {
+            Part::Nothing => rest.is_empty().then_some(rest),
+            Part::Id => (!rest.is_empty()).then_some(rest),
+            Part::Badge => BADGES.contains(&rest).then_some(rest),
+            Part::Before(size) => rest.strip_suffix(size).filter(|name| !name.is_empty()),
         }
     }
 }
@@ -52,8 +81,87 @@ const fn asset(name: &'static str, stem: &'static str, size: Size, formats: Form
         size,
         formats,
         per_language: true,
+        part: None,
+        limit: None,
     }
 }
+
+const fn community(
+    name: &'static str,
+    stem: &'static str,
+    part: Part,
+    size: Size,
+    formats: Formats,
+) -> Asset {
+    Asset {
+        part: Some(part),
+        ..asset(name, stem, size, formats).for_every_language()
+    }
+}
+
+const LARGE_CARD: Asset = community(
+    "large card",
+    "card_large_",
+    Part::Id,
+    Size::Exact(1920, 1080),
+    Formats::Jpeg,
+)
+.smaller_than_350_kb();
+const SMALL_CARD: Asset = community(
+    "small card",
+    "card_small_",
+    Part::Id,
+    Size::Exact(206, 184),
+    Formats::Png,
+);
+const CARD_LOGO: Asset = community(
+    "card game logo",
+    "card_logo",
+    Part::Nothing,
+    Size::Exact(206, 44),
+    Formats::SeeThroughPng,
+);
+const BADGE: Asset = community(
+    "badge",
+    "badge_",
+    Part::Badge,
+    Size::Exact(80, 80),
+    Formats::SeeThroughPng,
+);
+const SMALL_EMOTICON: Asset = community(
+    "small emoticon",
+    "emoticon_",
+    Part::Before("_18"),
+    Size::Exact(18, 18),
+    Formats::SeeThroughPng,
+);
+const LARGE_EMOTICON: Asset = community(
+    "large emoticon",
+    "emoticon_",
+    Part::Before("_54"),
+    Size::Exact(54, 54),
+    Formats::SeeThroughPng,
+);
+const PROFILE_BACKGROUND: Asset = community(
+    "profile background",
+    "profile_background_",
+    Part::Id,
+    Size::Exact(1920, 1080),
+    Formats::Jpeg,
+)
+.smaller_than_350_kb();
+
+const COMMUNITY: [Asset; 7] = [
+    LARGE_CARD,
+    SMALL_CARD,
+    CARD_LOGO,
+    BADGE,
+    SMALL_EMOTICON,
+    LARGE_EMOTICON,
+    PROFILE_BACKGROUND,
+];
+
+const BADGES: [&str; 6] = ["1", "2", "3", "4", "5", "foil"];
 
 const ASSETS: [Asset; 18] = [
     asset(
@@ -165,6 +273,9 @@ const ZIPPED_LIMIT: u64 = 0x0040_0000;
 #[must_use]
 pub fn named(stem: &str) -> Option<(&'static Asset, Option<&'static str>)> {
     let stem = stem.to_ascii_lowercase();
+    if let Some(asset) = COMMUNITY.iter().find(|asset| asset.id_in(&stem).is_some()) {
+        return Some((asset, None));
+    }
     let (base, language) = stem
         .rsplit_once('_')
         .and_then(|(base, last)| Some((base, Some(po::steam_language_named(last)?))))
@@ -229,12 +340,38 @@ pub fn problems(asset: &Asset, picture: &Picture) -> Vec<String> {
         Size::Any => None,
     };
     if let Some(wanted) = size_wanted {
+        let what_to_do = asset
+            .part
+            .map_or_default(|_| format!(". Export it at {wanted}"));
         found.push(format!(
-            "the {} must be {wanted}, and it is {width}x{height}",
+            "the {} must be {wanted}, and it is {width}x{height}{what_to_do}",
             asset.name
         ));
     }
     found
+}
+
+fn too_large(asset: &Asset, bytes: usize) -> Option<String> {
+    asset.limit.filter(|&limit| bytes >= limit).map(|limit| {
+        format!(
+            "the {} must be smaller than {} KB, and it is {} KB. Save it at a lower JPEG quality",
+            asset.name,
+            limit.div_ceil(1024),
+            bytes.div_ceil(1024)
+        )
+    })
+}
+
+fn misnamed(asset: &Asset, stem: &str) -> Option<String> {
+    let Some(Part::Before(_)) = asset.part else {
+        return None;
+    };
+    let stem = stem.to_ascii_lowercase();
+    let name = asset.id_in(&stem)?;
+    (!name
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_'))
+    .then(|| "an emoticon's name takes only a-z, A-Z, 0-9 and _. Rename the file".to_owned())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -350,7 +487,9 @@ fn checked(name: String, path: &Path, folder: Option<(&str, &'static str)>) -> C
                 linux_icons(&bytes)?
             } else {
                 let picture = picture::read(&bytes).map_err(|why| vec![why])?;
-                let wrong = problems(asset, &picture);
+                let mut wrong = problems(asset, &picture);
+                wrong.extend(too_large(asset, bytes.len()));
+                wrong.extend(misnamed(asset, &stem));
                 if !wrong.is_empty() {
                     return Err(wrong);
                 }
@@ -445,6 +584,110 @@ pub fn too_few_screenshots(checked: &[Checked]) -> Option<usize> {
     (1..SCREENSHOTS)
         .contains(&screenshots)
         .then_some(screenshots)
+}
+
+fn ids(checked: &[Checked], asset: &Asset) -> BTreeMap<String, String> {
+    checked
+        .iter()
+        .filter(|file| {
+            file.kept_as
+                .is_some_and(|(kept, language)| kept == asset && language.is_none())
+        })
+        .filter_map(|file| {
+            let typed = Path::new(&file.name).file_stem()?.to_string_lossy();
+            let lower = typed.to_ascii_lowercase();
+            let id = asset.id_in(&lower)?;
+            let as_typed = typed.get(asset.stem.len()..)?.get(..id.len())?;
+            Some((id.to_owned(), as_typed.to_owned()))
+        })
+        .collect()
+}
+
+fn only_in<'ids>(
+    one: &'ids BTreeMap<String, String>,
+    other: &'ids BTreeMap<String, String>,
+) -> impl Iterator<Item = &'ids String> {
+    one.iter()
+        .filter(|(id, _)| !other.contains_key(*id))
+        .map(|(_, typed)| typed)
+}
+
+fn miscounted(what: &str, count: usize, taken: &RangeInclusive<usize>) -> Option<String> {
+    (!taken.contains(&count)).then(|| {
+        format!(
+            "Steamworks takes {} to {} {what}, and the folder has {count}",
+            taken.start(),
+            taken.end()
+        )
+    })
+}
+
+fn incomplete_cards(checked: &[Checked]) -> Vec<String> {
+    let large = ids(checked, &LARGE_CARD);
+    let small = ids(checked, &SMALL_CARD);
+    let logo = !ids(checked, &CARD_LOGO).is_empty();
+    let cards = large.keys().chain(small.keys()).collect::<BTreeSet<_>>();
+    if cards.is_empty() && !logo {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    found.extend(miscounted("trading cards", cards.len(), &(5..=15)));
+    found.extend(
+        only_in(&large, &small).map(|id| {
+            format!("card_small_{id}.png is missing. Add the card's small size, 206x184")
+        }),
+    );
+    found.extend(
+        only_in(&small, &large).map(|id| {
+            format!("card_large_{id}.jpg is missing. Add the card's large size, 1920x1080")
+        }),
+    );
+    if !logo {
+        found.push(
+            "card_logo.png is missing. Add the game's logo for its cards, 206x44 and see-through"
+                .to_owned(),
+        );
+    }
+    found
+}
+
+#[must_use]
+pub fn incomplete_sets(checked: &[Checked]) -> Vec<String> {
+    let mut found = incomplete_cards(checked);
+
+    let badges = ids(checked, &BADGE);
+    if !badges.is_empty() {
+        found.extend(
+            BADGES
+                .iter()
+                .filter(|badge| !badges.contains_key(**badge))
+                .map(|badge| {
+                    format!(
+                        "badge_{badge}.png is missing. Steamworks takes badge_1 to badge_5 and \
+                         badge_foil"
+                    )
+                }),
+        );
+    }
+
+    let small = ids(checked, &SMALL_EMOTICON);
+    let large = ids(checked, &LARGE_EMOTICON);
+    let emoticons = small.keys().chain(large.keys()).collect::<BTreeSet<_>>();
+    if !emoticons.is_empty() {
+        found.extend(miscounted("emoticons", emoticons.len(), &(5..=10)));
+        found.extend(only_in(&small, &large).map(|name| {
+            format!("emoticon_{name}_54.png is missing. Add the emoticon's 54x54 size")
+        }));
+        found.extend(only_in(&large, &small).map(|name| {
+            format!("emoticon_{name}_18.png is missing. Add the emoticon's 18x18 size")
+        }));
+    }
+
+    let backgrounds = ids(checked, &PROFILE_BACKGROUND).len();
+    if backgrounds > 0 {
+        found.extend(miscounted("profile backgrounds", backgrounds, &(3..=10)));
+    }
+    found
 }
 
 #[cfg(test)]
@@ -950,5 +1193,124 @@ mod tests {
         localised
             .extend((1..=5_u8).map(|number| screenshot(format!("screenshot_{number}_german"))));
         assert_eq!(too_few_screenshots(&localised), Some(4));
+    }
+
+    fn jpeg_file(width: u16, height: u16, bytes: usize) -> Vec<u8> {
+        let mut file = b"\xff\xd8\xff\xc0\x00\x11\x08".to_vec();
+        file.extend_from_slice(&height.to_be_bytes());
+        file.extend_from_slice(&width.to_be_bytes());
+        file.push(3);
+        file.resize(bytes, 0);
+        file
+    }
+
+    fn community_set() -> Vec<(String, Vec<u8>)> {
+        let mut files = vec![("card_logo.png".to_owned(), png_file(206, 44))];
+        for card in 1..=5_u8 {
+            files.push((
+                format!("card_large_{card}.jpg"),
+                jpeg_file(1920, 1080, 358_399),
+            ));
+            files.push((format!("card_small_{card}.png"), png_file(206, 184)));
+        }
+        for badge in BADGES {
+            files.push((format!("badge_{badge}.png"), png_file(80, 80)));
+        }
+        for emoticon in ["Ale", "bread", "cat_2", "dog", "egg"] {
+            files.push((format!("emoticon_{emoticon}_18.png"), png_file(18, 18)));
+            files.push((format!("emoticon_{emoticon}_54.png"), png_file(54, 54)));
+        }
+        for background in ["hall", "cellar", "yard"] {
+            files.push((
+                format!("profile_background_{background}.jpg"),
+                jpeg_file(1920, 1080, 1000),
+            ));
+        }
+        files
+    }
+
+    fn checked_folder(files: &[(String, Vec<u8>)]) -> Vec<Checked> {
+        let folder = tempfile::tempdir().unwrap();
+        for (name, contents) in files {
+            fs::write(folder.path().join(name), contents).unwrap();
+        }
+        check(folder.path()).unwrap().files
+    }
+
+    fn refusals(checked: &[Checked]) -> Vec<String> {
+        checked
+            .iter()
+            .filter_map(|file| Some((&file.name, file.found.as_ref().err()?)))
+            .flat_map(|(name, problems)| {
+                problems
+                    .iter()
+                    .map(move |problem| format!("{name}: {problem}"))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_full_set_of_community_art_passes() {
+        let checked = checked_folder(&community_set());
+        assert_eq!(refusals(&checked), Vec::<String>::new());
+        assert_eq!(incomplete_sets(&checked), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_large_card_of_the_wrong_size_or_over_the_byte_limit_is_named_with_what_to_do() {
+        let checked = checked_folder(&[
+            ("card_large_1.jpg".to_owned(), jpeg_file(1280, 720, 1000)),
+            (
+                "card_large_2.jpg".to_owned(),
+                jpeg_file(1920, 1080, 358_400),
+            ),
+        ]);
+        assert_eq!(
+            refusals(&checked),
+            [
+                "card_large_1.jpg: the large card must be 1920x1080, and it is 1280x720. Export \
+                 it at 1920x1080",
+                "card_large_2.jpg: the large card must be smaller than 350 KB, and it is 350 KB. \
+                 Save it at a lower JPEG quality",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_card_an_emoticon_a_badge_or_the_logo_that_is_missing_is_named() {
+        let mut files = community_set();
+        files.retain(|(name, _)| {
+            ![
+                "card_logo.png",
+                "card_small_3.png",
+                "badge_foil.png",
+                "emoticon_Ale_54.png",
+                "profile_background_yard.jpg",
+            ]
+            .contains(&name.as_str())
+        });
+        assert_eq!(
+            incomplete_sets(&checked_folder(&files)),
+            [
+                "card_small_3.png is missing. Add the card's small size, 206x184",
+                "card_logo.png is missing. Add the game's logo for its cards, 206x44 and \
+                 see-through",
+                "badge_foil.png is missing. Steamworks takes badge_1 to badge_5 and badge_foil",
+                "emoticon_Ale_54.png is missing. Add the emoticon's 54x54 size",
+                "Steamworks takes 3 to 10 profile backgrounds, and the folder has 2",
+            ]
+        );
+    }
+
+    #[test]
+    fn an_emoticon_named_with_another_character_is_refused() {
+        let checked = checked_folder(&[("emoticon_a-b_18.png".to_owned(), png_file(18, 18))]);
+        assert_eq!(
+            refusals(&checked),
+            [
+                "emoticon_a-b_18.png: an emoticon's name takes only a-z, A-Z, 0-9 and _. Rename the \
+              file"
+            ]
+        );
     }
 }

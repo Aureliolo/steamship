@@ -68,6 +68,10 @@ pub(crate) fn run_assets(folder: &Path) -> ExitCode {
             None,
         );
     }
+    for problem in assets::incomplete_sets(&checked) {
+        wrong = true;
+        show::failure(&problem, "", None);
+    }
     if wrong {
         return ExitCode::from(REFUSED);
     }
