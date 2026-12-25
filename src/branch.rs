@@ -44,9 +44,29 @@ pub fn key(branch: &str) -> &str {
     }
 }
 
+#[must_use]
+pub fn typed(branch: &str) -> &str {
+    let plain = !branch.starts_with('-')
+        && !branch.is_empty()
+        && branch
+            .chars()
+            .all(|each| each.is_ascii_alphanumeric() || matches!(each, '.' | '_' | '-'));
+    if plain { branch } else { "<branch>" }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_name_no_shell_or_option_parser_acts_on_is_typed_into_a_command() {
+        for plain in ["testing", "Beta_2.0-rc"] {
+            assert_eq!(typed(plain), plain);
+        }
+        for other in ["", "-x", "beta; calc", "a&b", "$(x)", "`x`", "a b", "b\"c"] {
+            assert_eq!(typed(other), "<branch>", "{other:?}");
+        }
+    }
 
     #[test]
     fn the_default_branch_is_known_by_both_its_names() {

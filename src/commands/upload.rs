@@ -187,16 +187,8 @@ fn try_game_upload(shipping: &Shipping<'_>) -> Result<ExitCode, ExitCode> {
     if let Some(branch) = &script.set_live {
         show::failures_as_notes(&format!("could not describe {branch}: "));
         let description = game.description.as_deref().unwrap_or(&version);
-        let describe_with = |before: &str| {
-            show::hint(Hint {
-                before,
-                command: &format!(
-                    "steamship branch {} {branch} --description {description:?}",
-                    script.app_id
-                ),
-                after: "",
-            });
-        };
+        let described = game.description.is_some();
+        let describe_with = |before: &str| describe_hint(before, script.app_id, branch, described);
         match held_back {
             Some(_) => describe_with(&format!("once it is made, describe {branch} with ")),
             None if try_branch(&app, branch, description) != Ok(ExitCode::SUCCESS) => {
@@ -212,6 +204,22 @@ fn try_game_upload(shipping: &Shipping<'_>) -> Result<ExitCode, ExitCode> {
     ));
     let _listed = try_builds(&app, 10, false);
     Ok(ExitCode::SUCCESS)
+}
+
+fn describe_hint(before: &str, app: u32, branch: &str, from_file: bool) {
+    let source = if from_file {
+        "the description in steamship.toml"
+    } else {
+        "the version uploaded"
+    };
+    show::hint(Hint {
+        before,
+        command: &format!(
+            "steamship branch {app} {} --description <text>",
+            branch::typed(branch)
+        ),
+        after: &format!(", where <text> is {source}"),
+    });
 }
 
 pub(crate) fn version_shipped(game: &Project, given: Option<&str>) -> Result<String, ExitCode> {
@@ -1299,6 +1307,20 @@ impl Reported {
     }
 }
 
+fn promote_hint(app: u32, build_id: u64, branch: &str) {
+    let typed = branch::typed(branch);
+    let named = if typed == branch {
+        String::new()
+    } else {
+        format!(", where {typed} is {branch}")
+    };
+    show::hint(Hint {
+        before: "set it live with ",
+        command: &format!("steamship promote {app} --build {build_id} --branch {typed}"),
+        after: &named,
+    });
+}
+
 fn report(outcome: &upload::Outcome, reporting: Reporting<'_>) -> Reported {
     let Reporting {
         spinner,
@@ -1363,13 +1385,7 @@ fn report(outcome: &upload::Outcome, reporting: Reporting<'_>) -> Reported {
                 .map(String::as_str)
                 .chain(default.map(|_| "default"));
             for branch in branches {
-                show::hint(Hint {
-                    before: "set it live with ",
-                    command: &format!(
-                        "steamship promote {app} --build {build_id} --branch {branch}"
-                    ),
-                    after: "",
-                });
+                promote_hint(app, *build_id, branch);
             }
             show::note(logs);
             hand_on(*build_id);
@@ -1459,7 +1475,10 @@ fn set_live(
             "",
             Some(Hint {
                 before: "set it live with ",
-                command: &format!("steamship promote {app} --build {build_id} --branch {branch}"),
+                command: &format!(
+                    "steamship promote {app} --build {build_id} --branch {}",
+                    branch::typed(branch)
+                ),
                 after: "",
             }),
         );
@@ -1502,7 +1521,10 @@ fn first_on_default(
     let make = format!(
         "make {branch} in Steamworks under SteamPipe, Builds, and set the build live there with "
     );
-    let promote = format!("steamship promote {app} --build {build_id} --branch {branch}");
+    let promote = format!(
+        "steamship promote {app} --build {build_id} --branch {}",
+        branch::typed(branch)
+    );
     let Some(api) = default else {
         let headline = format!("app {app}: BuildID {build_id} uploaded, but set live nowhere");
         let reason = format!(
