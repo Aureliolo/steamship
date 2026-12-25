@@ -11,6 +11,21 @@ steamship upload                # the same, uploaded and set live
 steamship workshop              # each example mod, as its Workshop item
 ```
 
+## What you need
+
+For `steamship upload` with no script:
+
+- A Git repository with an `origin`, nothing uncommitted, at the tip of its default branch or of
+  `green`.
+- A version in `CHANGES.md` or `project.godot`, or `--version`.
+- The build scripts in `steam/`, setting the game's branch live, as
+  [`init`](uploading.md#starting-scripts) writes them in a game's folder.
+- The settings snapshot, saved and committed:
+  `steamship settings 480 --save steam/settings.vdf`.
+- The saved login, and the [Web API key](#the-web-api-key) where it applies.
+
+An app with no build on Steam yet starts with [Your first upload](uploading.md#your-first-upload).
+
 ## Where steamship looks
 
 Without a `steamship.toml`, steamship expects the layout of a game that keeps its content as
@@ -191,9 +206,9 @@ The flag is refused with an app, a script or `--scripts-only`.
 
 ### The first upload
 
-On the first upload of an app with no branch but default, the build goes live on default alone.
-steamship then names the commands that set it live on the game's branch and describe it. Run them
-once that branch is made in Steamworks.
+A new app's first build goes live on default alone, and steamship names the commands that set it
+live on the game's branch and describe it. [Your first upload](uploading.md#your-first-upload) says
+when to run them.
 
 ### Dry run and check
 
@@ -309,11 +324,8 @@ such as `SpacewarDemo`, under Installation, General Installation. Then save the 
 
 ### The first demo upload
 
-Until the demo has a build live on its default branch, it has no other branch. So `check --demo`
-says the script's branch is not on Steam yet, and that no build is live. The first
-`upload --demo` then sets the build live on default alone. It names the `promote` command to run
-once the branch is made in Steamworks, under SteamPipe, Builds, as
-[Uploading a build](uploading.md#uploading-a-build) describes.
+A new demo is a new app, so its first `upload --demo` goes as
+[Your first upload](uploading.md#your-first-upload) describes.
 
 ### What the demo shares
 

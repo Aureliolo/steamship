@@ -1,6 +1,6 @@
 use std::fmt::{self, Write as _};
 
-use crate::markdown::{highlighted, inline};
+use crate::markdown::{highlighted, inline, to_html};
 
 struct Card {
     kicker: &'static str,
@@ -142,7 +142,9 @@ const WAYS: [Way; 8] = [
 ];
 
 const FIRST_UPLOAD: &str = "\
-# once
+# no build scripts yet? write them
+steamship init 480 --depot 481=build/windows
+# once, with a Steam account that may upload the app
 steamship login
 # is the login still good?
 steamship status
@@ -155,11 +157,15 @@ steamship upload steam/app_build.vdf --version 1.4.0";
 
 const SCRIPTS: &str = "`steam/app_build.vdf` and its depot scripts are Valve's own format, the \
                        same ones the Steamworks SDK's ContentBuilder uses. If you already upload \
-                       with steamcmd, you already have them.";
+                       with steamcmd, you already have them. If not, `steamship init` writes \
+                       them, as [Starting scripts](uploading.html#starting-scripts) shows.";
 
-const NEW_APP: &str = "A new app has only its default branch: before its first upload, keep a Web \
-                       API key with `steamship login --web-api-key-only`, and give `--default` \
-                       outside a game's folder.";
+const NEW_APP: &str = "This is for an app that already has a build on Steam. For a new app, follow \
+                       [Your first upload](uploading.html#your-first-upload).";
+
+fn note(markdown: &str) -> String {
+    to_html(markdown).replace("<p>", "<p class=\"note\">")
+}
 
 const SUB: &str = "steamship runs Valve's own steamcmd with your own build scripts, and adds what \
                    steamcmd leaves out. It works with any engine: anything that ends in a folder \
@@ -189,13 +195,13 @@ pub fn html(version: &str) -> String {
     let _install: fmt::Result = write!(
         page,
         "</div>\n<section class=\"install\">\n<h2 class=\"step\" id=\"install\">Install</h2>\n\
-         {}\n<h2 class=\"step\" id=\"first-upload\">First upload</h2>\n<figure class=\"code\">\
-         <pre><code>{}</code></pre></figure>\n<p class=\"note\">{}</p>\n<p class=\"note\">{}</p>\n</section>\n\
+         {}\n<h2 class=\"step\" id=\"upload\">Upload a build</h2>\n{}<figure class=\"code\">\
+         <pre><code>{}</code></pre></figure>\n{}</section>\n\
          <p class=\"smallprint\">{SMALLPRINT}</p>\n",
         picker(version),
+        note(NEW_APP),
         highlighted(FIRST_UPLOAD),
-        inline(SCRIPTS),
-        inline(NEW_APP)
+        note(SCRIPTS)
     );
     page
 }
@@ -277,7 +283,9 @@ pub fn text(version: &str) -> String {
     }
     let _rest: fmt::Result = write!(
         page,
-        "\n## First upload\n\n```sh\n{FIRST_UPLOAD}\n```\n\n{SCRIPTS}\n\n{NEW_APP}\n\n{SMALLPRINT}\n"
+        "\n## Upload a build\n\n{}\n\n```sh\n{FIRST_UPLOAD}\n```\n\n{}\n\n{SMALLPRINT}\n",
+        NEW_APP.replace(".html", ".md"),
+        SCRIPTS.replace(".html", ".md")
     );
     page
 }
