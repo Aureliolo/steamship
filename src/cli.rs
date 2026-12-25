@@ -820,9 +820,9 @@ pub struct Upload {
     /// The app, by its ID or its app build script, such as `steam/app_build.vdf`. In a game's
     /// folder, the game's own.
     pub app: Option<String>,
-    /// The version being shipped. With the commit, it becomes the build's description. In a
-    /// game's folder, the newest release `CHANGES.md` heads, or else `project.godot`'s version. A
-    /// version of all zeros, such as 0.0.0, is refused.
+    /// The version being shipped. With the commit, or without Git the time, it becomes the
+    /// build's description. In a game's folder, the newest release `CHANGES.md` heads, or else
+    /// `project.godot`'s version. A version of all zeros, such as 0.0.0, is refused.
     #[arg(long)]
     pub version: Option<String>,
     /// Compute and log the whole build without uploading anything, as Valve's dry run.

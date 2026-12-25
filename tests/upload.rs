@@ -234,8 +234,12 @@ fn the_commit_is_the_one_the_scripts_are_in() {
     )
     .unwrap();
     let expected = String::from_utf8(output.stdout).unwrap();
-    assert_eq!(upload::commit(&original).unwrap(), expected.trim());
-    assert_eq!(upload::commit(&project.root).unwrap(), expected.trim());
+    for path in [&original, &project.root] {
+        assert_eq!(
+            upload::commit(path).unwrap().as_deref(),
+            Some(expected.trim())
+        );
+    }
 }
 
 #[test]
@@ -250,13 +254,10 @@ fn scripts_in_a_repository_with_no_commit_yet_are_refused() {
 }
 
 #[test]
-fn scripts_outside_a_repository_are_refused() {
+fn scripts_outside_a_repository_have_no_commit() {
     let project = Project::new();
     let original = project.file("steam/app_build.vdf", APP);
-    assert!(matches!(
-        upload::commit(&original),
-        Err(Error::Description(reason)) if reason.ends_with("which the build description names")
-    ));
+    assert_eq!(upload::commit(&original).unwrap(), None);
 }
 
 #[test]
