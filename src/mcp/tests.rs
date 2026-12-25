@@ -141,6 +141,90 @@ fn command_is_listed_only_with_full_access_and_upload_then_asks_for_nothing() {
 }
 
 #[test]
+fn every_listed_tool_has_its_title_a_description_and_its_inputs() {
+    let table: [(&str, &str, &[&str], &[&str]); 9] = [
+        ("status", "Steam setup", &[], &[]),
+        (
+            "check",
+            "Check the build",
+            &["demo", "folder", "script", "scripts_only"],
+            &[],
+        ),
+        (
+            "builds",
+            "Branches and builds",
+            &["app", "count", "folder"],
+            &[],
+        ),
+        (
+            "records",
+            "Achievements, leaderboards, languages",
+            &["app", "compare", "folder", "kind"],
+            &["kind"],
+        ),
+        (
+            "dry_run",
+            "Rehearse an upload",
+            &["demo", "folder", "script", "version"],
+            &[],
+        ),
+        (
+            "upload",
+            "Upload to the test branch",
+            &["demo", "folder", "version"],
+            &[],
+        ),
+        ("run_wait", "Wait for a run", &["run"], &["run"]),
+        ("run_cancel", "Stop a run", &["run"], &["run"]),
+        (
+            "command",
+            "Run any steamship command",
+            &["args", "folder"],
+            &["args"],
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for full_access in [false, true] {
+        let listing = listed_by_each_revision(full_access).remove(0);
+        let rows = table.len() - usize::from(!full_access);
+        assert_eq!(names(&listing).len(), rows);
+        for (name, title, inputs, required) in table.into_iter().take(rows) {
+            let listed = tool(&listing, name);
+            if *at(listed, "/title") != title {
+                wrong.push(format!("{name} title"));
+            }
+            if at(listed, "/description").as_str().unwrap().is_empty() {
+                wrong.push(format!("{name} description"));
+            }
+            let properties = at(listed, "/inputSchema/properties").as_object().unwrap();
+            let mut taken: Vec<&str> = properties.keys().map(String::as_str).collect();
+            taken.sort_unstable();
+            if taken != inputs {
+                wrong.push(format!("{name} inputs"));
+            }
+            let needed = listed.pointer("/inputSchema/required");
+            if needed.cloned().unwrap_or_else(|| json!([])) != json!(required) {
+                wrong.push(format!("{name} required"));
+            }
+        }
+    }
+    assert_eq!(wrong, Vec::<String>::new());
+}
+
+#[test]
+fn full_access_rewrites_the_description_of_the_three_tools_it_changes() {
+    let limited = listed_by_each_revision(false).remove(0);
+    let full = listed_by_each_revision(true).remove(0);
+    let changed: Vec<&str> = names(&limited)
+        .into_iter()
+        .filter(|name| {
+            at(tool(&limited, name), "/description") != at(tool(&full, name), "/description")
+        })
+        .collect();
+    assert_eq!(changed, ["status", "dry_run", "upload"]);
+}
+
+#[test]
 fn each_tool_says_what_it_reads_changes_and_takes() {
     let listing = &listed_by_each_revision(false).remove(0);
     for (name, hints) in [
@@ -659,6 +743,7 @@ fn with_full_access_command_runs_all_but_login_mcp_and_completions() {
         json!(["upload", "--default"]),
         json!(["--times", "promote", "--build", "1", "--branch", "default"]),
         json!(["logout"]),
+        json!(["ci", "480", "--repo", "owner/name"]),
         json!(["--version"]),
     ] {
         let arguments = json!({"args": args, "folder": "a"});
@@ -672,6 +757,14 @@ fn with_full_access_command_runs_all_but_login_mcp_and_completions() {
         (
             json!(["--times", "login", "--web-api-key-only"]),
             "steamship login",
+        ),
+        (
+            json!(["ci", "--output", "login.txt"]),
+            "steamship ci --output <file>",
+        ),
+        (
+            json!(["--times", "ci", "480", "--output=login.txt"]),
+            "never goes through a chat",
         ),
         (json!(["mcp"]), "the other tools"),
         (json!(["completions", "bash"]), "steamship completions"),

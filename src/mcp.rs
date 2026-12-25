@@ -160,7 +160,7 @@ where
     if (&mut *input).take(most).read_until(b'\n', line)? == 0 {
         return Ok(false);
     }
-    if line.pop_if(|byte| *byte == b'\n').is_none() && line.len() > LARGEST {
+    if line.pop_if(|byte| *byte == b'\n').is_none() {
         let _: usize = input.skip_until(b'\n')?;
     }
     Ok(true)

@@ -430,16 +430,21 @@ impl Takes {
 }
 
 fn runnable(arguments: &Map<String, Value>) -> Result<(), String> {
-    let subcommand = arguments
+    let words: Vec<&str> = arguments
         .get("args")
         .and_then(Value::as_array)
-        .and_then(|words| {
-            words
-                .iter()
-                .filter_map(Value::as_str)
-                .find(|word| !word.starts_with('-'))
+        .map_or_else(Vec::new, |words| {
+            words.iter().filter_map(Value::as_str).collect()
         });
+    let subcommand = words.iter().find(|word| !word.starts_with('-')).copied();
+    let writes_login = words
+        .iter()
+        .any(|word| *word == "--output" || word.starts_with("--output="));
     match subcommand {
+        Some("ci") if writes_login => Err("command cannot run ci with --output, which writes \
+            the saved Steam login to a file the assistant can read, and a login never goes \
+            through a chat. Ask the person to run `steamship ci --output <file>` at a terminal"
+            .to_owned()),
         Some("login") => Err(
             "command cannot log in: a password, code or key never goes through a \
             chat. Ask the person to run `steamship login` at a terminal"
