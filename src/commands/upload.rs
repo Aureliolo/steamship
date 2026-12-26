@@ -346,6 +346,7 @@ fn outside(
         .chain(found.depots.iter().flat_map(|depot| depot.files.clone()))
         .filter(|path| path.exists())
         .collect();
+    let root_given = root;
     let root = fs::canonicalize(root);
     let mut seen = BTreeSet::new();
     while let Some(path) = paths.pop() {
@@ -354,9 +355,10 @@ fn outside(
             .filter(|real| root.as_ref().is_ok_and(|root| real.starts_with(root)))
         else {
             return Some(format!(
-                "{} is outside the game's folder, and --inside uploads only what is inside it. \
+                "{} is outside {}, and --inside uploads only what is inside it. \
                  Move it in, or upload without --inside",
-                path.display()
+                path.display(),
+                root_given.display()
             ));
         };
         if seen.insert(real) {

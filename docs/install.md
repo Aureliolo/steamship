@@ -217,6 +217,7 @@ macOS. `steamship status` prints the folder in use.
 | `latest-release`                                | The update check's last answer                                  |
 | `Steam/` on Linux, `Library/` on macOS          | steamcmd's own state, which on Windows is inside `steamcmd/`    |
 | `apps/<app>/`                                   | Build output, with the chunk cache that makes uploads faster    |
+| `mcp/`                                          | Build logs of `steamship mcp`, cleared after seven days         |
 | `recorded-builds/<app>.json`                    | The builds uploads set live, which `rollback` reads             |
 | `workshop/<app>/<item>/`                        | The script steamcmd was given and its console                   |
 | `fetched/<app>/<branch>-<system>/`              | What `fetch` downloaded                                         |

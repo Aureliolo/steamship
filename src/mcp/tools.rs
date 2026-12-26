@@ -155,25 +155,29 @@ impl Tool {
                 description: "Checks a game's scripts, content and records against Steam, lists \
                     its builds and says when a build still has to run. Uploads nothing and runs no \
                     build.",
-                inputs: &[FOLDER, SCRIPT, DEMO, SCRIPTS_ONLY],
-                apart: &[("script", "demo")],
+                inputs: &[FOLDER, SCRIPT, DEMO, SCRIPTS_ONLY, VERSION],
+                apart: &[
+                    ("script", "demo"),
+                    ("script", "version"),
+                    ("scripts_only", "version"),
+                ],
                 ..PLAIN
             },
             Self::Builds => Spec {
                 name: "builds",
                 title: "Branches and builds",
                 description: "Lists an app's branches and recent builds.",
-                inputs: &[FOLDER, APP, HOW_MANY],
-                apart: &[("folder", "app")],
+                inputs: &[FOLDER, APP, DEMO, HOW_MANY],
+                apart: &[("folder", "app"), ("demo", "app")],
                 ..PLAIN
             },
             Self::Records => Spec {
                 name: "records",
                 title: "Achievements, leaderboards, languages",
                 description: "Shows what Steam has, or compares the game's files with it.",
-                inputs: &[KIND, FOLDER, APP, COMPARE],
+                inputs: &[KIND, FOLDER, APP, DEMO, COMPARE],
                 needed: &["kind"],
-                apart: &[("folder", "app"), ("compare", "app")],
+                apart: &[("folder", "app"), ("compare", "app"), ("demo", "app")],
                 ..PLAIN
             },
             Self::DryRun => Spec {
@@ -333,6 +337,14 @@ impl Tool {
                 ));
             }
         }
+        if self == Self::Records
+            && given("demo")
+            && arguments.get("kind").and_then(Value::as_str) != Some("languages")
+        {
+            return Err(format!(
+                "{name} takes \"demo\" only with kind \"languages\". Call {name} without \"demo\""
+            ));
+        }
         if self == Self::Command {
             return runnable(arguments);
         }
@@ -467,7 +479,6 @@ fn runnable(arguments: &Map<String, Value>) -> Result<(), String> {
 fn output() -> Value {
     json!({
         "type": "object",
-        "additionalProperties": false,
         "required": ["state", "summary", "report"],
         "properties": {
             "state": {"enum": State::ALL.map(State::name)},
