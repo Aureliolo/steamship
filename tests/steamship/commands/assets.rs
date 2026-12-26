@@ -180,3 +180,20 @@ fn the_mac_and_linux_icons_are_checked_with_every_wrong_file_in_the_zip_named() 
         "{why}"
     );
 }
+
+#[test]
+fn trading_card_art_is_refused_until_each_card_has_both_sizes_and_the_set_is_full() {
+    let folder = tempfile::tempdir().unwrap();
+    fs::write(folder.path().join("card_small_1.png"), png_header(206, 184)).unwrap();
+    let quiet = [("STEAMSHIP_NO_UPDATE_CHECK", "1")];
+    let path = folder.path().to_string_lossy().into_owned();
+
+    let (code, _, said) = steamship(&["assets", &path], None, &quiet);
+    assert_eq!(code, Some(2_i32), "{said}");
+    assert!(
+        said.contains("Steamworks takes 5 to 15 trading cards, and the folder has 1")
+            && said.contains("card_large_1.jpg is missing")
+            && said.contains("card_logo.png is missing"),
+        "{said}"
+    );
+}

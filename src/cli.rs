@@ -403,6 +403,10 @@ pub enum Command {
     /// language's file adds Steam's name for the language, as in `header_capsule_koreana.png`.
     /// A subfolder named for a language, such as `de` or `koreana`, holds that language's files.
     ///
+    /// Trading card art is checked too: `card_large_1.jpg`, `card_small_1.png`, `card_logo.png`,
+    /// `badge_1.png` to `badge_foil.png`, `emoticon_name_18.png`, `emoticon_name_54.png` and
+    /// `profile_background_1.jpg`. A set that is started must be complete.
+    ///
     /// It exits 2 and names every file that is not a size or format Steamworks takes, is named
     /// for no asset, or cannot be read. It also names every file in the Linux icons that is not a
     /// square PNG, and says when there are too few screenshots. Nothing is sent anywhere.

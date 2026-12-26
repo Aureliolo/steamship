@@ -834,6 +834,26 @@ there are too few screenshots.
 Names match regardless of case. Screenshots are any files whose names start with `screenshot`,
 such as `screenshot_01.jpg`. Other files in the folder are left alone.
 
+### Community Item art
+
+Trading cards, badges, emoticons and profile backgrounds are checked too, against Valve's
+[trading card rules](https://partner.steamgames.com/doc/marketing/tradingcards). They can be kept
+in the folder with the store art or in one of their own, such as `steam/community`.
+
+| File | Size | Format | How many |
+| --- | --- | --- | --- |
+| `card_large_<id>` | 1920x1080 | JPEG under 350 KB | 5 to 15 cards |
+| `card_small_<id>` | 206x184 | PNG | one for each large card |
+| `card_logo` | 206x44 | PNG with transparency | one, with the cards |
+| `badge_1` to `badge_5`, `badge_foil` | 80x80 | PNG with transparency | all six |
+| `emoticon_<name>_18` | 18x18 | PNG with transparency | 5 to 10 emoticons |
+| `emoticon_<name>_54` | 54x54 | PNG with transparency | one for each at 18x18 |
+| `profile_background_<id>` | 1920x1080 | JPEG under 350 KB | 3 to 10 |
+
+`<id>` is any text that pairs a card's two sizes or tells backgrounds apart. An emoticon's
+`<name>` takes only a-z, A-Z, 0-9 and `_`. A set is counted once one of its files is there.
+These files take no language and stay out of the folders for a language.
+
 ### Artwork in each language
 
 Steamworks takes the store page's and the library's artwork in each language. It reads the
