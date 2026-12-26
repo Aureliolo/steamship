@@ -3,7 +3,7 @@
   "name": "steamship",
   "display_name": "steamship",
   "version": "0.0.0",
-  "description": "Check a Steam game's build and upload it to a test branch with Valve's steamcmd.",
+  "description": "Check your Steam game's build and upload it with Valve's steamcmd, to a test branch by default.",
   "author": {
     "name": "Aureliolo",
     "url": "https://github.com/Aureliolo"

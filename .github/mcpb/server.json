@@ -2,11 +2,13 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.Aureliolo/steamship",
   "title": "steamship",
-  "description": "Check a Steam game's build and upload it to a test branch with Valve's steamcmd.",
+  "description": "Check your Steam game's build and upload it with Valve's steamcmd, to a test branch by default.",
   "repository": {
     "url": "https://github.com/Aureliolo/steamship",
-    "source": "github"
+    "source": "github",
+    "id": "1389197788"
   },
+  "websiteUrl": "https://aureliolo.github.io/steamship",
   "version": "0.0.0",
   "packages": [
     {
@@ -28,6 +30,27 @@
         {
           "type": "positional",
           "value": "mcp"
+        },
+        {
+          "type": "positional",
+          "valueHint": "folder",
+          "description": "A game's folder it may use. With none, it uses the project or working folder.",
+          "format": "filepath",
+          "isRepeated": true
+        },
+        {
+          "type": "named",
+          "name": "--allow-build",
+          "description": "Run the build command in a game's steamship.toml before a dry run or an upload.",
+          "format": "boolean",
+          "default": "false"
+        },
+        {
+          "type": "named",
+          "name": "--full-access",
+          "description": "Lift the limits: set the default branch live, delete, use any folder, run any command.",
+          "format": "boolean",
+          "default": "false"
         }
       ]
     }

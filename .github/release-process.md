@@ -14,7 +14,7 @@ run starts.
 ## What happens on the merge
 
 `release-tag.yml` sees a new version on `main` with no tag, creates `vX.Y.Z` and starts
-`release.yml` on it. `release.yml` calls `release-build.yml` for the first five steps, which
+`release.yml` on it. `release.yml` calls `release-build.yml` for the first six steps, which
 build, check and sign. Then it publishes and packages.
 
 ### Building
