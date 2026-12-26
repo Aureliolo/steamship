@@ -589,10 +589,7 @@ pub fn too_few_screenshots(checked: &[Checked]) -> Option<usize> {
 fn ids(checked: &[Checked], asset: &Asset) -> BTreeMap<String, String> {
     checked
         .iter()
-        .filter(|file| {
-            file.kept_as
-                .is_some_and(|(kept, language)| kept == asset && language.is_none())
-        })
+        .filter(|file| file.kept_as.is_some_and(|(_, language)| language.is_none()))
         .filter_map(|file| {
             let typed = Path::new(&file.name).file_stem()?.to_string_lossy();
             let lower = typed.to_ascii_lowercase();
