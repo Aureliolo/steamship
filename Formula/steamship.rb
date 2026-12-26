@@ -1,24 +1,24 @@
 # Written by .github/packages.sh for each release, from the release's own signed checksums.
 class Steamship < Formula
-  desc "Uploads game builds to Steam with Valve's steamcmd"
+  desc "Uploads game builds to Steam with steamcmd, from a terminal, CI or AI app (MCP)"
   homepage "https://github.com/Aureliolo/steamship"
   license any_of: ["MIT", "Apache-2.0"]
 
   on_macos do
     on_arm do
-      url "https://github.com/Aureliolo/steamship/releases/download/v1.3.0/steamship-1.3.0-aarch64-apple-darwin.tar.gz"
-      sha256 "d362f18b64d3bf64d7cd05f1b0454c9c2ddb2bf846dedaa3942d2df7617d025f"
+      url "https://github.com/Aureliolo/steamship/releases/download/v1.4.0/steamship-1.4.0-aarch64-apple-darwin.tar.gz"
+      sha256 "c16749f20066981512034290d729e13049673068212962ad86a003db1b56bace"
     end
     on_intel do
-      url "https://github.com/Aureliolo/steamship/releases/download/v1.3.0/steamship-1.3.0-x86_64-apple-darwin.tar.gz"
-      sha256 "ccc36c46302f7de5763be7d77f91b02aaaac045a9d3096794199733acf3a1575"
+      url "https://github.com/Aureliolo/steamship/releases/download/v1.4.0/steamship-1.4.0-x86_64-apple-darwin.tar.gz"
+      sha256 "946752bb4bb7b2d78899445501b44482bec75a64d5d02ef61b75601ce416615e"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/Aureliolo/steamship/releases/download/v1.3.0/steamship-1.3.0-x86_64-linux-musl.tar.gz"
-      sha256 "dbacf1ca96efddea02a954a5960049a9b21a9579f113901f6c8dfa946fbc9cb6"
+      url "https://github.com/Aureliolo/steamship/releases/download/v1.4.0/steamship-1.4.0-x86_64-linux-musl.tar.gz"
+      sha256 "fb4d32b51ea4c25ab4ae9afee2ba55ac558f78548e21f49ccef3610d5c527ae9"
     end
   end
 
