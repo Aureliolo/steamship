@@ -1,7 +1,7 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "steamship",
-  "description": "Uploads game builds to Steam with Valve's steamcmd, from your machine or CI: steamcmd pinned and verified, scripts checked before anything is sent, a clear result, and no password kept.",
+  "description": "Upload your game's builds to Steam from your terminal, from CI, or by asking an AI app through MCP. steamship checks your build scripts and files before anything is sent, runs Valve's own steamcmd, and gives you the BuildID or the reason it failed. It never saves your Steam password.",
   "folders": [
     "docs"
   ],
@@ -10,6 +10,7 @@
     "Build scripts are Valve's own app_build and depot_build VDF files. Without them, `steamship init <app id>` writes a starting set.",
     "Run `steamship check` on the app build script and `steamship upload --dry-run` before the first real upload.",
     "For GitHub Actions, run `steamship ci` once on your own machine after `steamship login`. It stores the login as the secret STEAMSHIP_LOGIN, which the Aureliolo/steamship action takes as its `login` input.",
-    "Exit code 3 means the saved login expired: run `steamship login` again. Exit code 6 means Steam is limiting logins: wait and run again, without a new login."
+    "Exit code 3 means the saved login expired: run `steamship login` again. Exit code 6 means Steam is limiting logins: wait and run again, without a new login.",
+    "An AI app can run `steamship mcp <game folder>` as a local MCP server. Run `steamship login` at a terminal first. By default its uploads leave the default branch alone. `--full-access true` lifts the limits."
   ]
 }

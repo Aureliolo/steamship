@@ -81,7 +81,7 @@ mkdir -p "${out}/Formula" "${out}/bucket" "${out}/winget"
 cat > "${out}/Formula/steamship.rb" << FORMULA
 # Written by .github/packages.sh for each release, from the release's own signed checksums.
 class Steamship < Formula
-  desc "Uploads game builds to Steam with Valve's steamcmd"
+  desc "Uploads game builds to Steam with steamcmd, from a terminal, CI or AI app (MCP)"
   homepage "${repository}"
   license any_of: ["MIT", "Apache-2.0"]
 
@@ -136,7 +136,7 @@ jq -n \
   };
   {
     version: $version,
-    description: "Uploads game builds to Steam with Valve'"'"'s steamcmd.",
+    description: "Uploads your game'"'"'s builds to Steam with Valve'"'"'s steamcmd, from your terminal, CI or an AI app (MCP).",
     homepage: $homepage,
     license: "MIT|Apache-2.0",
     architecture: {"64bit": now($x64; $x64_hash), arm64: now($arm64; $arm64_hash)},
@@ -203,11 +203,12 @@ PackageName: steamship
 PackageUrl: ${repository}
 License: MIT OR Apache-2.0
 LicenseUrl: ${repository}#licence
-ShortDescription: Uploads game builds to Steam with Valve's steamcmd.
-Description: steamship runs Valve's own steamcmd with your app_build and depot_build scripts, sets steamcmd up pinned and verified, checks the scripts before anything is sent, reports the BuildID or the reason an upload failed, and never keeps a password.
+ShortDescription: Uploads your game's builds to Steam with Valve's steamcmd, from your terminal, CI or an AI app (MCP). Scripts and files are checked before anything is sent.
+Description: steamship checks your app_build and depot_build scripts and the files they name before anything is sent to Steam. It then runs Valve's own steamcmd, pinned and verified, and reports the BuildID or the reason the upload failed. Run it yourself, from CI, or let an AI app run it through its MCP server, steamship mcp. It never saves your Steam password.
 Moniker: steamship
 Tags:
 - gamedev
+- mcp
 - steam
 - steamcmd
 - steamworks

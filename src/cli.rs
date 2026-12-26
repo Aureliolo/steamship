@@ -138,7 +138,7 @@ fn build_id(text: &str) -> Result<u64, String> {
     name = "steamship",
     bin_name = "steamship",
     version,
-    about = "Uploads game builds to Steam with Valve's steamcmd.",
+    about = "Uploads game builds to Steam with Valve's steamcmd, for you, CI or an AI app.",
     styles = show::HELP
 )]
 pub struct Cli {
