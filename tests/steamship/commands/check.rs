@@ -1275,6 +1275,45 @@ fn a_game_with_no_version_file_passes_a_check_for_upload_only_with_a_version_giv
     assert!(shown.contains("  version   1.2.0\n"), "{shown}{why}");
 }
 
+fn run_in_inn_as_builder(root: &Path, home: &Path, args: &[&str]) -> (Option<i32>, String, String) {
+    let (host, _requests) = web_api(vec![
+        ("500 Internal Server Error", ""),
+        ("200 OK", INN_APPS),
+        ("500 Internal Server Error", ""),
+        ("200 OK", INN_APPS),
+    ]);
+    let mut variables = web_api_variables(&host).to_vec();
+    variables.push(("STEAMSHIP_NO_UPDATE_CHECK", "1"));
+    variables.push(("STEAMSHIP_ACCOUNT", "builder"));
+    steamship_in(root, args, Some(home), &variables)
+}
+
+#[test]
+fn a_check_for_upload_takes_the_build_account_from_account_or_steamship_account() {
+    let (_temp, root, home) = ready_inn("");
+    fs::remove_file(home.path().join("account")).unwrap();
+    let (unnamed, _, why) = run_in_inn(&root, home.path(), &["check", "--for-upload"]);
+    assert_eq!(unnamed, Some(2_i32), "{why}");
+    assert!(why.contains("no build account is named"), "{why}");
+    let args = ["check", "--for-upload", "--account", "builder"];
+    let (flagged, shown, said) = run_in_inn(&root, home.path(), &args);
+    assert_eq!(flagged, Some(0_i32), "{shown}{said}");
+    let (set, printed, warned) =
+        run_in_inn_as_builder(&root, home.path(), &["check", "--for-upload"]);
+    assert_eq!(set, Some(0_i32), "{printed}{warned}");
+}
+
+#[test]
+fn only_a_check_for_upload_takes_account_and_steamship_account_fails_no_plain_check() {
+    let (_temp, root, home) = ready_inn("");
+    let (plain, shown, said) = run_in_inn_as_builder(&root, home.path(), &["check"]);
+    assert_eq!(plain, Some(0_i32), "{shown}{said}");
+    let args = ["check", "--account", "builder"];
+    let (flagged, _, why) = run_in_inn(&root, home.path(), &args);
+    assert_eq!(flagged, Some(2_i32), "{why}");
+    assert!(why.contains("--for-upload"), "{why}");
+}
+
 #[test]
 fn a_check_for_upload_takes_the_tag_of_the_version_given_on_an_older_green_commit() {
     let (_temp, root) = pushed_game(Some("green = \"green\"\n"));

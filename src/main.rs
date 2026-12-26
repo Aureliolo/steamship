@@ -136,8 +136,14 @@ fn run(command: Command) -> ExitCode {
             demo,
             content_root,
             version,
+            account,
             ..
-        } => check_for_upload(demo, content_root.as_deref(), version.as_deref()),
+        } => check_for_upload(
+            demo,
+            content_root.as_deref(),
+            version.as_deref(),
+            account.or_else(|| env::var(cli::ACCOUNT).ok()).as_deref(),
+        ),
         Command::Check {
             app,
             scripts_only,

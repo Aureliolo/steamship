@@ -614,14 +614,16 @@ pub(crate) fn check_for_upload(
     demo: bool,
     content_root: Option<&Path>,
     version: Option<&str>,
+    account: Option<&str>,
 ) -> ExitCode {
-    either(try_for_upload(demo, content_root, version))
+    either(try_for_upload(demo, content_root, version, account))
 }
 
 fn try_for_upload(
     demo: bool,
     content_root: Option<&Path>,
     version: Option<&str>,
+    account: Option<&str>,
 ) -> Result<ExitCode, ExitCode> {
     let game = game_as(demo)?;
     let content_root = content_root_given(content_root, !game.build.is_empty())?;
@@ -671,7 +673,7 @@ fn try_for_upload(
         held(&mut codes, exports_apart(&game, &script));
         let app = script_named(&game);
         codes.push(match snapshot_sound(&game, &script, true) {
-            Ok(()) => either(try_settings(&app, None, Some(&game.snapshot()), None)),
+            Ok(()) => either(try_settings(&app, None, Some(&game.snapshot()), account)),
             Err(code) => code,
         });
         if let Some(code) = noted(&mut codes, compared(&game, &app)) {

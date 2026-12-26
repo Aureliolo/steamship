@@ -227,6 +227,10 @@ pub enum Command {
         /// the game's files give.
         #[arg(long, requires = "for_upload")]
         version: Option<String>,
+        /// With `--for-upload`, the build account, if not the one `STEAMSHIP_ACCOUNT` names or
+        /// else the one the last login remembered.
+        #[arg(long, requires = "for_upload")]
+        account: Option<String>,
     },
     /// Check, build and upload, then print the build ID.
     ///
