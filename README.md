@@ -12,18 +12,19 @@
 [![Rust 1.100.1](https://img.shields.io/badge/rust-1.100.1-b7410e?style=flat&logo=rust)](rust-toolchain.toml)
 [![Licence: MIT OR Apache-2.0](https://img.shields.io/badge/licence-MIT%20OR%20Apache--2.0-blue)](#licence)
 
-steamship is a command-line tool that uploads your game's builds to Steam through Valve's own
-steamcmd. It runs steamcmd with your own `app_build` and `depot_build` scripts. It adds what
-steamcmd leaves out:
+steamship uploads your game's builds to Steam, and checks them before anything is sent. Run it at a
+terminal, from CI, or let an AI app run it through its MCP server.
 
-- It sets steamcmd up for you, pinned and verified. It checks steamcmd again after every run.
+- A script that would upload the wrong content, such as a depot of another app, is refused before
+  anything is sent, whoever started the upload.
+- It runs Valve's own steamcmd with your own `app_build` and `depot_build` scripts. It sets steamcmd
+  up for you, pinned and verified, and checks it again after every run.
 - Each upload ends in its BuildID, or the reason it failed, read from Valve's build log rather than
   from console output.
-- You log in once and steamship keeps no password. It redacts the login token from everything it
-  prints. The token stays in [steamship's home](docs/install.md#the-home-folder) on your
-  machine. `steamship ci` copies it into a CI secret or a file you name.
-- A script that would upload the wrong content, such as a depot of another app, is refused before
-  anything is sent.
+- You log in once, at a terminal, and steamship never saves your Steam password. It redacts the
+  login token from everything it prints. The token stays in
+  [steamship's home](docs/install.md#the-home-folder) on your machine. `steamship ci` copies it into
+  a CI secret or a file you name.
 
 It works with any engine that exports a folder of files per platform.
 
@@ -67,6 +68,24 @@ Once your game is in Git, `steamship upload` alone can build, check and ship the
 [Shipping a game](docs/games.md#what-you-need) lists what it needs. For a first upload, name the
 script as above.
 
+## With an AI app
+
+`steamship mcp` is an MCP server, so an assistant such as Claude, Codex or Copilot can check your
+game and upload it. In Claude Code, after `steamship login`, run this in your game's folder:
+
+```sh
+claude mcp add steamship -- steamship mcp
+```
+
+Then ask "is my game ready to upload?".
+
+By default it uploads only to your game's test branch, never the default branch, and runs no build
+command until you allow it. `--full-access true` lifts the limits.
+[AI apps](https://aureliolo.github.io/steamship/mcp.html) covers the other apps and what each
+setting opens.
+
+Its name in the MCP Registry is `mcp-name: io.github.Aureliolo/steamship`.
+
 ## Documentation
 
 The site is <https://aureliolo.github.io/steamship>:
@@ -74,6 +93,7 @@ The site is <https://aureliolo.github.io/steamship>:
 - [Uploading](https://aureliolo.github.io/steamship/uploading.html)
 - [Shipping a game](https://aureliolo.github.io/steamship/games.html)
 - [Uploading from CI](https://aureliolo.github.io/steamship/ci.html)
+- [AI apps](https://aureliolo.github.io/steamship/mcp.html)
 - [Commands](https://aureliolo.github.io/steamship/commands.html)
 
 Security issues go through [SECURITY.md](.github/SECURITY.md).

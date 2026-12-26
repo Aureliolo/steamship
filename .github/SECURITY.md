@@ -60,6 +60,25 @@ steamship installs steamcmd from Valve's signed manifest at a pinned version. It
 package by SHA-256 and, on Windows, every program and library by Valve's code signature. steamcmd
 is kept from updating itself and re-checked after every run.
 
+### The MCP server
+
+`steamship mcp` serves an AI app over stdin and stdout and opens no port. By default it uses only
+the game folders it is given, or with none given, the current project's folder if it holds a game.
+It uploads only to the game's test branch, never the default branch, and has no tool that deletes or
+promotes. It runs a game's build command only with `--allow-build true`. Build output from `upload`
+and `dry_run` goes to a log file, not to the model. Text from files and from Steam has control and
+invisible characters removed and is cut to a size, which does not stop the text itself from
+misleading a model.
+
+These limits are not a sandbox. A build command, and the Git settings and hooks of a named folder,
+run programs with your rights. `--full-access true` lifts the limits: the assistant can run any
+steamship command but `login`, `mcp`, `completions` and `ci --output`, in any folder. That includes
+`ci`, which puts the login token in a CI secret. What a build command prints in a run it starts this
+way goes to the model. No tool takes a password, Steam Guard code or key.
+
+A way past the default limits through the server's own tools, with full access off and no build
+command allowed, is in scope.
+
 ### Releases
 
 Releases are built by GitHub Actions from a signed, tagged commit on main, at SLSA Build Level 3.

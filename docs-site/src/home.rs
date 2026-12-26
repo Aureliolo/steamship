@@ -10,7 +10,7 @@ struct Card {
     link_text: &'static str,
 }
 
-const CARDS: [Card; 3] = [
+const CARDS: [Card; 4] = [
     Card {
         kicker: "steamcmd",
         title: "Pinned and verified",
@@ -36,6 +36,15 @@ const CARDS: [Card; 3] = [
                and nothing steamship prints or writes contains your login token.",
         link: "ci.html",
         link_text: "Uploading from CI",
+    },
+    Card {
+        kicker: "mcp",
+        title: "Ask an AI app to upload",
+        body: "By default the app works only in the game folders you name, or the one it is working \
+               in, and leaves the default branch alone. One switch gives it full access. You log in \
+               yourself, at a terminal.",
+        link: "mcp.html",
+        link_text: "AI apps",
     },
 ];
 
@@ -167,9 +176,9 @@ fn note(markdown: &str) -> String {
     to_html(markdown).replace("<p>", "<p class=\"note\">")
 }
 
-const SUB: &str = "steamship runs Valve's own steamcmd with your own build scripts, and adds what \
-                   steamcmd leaves out. It works with any engine: anything that ends in a folder \
-                   of files per platform can be shipped.";
+const SUB: &str = "steamship checks your game's build, then uploads it with Valve's own steamcmd. Run \
+                   it yourself, run it from CI, or ask an AI app to do it through the MCP server. It \
+                   works with any engine that exports a folder of files per platform.";
 
 const SMALLPRINT: &str = "MIT or Apache-2.0, at your option. Not affiliated with or endorsed by \
                           Valve. Steam and Steamworks are trademarks of Valve Corporation.";
