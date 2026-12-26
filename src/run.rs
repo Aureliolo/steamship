@@ -1216,9 +1216,17 @@ mod tests {
         assert_eq!(error.kind(), io::ErrorKind::NotFound);
     }
     #[cfg(windows)]
-    const COUNTS: &str = "(for /l %i in (1,1,9000) do @echo line %i)";
+    const COUNTS: &str = concat!(
+        "(for /l %i in (1,1,900) do @echo ",
+        "a line long enough that all of them together are more than any pipe holds until it is read, ",
+        "number %i)"
+    );
     #[cfg(unix)]
-    const COUNTS: &str = "i=0; while [ $i -lt 9000 ]; do i=$((i+1)); echo line $i; done";
+    const COUNTS: &str = concat!(
+        "i=0; while [ $i -lt 900 ]; do i=$((i+1)); echo ",
+        "a line long enough that all of them together are more than any pipe holds until it is read, ",
+        "number $i; done"
+    );
 
     fn stoppable(line: &str, output: PipeWriter, errors: PipeWriter) -> Stoppable {
         Stoppable::start(
@@ -1252,8 +1260,8 @@ mod tests {
     fn a_stoppable_program_that_ends_by_itself_gives_its_exit_code_and_all_it_wrote() {
         let (code, lines) = lines_down_one_pipe(&format!("{COUNTS}{THEN}exit 3"));
         assert_eq!(code, Some(3_i32));
-        assert_eq!(lines.len(), 9_000);
-        assert_eq!(lines.last().map(String::as_str), Some("line 9000"));
+        assert_eq!(lines.len(), 900);
+        assert!(lines.last().unwrap().ends_with("number 900"), "{lines:?}");
     }
 
     const IN_TURNS: &str = if cfg!(windows) {

@@ -1,0 +1,344 @@
+use std::collections::BTreeMap;
+use std::env;
+use std::io::{self, BufRead as _, BufReader, IsTerminal as _, PipeReader, Write as _};
+use std::mem;
+use std::path::PathBuf;
+use std::process::{self, ExitCode};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+use steamship::cli::{self, FAILED, REFUSED};
+use steamship::mcp::tools::Tool;
+use steamship::mcp::{self, Call, Incoming, Outcome, Session, State};
+use steamship::show;
+
+use super::exit::fail;
+use super::ready::home;
+
+mod plan;
+mod report;
+
+use plan::{Folders, Job};
+
+const POLL: Duration = Duration::from_millis(200);
+const PROGRESS: Duration = Duration::from_secs(10);
+const RUNNING_LINES: usize = 10;
+
+pub(crate) fn mcp_in(request: &cli::Mcp) -> ExitCode {
+    if io::stdin().is_terminal() {
+        how_to_add();
+        return ExitCode::from(REFUSED);
+    }
+    let folders = match Folders::new(request) {
+        Ok(folders) => folders,
+        Err(why) => return fail(&why, REFUSED),
+    };
+    let (home, program) = match (home(), env::current_exe()) {
+        (Ok(home), Ok(program)) => (home, program),
+        (Err(code), _) => return code,
+        (_, Err(error)) => return fail(&format!("steamship's own path: {error}"), FAILED),
+    };
+    let (events, received) = mpsc::channel();
+    let reader = events.clone();
+    drop(thread::spawn(move || read(&reader)));
+    log("started");
+    let mut server = Server {
+        session: Session::new(request.full_access),
+        folders,
+        home,
+        program,
+        wait: Duration::from_secs(request.wait),
+        events,
+        runs: BTreeMap::new(),
+        running: None,
+        waiters: Vec::new(),
+    };
+    let why = server.serve(&received);
+    server.stop();
+    log(why);
+    ExitCode::SUCCESS
+}
+
+fn how_to_add() {
+    show::note("steamship mcp is started by an AI app, not typed at a terminal. To add it:");
+    show::note("Claude Code: claude mcp add steamship -- steamship mcp");
+    show::note("Codex: codex mcp add steamship -- steamship mcp <the game's folder>");
+    show::note("Any other app: command steamship, arguments mcp and the game's folder");
+}
+
+fn log(line: &str) {
+    let _lost = writeln!(io::stderr(), "steamship mcp: {line}");
+}
+
+enum Event {
+    Line(Vec<u8>),
+    Ended,
+    Finished(u32, Box<Outcome>),
+}
+
+fn read(events: &Sender<Event>) {
+    let mut input = io::stdin().lock();
+    let mut line = Vec::new();
+    while matches!(mcp::read_line(&mut input, &mut line), Ok(true)) {
+        if events.send(Event::Line(line.clone())).is_err() {
+            return;
+        }
+    }
+    let _gone = events.send(Event::Ended);
+}
+
+struct Run {
+    tool: &'static str,
+    cancel: Arc<AtomicBool>,
+    lines: Arc<Mutex<Vec<String>>>,
+    worker: Option<JoinHandle<()>>,
+    finished: Option<Box<Outcome>>,
+}
+
+struct Waiter {
+    call: Call,
+    run: u32,
+    started: bool,
+    since: Instant,
+    told: Instant,
+}
+
+struct Server {
+    session: Session,
+    folders: Folders,
+    home: PathBuf,
+    program: PathBuf,
+    wait: Duration,
+    events: Sender<Event>,
+    runs: BTreeMap<u32, Run>,
+    running: Option<u32>,
+    waiters: Vec<Waiter>,
+}
+
+impl Server {
+    fn serve(&mut self, received: &Receiver<Event>) -> &'static str {
+        loop {
+            let sent = match received.recv_timeout(POLL) {
+                Ok(Event::Line(line)) => self.line(&line),
+                Ok(Event::Finished(run, outcome)) => self.finished(run, outcome),
+                Ok(Event::Ended) | Err(RecvTimeoutError::Disconnected) => {
+                    return "stopped: the input ended";
+                }
+                Err(RecvTimeoutError::Timeout) => Ok(()),
+            };
+            if sent.and_then(|()| self.tick()).is_err() {
+                return "stopped: the output closed";
+            }
+        }
+    }
+
+    fn line(&mut self, line: &[u8]) -> io::Result<()> {
+        match self.session.receive(line) {
+            Incoming::Reply(reply) => send(&reply),
+            Incoming::Call(call) => self.call(call),
+            Incoming::Cancelled(id) => {
+                self.cancelled(&id);
+                Ok(())
+            }
+            Incoming::Nothing => Ok(()),
+        }
+    }
+
+    fn cancelled(&mut self, id: &Value) {
+        let Some(at) = self.waiters.iter().position(|waiter| waiter.call.id == *id) else {
+            return;
+        };
+        let waiter = self.waiters.remove(at);
+        if waiter.started {
+            self.cancel(waiter.run);
+        }
+    }
+
+    fn cancel(&self, run: u32) {
+        if let Some(run) = self.runs.get(&run) {
+            run.cancel.store(true, Ordering::Relaxed);
+        }
+    }
+
+    fn call(&mut self, call: Call) -> io::Result<()> {
+        log(&format!("called {}", call.tool.name()));
+        if matches!(call.tool, Tool::RunWait | Tool::RunCancel) {
+            return self.about_a_run(call);
+        }
+        if let Some(run) = self.running {
+            let outcome = self.still_running(run, "Another run is still going");
+            return answer(&call, &outcome);
+        }
+        let run = u32::try_from(self.runs.len()).map_or(u32::MAX, |held| held.saturating_add(1));
+        let log_file = self
+            .home
+            .join("mcp")
+            .join(format!("build-{}-{run}.log", process::id()));
+        match self.folders.job(&call, log_file) {
+            Ok(job) => {
+                self.start(run, job);
+                self.waiters.push(Waiter::new(call, run, true));
+                Ok(())
+            }
+            Err(outcome) => answer(&call, &outcome),
+        }
+    }
+
+    fn about_a_run(&mut self, call: Call) -> io::Result<()> {
+        let named = call.arguments.get("run").and_then(Value::as_str);
+        let found = named
+            .and_then(|named| named.parse::<u32>().ok())
+            .and_then(|number| Some((number, self.runs.get(&number)?)));
+        let Some((number, run)) = found else {
+            let mut outcome =
+                Outcome::new(State::Refused, "No run of that ID is held here".to_owned());
+            outcome.next = Some("Call builds to see whether the upload arrived".to_owned());
+            return answer(&call, &outcome);
+        };
+        if let Some(outcome) = &run.finished {
+            return answer(&call, outcome);
+        }
+        if call.tool == Tool::RunCancel {
+            self.cancel(number);
+        }
+        self.waiters.push(Waiter::new(call, number, false));
+        Ok(())
+    }
+
+    fn start(&mut self, number: u32, job: Job) {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let lines = Arc::new(Mutex::new(Vec::new()));
+        let tool = job.tool.name();
+        let program = self.program.clone();
+        let events = self.events.clone();
+        let (stop, said) = (Arc::clone(&cancel), Arc::clone(&lines));
+        let worker = thread::spawn(move || {
+            let outcome = report::run(&program, &job, &stop, &said);
+            let _gone = events.send(Event::Finished(number, Box::new(outcome)));
+        });
+        drop(self.runs.insert(
+            number,
+            Run {
+                tool,
+                cancel,
+                lines,
+                worker: Some(worker),
+                finished: None,
+            },
+        ));
+        self.running = Some(number);
+    }
+
+    fn finished(&mut self, number: u32, mut outcome: Box<Outcome>) -> io::Result<()> {
+        outcome.run = Some(number.to_string());
+        self.running = None;
+        let Some(run) = self.runs.get_mut(&number) else {
+            return Ok(());
+        };
+        log(&format!("{} ended: {}", run.tool, outcome.state.name()));
+        let (done, waiting): (Vec<_>, Vec<_>) = mem::take(&mut self.waiters)
+            .into_iter()
+            .partition(|waiter| waiter.run == number);
+        self.waiters = waiting;
+        let sent = done
+            .iter()
+            .try_for_each(|waiter| answer(&waiter.call, &outcome));
+        run.finished = Some(outcome);
+        sent
+    }
+
+    fn still_running(&self, number: u32, summary: &str) -> Outcome {
+        let mut outcome = Outcome::new(State::Running, summary.to_owned());
+        if let Some(run) = self.runs.get(&number) {
+            outcome.summary = format!("{summary}: {}", run.tool);
+            if let Ok(lines) = run.lines.lock() {
+                let from = lines.len().saturating_sub(RUNNING_LINES);
+                outcome.report = lines.iter().skip(from).cloned().collect();
+            }
+        }
+        outcome.run = Some(number.to_string());
+        outcome.next = Some(format!("Call run_wait with run \"{number}\""));
+        outcome
+    }
+
+    fn tick(&mut self) -> io::Result<()> {
+        let now = Instant::now();
+        let wait = self.wait;
+        let (due, waiting): (Vec<_>, Vec<_>) = mem::take(&mut self.waiters)
+            .into_iter()
+            .partition(|waiter| now.duration_since(waiter.since) >= wait);
+        self.waiters = waiting;
+        for waiter in due {
+            answer(
+                &waiter.call,
+                &self.still_running(waiter.run, "Still running"),
+            )?;
+        }
+        for waiter in &mut self.waiters {
+            let untold = now.duration_since(waiter.told).checked_sub(PROGRESS);
+            let (Some(token), Some(_)) = (&waiter.call.progress, untold) else {
+                continue;
+            };
+            waiter.told = now;
+            let said = self
+                .runs
+                .get(&waiter.run)
+                .and_then(|run| run.lines.lock().ok()?.last().cloned());
+            send(&mcp::progress(
+                token,
+                now.duration_since(waiter.since).as_secs(),
+                said.as_deref().unwrap_or_default(),
+            ))?;
+        }
+        Ok(())
+    }
+
+    fn stop(&mut self) {
+        let Some(run) = self.running.and_then(|run| self.runs.get_mut(&run)) else {
+            return;
+        };
+        run.cancel.store(true, Ordering::Relaxed);
+        if let Some(worker) = run.worker.take() {
+            let _ended = worker.join();
+        }
+        log(&format!("{} was stopped", run.tool));
+    }
+}
+
+impl Waiter {
+    fn new(call: Call, run: u32, started: bool) -> Self {
+        let now = Instant::now();
+        Self {
+            call,
+            run,
+            started,
+            since: now,
+            told: now,
+        }
+    }
+}
+
+fn answer(call: &Call, outcome: &Outcome) -> io::Result<()> {
+    send(&mcp::result(&call.id, call.era, outcome))
+}
+
+fn send(message: &Value) -> io::Result<()> {
+    let mut out = io::stdout().lock();
+    writeln!(out, "{message}")?;
+    out.flush()
+}
+
+pub(crate) fn lines_of(pipe: PipeReader, into: &Mutex<Vec<String>>) {
+    for line in BufReader::new(pipe).split(b'\n') {
+        let Ok(line) = line else {
+            return;
+        };
+        if let Ok(mut lines) = into.lock() {
+            lines.push(String::from_utf8_lossy(&line).trim_end().to_owned());
+        }
+    }
+}

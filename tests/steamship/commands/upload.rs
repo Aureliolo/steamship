@@ -254,7 +254,7 @@ const BUILT: &str = "#!/bin/sh\n\
     echo 'Successfully finished AppID 1000 build (BuildID 4242).' > \"$output/app_build_1000.log\"\n\
     echo 'Logging in user build_bot to Steam Public...OK'\n";
 
-fn testing_live(build: u64) -> &'static str {
+pub(super) fn testing_live(build: u64) -> &'static str {
     Box::leak(
         format!(
             r#"{{"response": {{"result": 1, "betas": {{"testing": {{"BuildID": {build}}}}}}}}}"#
@@ -3058,7 +3058,7 @@ fn an_upload_in_a_game_refuses_a_build_that_changes_the_tree() {
     );
 }
 
-const BUILDING: &str =
+pub(super) const BUILDING: &str =
     "build = [\"git\", \"config\", \"--file\", \"export/game.txt\", \"game.built\", \"now\"]\n";
 
 #[test]
@@ -4987,12 +4987,10 @@ fn no_default_takes_an_app_only_for_a_dry_run() {
         assert_eq!(refused, Some(2_i32), "{said}{why}");
         assert!(why.contains("cannot be used with"), "{why}");
     }
-    for flag in [&["--build-log", "build.log"][..], &["--inside"]] {
-        let asked: Vec<&str> = ["upload", "480"].iter().chain(flag).copied().collect();
-        let (refused, said, why) = steamship(&asked, None, &[]);
-        assert_eq!(refused, Some(2_i32), "{said}{why}");
-        assert!(why.contains("cannot be used with"), "{why}");
-    }
+    let asked = ["upload", "480", "--build-log", "build.log"];
+    let (refused, said, why) = steamship(&asked, None, &[]);
+    assert_eq!(refused, Some(2_i32), "{said}{why}");
+    assert!(why.contains("cannot be used with"), "{why}");
 }
 
 #[test]

@@ -202,7 +202,7 @@ impl Tool {
                 name: "run_wait",
                 title: "Wait for a run",
                 description: "Waits for a running check or upload and returns its result or \
-                    progress.",
+                    progress. A large upload can take an hour: keep calling it.",
                 inputs: &[RUN],
                 needed: &["run"],
                 hints: WAITS,

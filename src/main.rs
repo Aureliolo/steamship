@@ -32,6 +32,7 @@ mod commands {
     pub(crate) mod leaderboards;
     pub(crate) mod login;
     pub(crate) mod logout;
+    pub(crate) mod mcp;
     pub(crate) mod presence;
     pub(crate) mod promote;
     pub(crate) mod ready;
@@ -61,6 +62,7 @@ use commands::languages::languages_in;
 use commands::leaderboards::leaderboards_in;
 use commands::login::{try_key_login, try_login};
 use commands::logout::run_logout;
+use commands::mcp::mcp_in;
 use commands::presence::rich_presence_in;
 use commands::promote::promote_in;
 use commands::ready::{installed, named};
@@ -100,7 +102,10 @@ fn main() -> ExitCode {
         }
         Err(error) => error.exit(),
     };
-    let update = if matches!(command, Command::Completions { .. } | Command::Languages(_)) {
+    let update = if matches!(
+        command,
+        Command::Completions { .. } | Command::Languages(_) | Command::Mcp(_)
+    ) {
         None
     } else {
         update_check()
@@ -122,6 +127,7 @@ fn run_completions(shell: clap_complete::Shell) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+#[expect(clippy::too_many_lines, reason = "one arm for each command")]
 fn run(command: Command) -> ExitCode {
     match command {
         Command::Completions { shell } => run_completions(shell),
@@ -155,6 +161,7 @@ fn run(command: Command) -> ExitCode {
             output: output.as_deref(),
         })),
         Command::Install => run_install(),
+        Command::Mcp(request) => mcp_in(&request),
         Command::Init {
             app,
             depots,
