@@ -119,20 +119,25 @@ pub fn commit(path: &Path) -> Result<Option<String>, Error> {
             "{} is not in a Git repository with a commit, which the build description names",
             folder.display()
         ),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            "Git is not installed, or not on the PATH, and the build description names the \
-             commit the scripts are at. Install Git, or put it on the PATH"
-                .to_owned()
-        }
-        Err(error) => format!(
-            "Git could not be run ({error}), and the build description names the commit the \
-             scripts are at"
-        ),
+        Err(error) => git_did_not_run(&error),
     };
     if in_repository(&folder).map_err(at(&folder))? {
         Err(Error::Description(refusal))
     } else {
         Ok(None)
+    }
+}
+
+fn git_did_not_run(error: &io::Error) -> String {
+    if error.kind() == io::ErrorKind::NotFound {
+        "Git is not installed, or not on the PATH, and the build description names the \
+         commit the scripts are at. Install Git, or put it on the PATH"
+            .to_owned()
+    } else {
+        format!(
+            "Git could not be run ({error}), and the build description names the commit the \
+             scripts are at"
+        )
     }
 }
 
@@ -661,6 +666,17 @@ mod tests {
         assert_eq!(
             description("1.4.0", "abc123def456").unwrap(),
             "1.4.0 abc123def456"
+        );
+    }
+
+    #[test]
+    fn only_a_missing_git_is_called_not_installed() {
+        let missing = git_did_not_run(&io::ErrorKind::NotFound.into());
+        assert!(missing.starts_with("Git is not installed"), "{missing}");
+        let refused = git_did_not_run(&io::Error::other("access is denied"));
+        assert!(
+            refused.starts_with("Git could not be run (access is denied)"),
+            "{refused}"
         );
     }
 
