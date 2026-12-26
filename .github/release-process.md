@@ -14,7 +14,7 @@ run starts.
 ## What happens on the merge
 
 `release-tag.yml` sees a new version on `main` with no tag, creates `vX.Y.Z` and starts
-`release.yml` on it. `release.yml` calls `release-build.yml` for the first five steps, which
+`release.yml` on it. `release.yml` calls `release-build.yml` for the first six steps, which
 build, check and sign. Then it publishes and packages.
 
 ### Building
@@ -28,6 +28,14 @@ build, check and sign. Then it publishes and packages.
    - Each binary records every crate it was built from, at its exact version
      (`cargo auditable`).
    - There is no Arm Linux build, because Valve's steamcmd for Linux is x86 only.
+
+### The MCP bundle
+
+**mcpb** packs `steamship-X.Y.Z.mcpb`, which an AI app installs to run `steamship mcp`, and writes
+`server.json`, the MCP Registry's entry for it, with the bundle's SHA-256. The programs in it are
+those of the release's archives: x86-64 Windows with its ConPTY files, the Linux binary, and one
+universal macOS binary that `lipo` joins from the two. `server.json` names the crate too while the
+repository variable `CRATES_IO` is `publish`.
 
 ### Linux packages, SBOM and signing
 
@@ -49,9 +57,10 @@ build, check and sign. Then it publishes and packages.
    creates the GitHub release.
 2. **crates** publishes the same tagged source, with no stored token, to crates.io. The registry
    trusts this workflow, with a short-lived token as the whole credential.
-3. **action** uses the GitHub Action from the tag on each system, as a game's workflow would. It
+3. **registry** lists the release in the [MCP Registry](#mcp-registry), when that is turned on.
+4. **action** uses the GitHub Action from the tag on each system, as a game's workflow would. It
    installs the release just published, checked by SHA-256 and attestation, then runs it.
-4. **site** builds <https://aureliolo.github.io/steamship> from the tag and publishes it. Only
+5. **site** builds <https://aureliolo.github.io/steamship> from the tag and publishes it. Only
    `v*` tags can publish it, since the `github-pages` environment admits nothing else.
    - The site always describes the latest release, with its version, its archives and its
      commands.
@@ -78,6 +87,7 @@ winget gets a release only when `winget.yml` is run on its tag, as [winget](#win
   pages and completions. Both depend on the 32-bit C libraries Valve's steamcmd loads.
 - A SHA-256 checksum for each archive and package.
 - `steamship.json`, the Scoop manifest, which `scoop install` reads by the release's address.
+- `steamship-X.Y.Z.mcpb`, the bundle for AI apps, and `server.json`, its MCP Registry entry.
 - An SPDX SBOM of the five binaries.
 - A Sigstore build-provenance attestation over all of these, and an SBOM attestation tying the
   SBOM to each archive and package, both in `steamship-X.Y.Z.intoto.jsonl`. They are keyless,
@@ -144,6 +154,19 @@ is.
 4. Put the app's client ID in each environment's variable `PACKAGING_APP_CLIENT_ID`.
 5. Generate a private key and put its contents in each environment's secret `PACKAGING_APP_KEY`.
    Then delete the key file.
+
+## MCP Registry
+
+The **registry** job runs once the repository variable `MCP_REGISTRY` is `publish`. It runs after
+**publish**, and after **crates** unless that job failed. It takes `server.json` from the published
+release and verifies its attestation. Then `.github/mcp-publish.sh` validates it, logs in, publishes
+it and reads the entry back. A version already listed with the same content is left alone, and one
+listed with other content fails the job, since the registry never changes a version.
+
+The login is GitHub's OIDC token, so there is no secret. It allows only names under
+`io.github.Aureliolo/`. The name is in `.github/mcpb/server.json`. While `CRATES_IO` is `publish`,
+the registry also asks for `mcp-name:` and that name as visible text in the README the
+crate was published with.
 
 ## winget
 

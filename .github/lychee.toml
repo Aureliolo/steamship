@@ -2,6 +2,8 @@ exclude = [
   # The install page's archive addresses carry {{version}}, which the site fills in with the
   # release it describes; a release's own packaging job fetches every archive it publishes.
   '%7B%7Bversion%7D%7D',
+  # The site makes its command reference from the command line, so no file here holds it.
+  '/docs/commands\.md$',
   # Steamworks pages for signed-in partners, which send anyone else to the sign-in page.
   '^https://partner\.steamgames\.com/pub/',
 ]

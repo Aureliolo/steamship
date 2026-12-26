@@ -46,4 +46,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git ls-files -z '*.md' action.yml | xargs -0 lychee --config .github/lychee.toml --format compact
+          # A new page is on the site only from the next release, so its source is checked instead.
+          source="https://aureliolo\.github\.io/steamship/([a-z]+)\.html file://${GITHUB_WORKSPACE}/docs/\$1.md"
+          git ls-files -z '*.md' action.yml \
+            | xargs -0 lychee --config .github/lychee.toml --format compact --remap "${source}"
