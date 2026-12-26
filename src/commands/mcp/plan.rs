@@ -386,6 +386,12 @@ mod tests {
         assert_eq!(state(false, Tool::Builds, &json!({"app": 480_u32})), None);
         assert_eq!(state(false, Tool::Upload, &json!({})), Some(State::Refused));
         assert_eq!(state(true, Tool::Upload, &json!({})), None);
+        let refused = planned(&[], false, Tool::Upload, &json!({})).err().unwrap();
+        assert!(
+            refused.summary.starts_with("No folder is allowed"),
+            "{}",
+            refused.summary
+        );
     }
 
     #[test]
