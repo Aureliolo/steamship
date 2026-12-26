@@ -1,14 +1,15 @@
 use std::collections::BTreeMap;
 use std::env;
+use std::fs;
 use std::io::{self, BufRead as _, BufReader, IsTerminal as _, PipeReader, Write as _};
 use std::mem;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{self, ExitCode};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::Value;
 use steamship::cli::{self, FAILED, REFUSED};
@@ -27,6 +28,7 @@ use plan::{Folders, Job};
 const POLL: Duration = Duration::from_millis(200);
 const PROGRESS: Duration = Duration::from_secs(10);
 const RUNNING_LINES: usize = 10;
+const LOGS_KEPT: Duration = Duration::from_hours(7 * 24);
 
 pub(crate) fn mcp_in(request: &cli::Mcp) -> ExitCode {
     if io::stdin().is_terminal() {
@@ -42,6 +44,7 @@ pub(crate) fn mcp_in(request: &cli::Mcp) -> ExitCode {
         (Err(code), _) => return code,
         (_, Err(error)) => return fail(&format!("steamship's own path: {error}"), FAILED),
     };
+    clear_old_logs(&home.join("mcp"), SystemTime::now());
     let (events, received) = mpsc::channel();
     let reader = events.clone();
     drop(thread::spawn(move || read(&reader)));
@@ -61,6 +64,23 @@ pub(crate) fn mcp_in(request: &cli::Mcp) -> ExitCode {
     server.stop();
     log(why);
     ExitCode::SUCCESS
+}
+
+fn clear_old_logs(folder: &Path, now: SystemTime) {
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let build_log = entry.file_name().to_string_lossy().starts_with("build-")
+            && path.extension().is_some_and(|extension| extension == "log");
+        let old = entry
+            .metadata()
+            .and_then(|metadata| metadata.modified())
+            .ok()
+            .and_then(|modified| now.duration_since(modified).ok())
+            .is_some_and(|age| age > LOGS_KEPT);
+        if build_log && old {
+            let _kept = fs::remove_file(path);
+        }
+    }
 }
 
 fn how_to_add() {
@@ -170,7 +190,12 @@ impl Server {
             return self.about_a_run(call);
         }
         if let Some(run) = self.running {
-            let outcome = self.still_running(run, "Another run is still going");
+            let mut outcome = self.still_running(run, "Another run is still going");
+            outcome.state = State::Refused;
+            outcome.next = Some(format!(
+                "Call run_wait with run \"{run}\" until it ends, then call {} again",
+                call.tool.name()
+            ));
             return answer(&call, &outcome);
         }
         let run = u32::try_from(self.runs.len()).map_or(u32::MAX, |held| held.saturating_add(1));
@@ -340,5 +365,37 @@ pub(crate) fn lines_of(pipe: PipeReader, into: &Mutex<Vec<String>>) {
         if let Ok(mut lines) = into.lock() {
             lines.push(String::from_utf8_lossy(&line).trim_end().to_owned());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::{self, File};
+    use std::time::{Duration, SystemTime};
+
+    use super::clear_old_logs;
+
+    #[test]
+    fn only_build_logs_older_than_seven_days_are_cleared() {
+        let temp = tempfile::tempdir().unwrap();
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(2_000_000_000);
+        let week = 7 * 24 * 60 * 60_u64;
+        for (name, age) in [
+            ("build-1-1.log", week + 1),
+            ("build-2-1.log", week),
+            ("build-3-1.txt", week + 1),
+            ("other.log", week + 1),
+        ] {
+            let file = File::create(temp.path().join(name)).unwrap();
+            file.set_modified(now - Duration::from_secs(age)).unwrap();
+        }
+        clear_old_logs(temp.path(), now);
+        clear_old_logs(&temp.path().join("missing"), now);
+        let mut left: Vec<_> = fs::read_dir(temp.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["build-2-1.log", "build-3-1.txt", "other.log"]);
     }
 }

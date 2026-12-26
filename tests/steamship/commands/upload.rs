@@ -4982,9 +4982,11 @@ fn assert_refused_as_outside(root: &Path, home: &Path, args: &[&str], case: &str
         &[("STEAMSHIP_NO_UPDATE_CHECK", "1")],
     );
     assert_eq!(code, Some(2_i32), "{case}: {stdout}{stderr}");
+    let folder = root.file_name().unwrap().to_str().unwrap();
     assert!(
-        failure(&stderr)
-            .contains("is outside the game's folder, and --inside uploads only what is inside it"),
+        failure(&stderr).contains(&format!(
+            "{folder}, and --inside uploads only what is inside it"
+        )),
         "{case}: {stderr}"
     );
     assert!(!home.join("builds").exists(), "{case}: steamcmd ran");

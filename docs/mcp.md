@@ -152,6 +152,9 @@ game folders. steamship speaks MCP 2026-07-28, 2025-11-25 and 2025-06-18.
 | `run_cancel` | Stops a running check or upload                                   |
 | `command`    | Runs any steamship command. Only with [full access](#full-access) |
 
+An answer's `data` holds the `--json` line of the command the tool ran, and a list arrives as
+`items`. It is left out when it would make the answer over 20,000 characters.
+
 ## The limits
 
 Unless you turn on [full access](#full-access):
@@ -283,7 +286,7 @@ The Claude Desktop extension takes no environment variables. Use the config file
 ## Options
 
 ```text
-steamship mcp [FOLDER]... [--allow-build <true|false>] [--full-access <true|false>]
+steamship mcp [FOLDER]... [--allow-build [true|false]] [--full-access [true|false]]
               [--wait <SECONDS>]
 ```
 

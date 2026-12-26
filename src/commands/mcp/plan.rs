@@ -8,6 +8,7 @@ use steamship::cli;
 use steamship::mcp::tools::{FULL_ACCESS_HINT, Tool};
 use steamship::mcp::{Call, Outcome, State};
 use steamship::project::Project;
+use steamship::scripts;
 
 pub(crate) struct Job {
     pub tool: Tool,
@@ -66,6 +67,16 @@ impl Folders {
                 _ => self.folder(None)?,
             },
         };
+        let flag = |key: &str| call.arguments.get(key).and_then(Value::as_bool) == Some(true);
+        let own_languages = call.tool == Tool::Records
+            && text("kind") == Some("languages")
+            && app.is_none()
+            && !flag("compare");
+        let app = if own_languages {
+            Some(u64::from(own_app(&directory, flag("demo"))?))
+        } else {
+            app
+        };
         let mut job = Job {
             tool: call.tool,
             args: Vec::new(),
@@ -74,11 +85,18 @@ impl Folders {
             log: None,
             notes: Vec::new(),
         };
-        self.fill(&mut job, call, script, log);
+        self.fill(&mut job, call, app, script, log);
         Ok(job)
     }
 
-    fn fill(&self, job: &mut Job, call: &Call, script: Option<PathBuf>, build_log: PathBuf) {
+    fn fill(
+        &self,
+        job: &mut Job,
+        call: &Call,
+        app: Option<u64>,
+        script: Option<PathBuf>,
+        build_log: PathBuf,
+    ) {
         let text = |key: &str| call.arguments.get(key).and_then(Value::as_str);
         let flag = |key: &str| call.arguments.get(key).and_then(Value::as_bool) == Some(true);
         let mut args: Vec<OsString> = Vec::new();
@@ -95,6 +113,9 @@ impl Folders {
                 }
                 if !flag("scripts_only") && script.is_none() && is_game(&job.directory) {
                     put("--for-upload");
+                    if let Some(version) = text("version") {
+                        put(&format!("--version={version}"));
+                    }
                 }
                 if flag("demo") {
                     put("--demo");
@@ -102,6 +123,9 @@ impl Folders {
             }
             Tool::Builds => {
                 put("builds");
+                if flag("demo") {
+                    put("--demo");
+                }
                 if let Some(count) = call.arguments.get("count").and_then(Value::as_u64) {
                     put(&format!("--count={count}"));
                 }
@@ -112,6 +136,9 @@ impl Folders {
                 put(text("kind").unwrap_or_default());
                 if flag("compare") {
                     put("--check");
+                    if flag("demo") {
+                        put("--demo");
+                    }
                 } else {
                     put("--json");
                     job.json = true;
@@ -149,7 +176,7 @@ impl Folders {
             }
             Tool::RunWait | Tool::RunCancel => {}
         }
-        if let Some(app) = call.arguments.get("app").and_then(Value::as_u64) {
+        if let Some(app) = app {
             put(&app.to_string());
         }
         args.extend(script.map(OsString::from));
@@ -279,6 +306,26 @@ impl Folders {
     }
 }
 
+fn own_app(folder: &Path, demo: bool) -> Result<u32, Box<Outcome>> {
+    let game = Project::find(folder).map_err(refused)?.ok_or_else(|| {
+        refused(format!(
+            "{} holds no game. Give folder as the game's folder, or give app in its place",
+            folder.display()
+        ))
+    })?;
+    let game = if demo {
+        game.demo().map_err(refused)?
+    } else {
+        game
+    };
+    scripts::app_named(&game.script).ok_or_else(|| {
+        refused(format!(
+            "{} names no app. Set its AppID, or give app in place of folder",
+            game.script.display()
+        ))
+    })
+}
+
 fn refused(why: String) -> Box<Outcome> {
     Box::new(Outcome::new(State::Refused, why))
 }
@@ -373,6 +420,90 @@ mod tests {
             ["check".as_ref(), script.as_os_str()]
         );
         assert_eq!(checked(&elsewhere, &json!({})), ["check"]);
+    }
+
+    #[test]
+    fn a_games_own_languages_are_asked_of_steam_for_its_app_or_its_demos() {
+        let (_temp, root) = game();
+        let steam = root.join("steam");
+        fs::write(
+            steam.join("app_build.vdf"),
+            "\"AppBuild\" { \"AppID\" \"1000\" }",
+        )
+        .unwrap();
+        fs::create_dir_all(steam.join("demo")).unwrap();
+        let demo = steam.join("demo").join("app_build.vdf");
+        fs::write(demo, "\"AppBuild\" { \"AppID\" \"2000\" }").unwrap();
+        let args = |arguments: Value| {
+            planned(&[&root], false, Tool::Records, &arguments)
+                .ok()
+                .unwrap()
+                .args
+        };
+        assert_eq!(
+            args(json!({"kind": "languages"})),
+            ["languages", "--json", "1000"]
+        );
+        assert_eq!(
+            args(json!({"kind": "languages", "demo": true})),
+            ["languages", "--json", "2000"]
+        );
+        assert_eq!(
+            args(json!({"kind": "languages", "demo": true, "compare": true})),
+            ["languages", "--check", "--demo"]
+        );
+        assert_eq!(
+            args(json!({"kind": "languages", "compare": true})),
+            ["languages", "--check"]
+        );
+        assert_eq!(
+            args(json!({"kind": "achievements"})),
+            ["achievements", "--json"]
+        );
+    }
+
+    #[test]
+    fn languages_of_a_game_that_names_no_app_are_refused_with_what_to_do() {
+        let (_temp, root) = game();
+        let empty = tempfile::tempdir().unwrap();
+        let elsewhere = resolved(empty.path()).unwrap();
+        for (folder, said) in [
+            (&root, "names no app. Set its AppID"),
+            (
+                &elsewhere,
+                "holds no game. Give folder as the game's folder",
+            ),
+        ] {
+            let refused = planned(
+                &[folder],
+                false,
+                Tool::Records,
+                &json!({"kind": "languages"}),
+            )
+            .err()
+            .unwrap();
+            assert_eq!(refused.state, State::Refused);
+            assert!(refused.summary.contains(said), "{}", refused.summary);
+        }
+    }
+
+    #[test]
+    fn a_demo_and_a_version_reach_the_command_that_takes_them() {
+        let (_temp, root) = game();
+        let args = |tool, arguments: Value| {
+            planned(&[&root], false, tool, &arguments)
+                .ok()
+                .unwrap()
+                .args
+        };
+        assert_eq!(
+            args(Tool::Builds, json!({"demo": true})),
+            ["builds", "--demo", "--json"]
+        );
+        assert_eq!(
+            args(Tool::Check, json!({"version": "1.2.0"})),
+            ["check", "--for-upload", "--version=1.2.0"]
+        );
     }
 
     #[test]

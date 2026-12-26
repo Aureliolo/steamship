@@ -147,19 +147,19 @@ fn every_listed_tool_has_its_title_a_description_and_its_inputs() {
         (
             "check",
             "Check the build",
-            &["demo", "folder", "script", "scripts_only"],
+            &["demo", "folder", "script", "scripts_only", "version"],
             &[],
         ),
         (
             "builds",
             "Branches and builds",
-            &["app", "count", "folder"],
+            &["app", "count", "demo", "folder"],
             &[],
         ),
         (
             "records",
             "Achievements, leaderboards, languages",
-            &["app", "compare", "folder", "kind"],
+            &["app", "compare", "demo", "folder", "kind"],
             &["kind"],
         ),
         (
@@ -250,6 +250,10 @@ fn each_tool_says_what_it_reads_changes_and_takes() {
     let records = at(tool(listing, "records"), "/inputSchema");
     assert_eq!(*at(records, "/required"), json!(["kind"]));
     assert_eq!(*at(records, "/additionalProperties"), false);
+    assert_eq!(
+        at(tool(listing, "records"), "/outputSchema").get("additionalProperties"),
+        None
+    );
     assert_eq!(
         *at(records, "/properties/kind/enum"),
         json!(["achievements", "leaderboards", "languages"])
@@ -699,6 +703,31 @@ fn a_wrong_or_unknown_argument_is_refused_with_the_call_to_make_instead() {
             "records",
             json!({"kind": "languages", "app": 480_i32, "compare": true}),
             "records takes \"compare\" or \"app\", not both. Call records with one of them",
+        ),
+        (
+            "check",
+            json!({"script": "a.vdf", "version": "1"}),
+            "check takes \"script\" or \"version\", not both. Call check with one of them",
+        ),
+        (
+            "check",
+            json!({"scripts_only": true, "version": "1"}),
+            "check takes \"scripts_only\" or \"version\", not both. Call check with one of them",
+        ),
+        (
+            "builds",
+            json!({"demo": true, "app": 480_i32}),
+            "builds takes \"demo\" or \"app\", not both. Call builds with one of them",
+        ),
+        (
+            "records",
+            json!({"kind": "languages", "demo": true, "app": 480_i32}),
+            "records takes \"demo\" or \"app\", not both. Call records with one of them",
+        ),
+        (
+            "records",
+            json!({"kind": "achievements", "demo": true}),
+            "records takes \"demo\" only with kind \"languages\". Call records without \"demo\"",
         ),
         (
             "check",

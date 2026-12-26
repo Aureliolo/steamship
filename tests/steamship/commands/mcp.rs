@@ -1,11 +1,11 @@
-use std::fs;
+use std::fs::{self, File};
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use rmcp::model::{CallToolRequestParams, ProtocolVersion};
 use rmcp::service::{ClientLifecycleMode, serve_client_with_lifecycle};
@@ -24,7 +24,7 @@ use super::upload::{BUILDING, settled_inn, testing_live};
 use crate::shell;
 use crate::{
     BETAS, BUILDS, DESCRIBED, Session, UPDATED, at, faked, faked_with, project, pushed,
-    pushed_game, saved_login, set_up, web_api, web_api_variables, with_demo,
+    pushed_game, saved_login, set_up, steamship, web_api, web_api_variables, with_demo,
 };
 
 const PATIENCE: Duration = Duration::from_secs(45);
@@ -194,6 +194,17 @@ fn an_upload_of_an_unreleased_app_reaches_the_test_branch_and_never_asks_for_def
     assert!(text(&at(&first, "/next")).contains("run_wait"), "{first}");
     let second = client.begin("status", &json!({}));
     assert_eq!(at(&second, "/run"), at(&first, "/run"), "{second}");
+    assert_eq!(at(&second, "/state"), "refused", "{second}");
+    assert_eq!(
+        at(&second, "/summary"),
+        "Another run is still going: upload",
+        "{second}"
+    );
+    assert_eq!(
+        at(&second, "/next"),
+        "Call run_wait with run \"1\" until it ends, then call status again",
+        "{second}"
+    );
 
     let done = client.finish(first);
     assert_eq!(at(&done, "/state"), "done", "{done}");
@@ -374,7 +385,10 @@ fn content_outside_the_games_folder_is_refused_until_full_access() {
     let refused = client.call("dry_run", &dry_run);
     assert_eq!(at(&refused, "/state"), "refused", "{refused}");
     assert!(
-        text(&at(&refused, "/summary")).contains("is outside the game's folder"),
+        text(&at(&refused, "/summary")).contains(&format!(
+            "{}, and --inside uploads only what is inside it",
+            root.file_name().unwrap().to_str().unwrap()
+        )),
         "{refused}"
     );
     assert!(
@@ -447,6 +461,50 @@ fn a_build_command_finds_git_told_to_run_nothing_a_repository_names() {
             .unwrap()
             .trim(),
         "3 user.name safe.bareRepository explicit core.fsmonitor false 0"
+    );
+}
+
+#[test]
+fn a_server_that_starts_clears_old_build_logs() {
+    let home = faked();
+    let logs = home.path().join("mcp");
+    fs::create_dir_all(&logs).unwrap();
+    let old = logs.join("build-1-1.log");
+    let long_ago = SystemTime::now() - Duration::from_hours(8 * 24);
+    File::create(&old).unwrap().set_modified(long_ago).unwrap();
+    let new = logs.join("build-2-1.log");
+    drop(File::create(&new).unwrap());
+    let mut client = Client::start(home.path(), home.path(), &[], &[]);
+    let _log = client.close();
+    assert!(!old.exists());
+    assert!(new.exists());
+}
+
+#[test]
+fn a_switch_given_bare_is_true_and_a_folder_after_it_is_told_where_to_go() {
+    let (_temp, script) = project(true);
+    let home = faked();
+    let root = root_of(&script);
+    for (args, mode) in [
+        (&["--full-access"][..], "full access"),
+        (&["--allow-build"], "running build commands"),
+        (&["--full-access", "false"], "running no build command"),
+    ] {
+        let mut client = Client::start(&root, home.path(), args, &[]);
+        let status = client.call("status", &json!({}));
+        assert!(text(&status).contains(mode), "{args:?}: {status}");
+        let _log = client.close();
+    }
+    let (code, _, stderr) = steamship(&["mcp", "--full-access", "game"], None, &[]);
+    assert_eq!(code, Some(2_i32), "{stderr}");
+    assert!(
+        stderr.contains("a folder goes before the switches"),
+        "{stderr}"
+    );
+    let (_, help, _) = steamship(&["mcp", "--help"], None, &[]);
+    assert!(
+        help.contains("steamship mcp [FOLDER]... [OPTIONS]"),
+        "{help}"
     );
 }
 

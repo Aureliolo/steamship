@@ -582,6 +582,7 @@ pub enum Command {
     /// `--full-access true`, an upload goes to the game's test branch, not the default branch.
     /// Add it with `claude mcp add steamship -- steamship mcp`, or give any other app the command
     /// `steamship` with the arguments `mcp` and the game's folder.
+    #[command(override_usage = "steamship mcp [FOLDER]... [OPTIONS]")]
     Mcp(Mcp),
     /// Write starter build scripts for an app.
     ///
@@ -887,14 +888,36 @@ pub struct Mcp {
     #[arg(value_name = "FOLDER")]
     pub folders: Vec<PathBuf>,
     /// Let an upload run a game's build command.
-    #[arg(long, value_name = "true|false", default_value_t = false, action = ArgAction::Set)]
+    #[arg(
+        long,
+        value_name = "true|false",
+        num_args = 0..=1,
+        default_value_t = false,
+        default_missing_value = "true",
+        value_parser = switch,
+        action = ArgAction::Set
+    )]
     pub allow_build: bool,
     /// Lift every limit: any steamship command, any folder, and build commands.
-    #[arg(long, value_name = "true|false", default_value_t = false, action = ArgAction::Set)]
+    #[arg(
+        long,
+        value_name = "true|false",
+        num_args = 0..=1,
+        default_value_t = false,
+        default_missing_value = "true",
+        value_parser = switch,
+        action = ArgAction::Set
+    )]
     pub full_access: bool,
     /// How long a call waits before it answers with a running run.
     #[arg(long, value_name = "SECONDS", default_value_t = 45)]
     pub wait: u64,
+}
+
+fn switch(word: &str) -> Result<bool, &'static str> {
+    word.parse().map_err(
+        |_unparsed| "a folder goes before the switches. After one, give true, false or nothing",
+    )
 }
 
 /// The build `fetch` downloads, and where to.
