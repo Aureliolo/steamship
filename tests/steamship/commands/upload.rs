@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Child;
 #[cfg(unix)]
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 #[cfg(unix)]
 use std::sync::mpsc;
 use std::thread;
@@ -1353,6 +1354,9 @@ fn a_build_steam_kept_but_set_live_nowhere_is_said_to_be_there_and_found_with_a_
         assert!(keyed_err.contains(said), "{said:?} in {keyed_err}");
     }
     assert!(!keyed_err.contains("listed in Steamworks"), "{keyed_err}");
+    for without_git in ["this run's build", "no Git repository"] {
+        assert!(!stderr.contains(without_git), "{stderr}");
+    }
     let _branches = requests.recv_timeout(Duration::from_secs(10)).unwrap();
     let asked = requests.recv_timeout(Duration::from_secs(10)).unwrap();
     assert!(
@@ -1522,17 +1526,173 @@ fn upload_refuses_a_version_a_description_cannot_carry_and_exits_2() {
     );
 }
 
-#[test]
-fn upload_refuses_scripts_outside_a_repository_and_exits_2() {
-    let (_project, script) = project(false);
-    let home = tempfile::tempdir().unwrap();
-    let (code, _, stderr) = upload(&script, home.path(), &["--version", "1.0"], &[]);
-    assert_eq!(code, Some(2_i32));
+const NO_GIT: &str = "no Git repository holds the scripts, so the build is described by its \
+                      version and the time in UTC";
+
+const PREPARED: &str = "apps/1000/app_build.vdf";
+
+const THIS_RUN: &str = "THIS_RUN";
+
+fn build_line(stdout: &str) -> &str {
+    stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("  build     "))
+        .unwrap()
+}
+
+fn how_listed(description: &str) -> String {
+    format!(
+        "if this run's build reached Steam, steamship builds 1000 lists it as \"{description}\""
+    )
+}
+
+fn description_sent(prepared: &Path) -> String {
+    let document = vdf::parse(&fs::read_to_string(prepared).unwrap()).unwrap();
+    let app = document.block("AppBuild").unwrap();
+    app.text("Desc").unwrap().to_owned()
+}
+
+fn assert_version_and_time(description: &str) {
+    let time = description.strip_prefix("0.3.1 ").unwrap();
     assert!(
-        stderr
-            .trim_end()
-            .ends_with("which the build description names"),
+        time.len() == "2026-12-25T22:54:07Z".len() && time.contains('T') && time.ends_with('Z'),
+        "{description}"
+    );
+}
+
+struct Answer {
+    prepared: PathBuf,
+    said: &'static str,
+    filled: OnceLock<String>,
+}
+
+impl AsRef<[u8]> for Answer {
+    fn as_ref(&self) -> &[u8] {
+        self.filled
+            .get_or_init(|| {
+                if self.said.contains(THIS_RUN) {
+                    self.said
+                        .replace(THIS_RUN, &description_sent(&self.prepared))
+                } else {
+                    self.said.to_owned()
+                }
+            })
+            .as_bytes()
+    }
+}
+
+fn refused_without_git(listed: &'static str) -> (String, String) {
+    let home = faked_with(COMMIT_REFUSED);
+    let (_project, script) = project(false);
+    let answer = |said| Answer {
+        prepared: home.path().join(PREPARED),
+        said,
+        filled: OnceLock::new(),
+    };
+    let (host, _requests) = web_api(vec![("200 OK", answer(BETAS)), ("200 OK", answer(listed))]);
+    let (code, stdout, stderr) = upload(
+        &script,
+        home.path(),
+        &["--version", "0.3.1"],
+        &[("STEAMSHIP_WEB_API_KEY", KEY), (STAND_IN, &host)],
+    );
+    assert_eq!(code, Some(5_i32), "{stdout}{stderr}");
+    (build_line(&stdout).to_owned(), stderr)
+}
+
+#[test]
+fn an_upload_from_a_folder_with_no_git_describes_the_build_by_its_version_and_the_time() {
+    let home = faked_with(BUILT);
+    let (_project, script) = project(false);
+    let (code, stdout, stderr) = upload(&script, home.path(), &["--version", "0.3.1"], &[]);
+    assert_eq!(code, Some(0_i32), "{stdout}{stderr}");
+    let description = build_line(&stdout);
+    assert_version_and_time(description);
+    assert_eq!(description_sent(&home.path().join(PREPARED)), description);
+    assert!(stderr.contains(NO_GIT), "{stderr}");
+    assert!(
+        stdout.contains("app 1000: BuildID 4242, set live on testing"),
+        "{stdout}"
+    );
+    assert!(!stderr.contains("this run's build"), "{stderr}");
+}
+
+#[test]
+fn an_upload_from_a_folder_with_no_git_needs_no_git_installed() {
+    let home = faked_with(&BUILT.replacen(
+        "#!/bin/sh\n",
+        "#!/bin/sh\nPATH=\"/usr/bin:/bin:$PATH\"\n",
+        1,
+    ));
+    let (_project, script) = project(false);
+    let nowhere = tempfile::tempdir().unwrap();
+    let (code, stdout, stderr) = upload(
+        &script,
+        home.path(),
+        &["--version", "0.3.1"],
+        &[("PATH", nowhere.path().to_str().unwrap())],
+    );
+    assert_eq!(code, Some(0_i32), "{stdout}{stderr}");
+    assert_version_and_time(build_line(&stdout));
+}
+
+#[test]
+fn a_refused_commit_without_git_names_the_build_of_this_run_and_no_older_one_of_its_version() {
+    let (_, stderr) = refused_without_git(
+        r#"{"response": {"builds": {"4300": {"Description": "0.3.1 2020-01-01T00:00:00Z"}, "4242": {"Description": "THIS_RUN"}}}}"#,
+    );
+    assert!(
+        stderr.contains("app 1000: built as BuildID 4242, then steamcmd failed"),
         "{stderr}"
+    );
+    assert!(
+        !stderr.contains("4300") && !stderr.contains("this run's build"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_refused_commit_without_git_with_only_an_older_upload_listed_names_no_build_id() {
+    let (description, stderr) = refused_without_git(
+        r#"{"response": {"builds": {"4300": {"Description": "0.3.1 2020-01-01T00:00:00Z"}}}}"#,
+    );
+    assert!(stderr.contains(&how_listed(&description)), "{stderr}");
+    assert!(!stderr.contains("4300"), "{stderr}");
+}
+
+#[test]
+fn a_refused_commit_without_git_with_two_builds_of_this_runs_time_names_neither() {
+    let (description, stderr) = refused_without_git(
+        r#"{"response": {"builds": {"4300": {"Description": "THIS_RUN"}, "4242": {"Description": "THIS_RUN"}}}}"#,
+    );
+    assert!(stderr.contains(&how_listed(&description)), "{stderr}");
+    assert!(
+        !stderr.contains("4300") && !stderr.contains("4242"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_refused_commit_without_git_and_without_a_key_says_how_this_runs_build_is_listed() {
+    let home = faked_with(COMMIT_REFUSED);
+    let (_project, script) = project(false);
+    let (code, stdout, stderr) = upload(&script, home.path(), &["--version", "0.3.1"], &[]);
+    assert_eq!(code, Some(5_i32), "{stdout}{stderr}");
+    assert!(
+        stderr.contains(&how_listed(build_line(&stdout))),
+        "{stdout}{stderr}"
+    );
+}
+
+#[test]
+fn an_upload_without_git_that_gives_up_disconnected_says_how_its_build_would_be_listed() {
+    let home = faked_with(&disconnected_then_built(99));
+    let (_project, script) = project(false);
+    let (code, stdout, stderr) = upload(&script, home.path(), &["--version", "0.3.1"], &[]);
+    assert_eq!(code, Some(1_i32), "{stdout}{stderr}");
+    assert!(
+        stderr.contains(&how_listed(build_line(&stdout))),
+        "{stdout}{stderr}"
     );
 }
 
@@ -2425,7 +2585,7 @@ fn green_s_tip_is_refused_while_a_build_it_lacks_is_live() {
             testing_live(4242).to_owned(),
             r#"{"response": {"builds": {"4242": {"Description": "Uploaded by hand"}}}}"#.to_owned(),
         ),
-        "has a description steamship did not write, so it cannot be compared",
+        "has a description that names no commit, so it cannot be compared",
     );
     refused_for(
         asked(testing_live(4242).to_owned(), BUILDS.to_owned()),

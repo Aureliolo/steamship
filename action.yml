@@ -35,7 +35,7 @@ inputs:
     required: false
     default: ""
   version:
-    description: "upload only: the version being shipped, which with the commit becomes the build's description."
+    description: "upload only: the version being shipped, which with the commit, or without Git the time, becomes the build's description."
     required: false
     default: ""
   default:

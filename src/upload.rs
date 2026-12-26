@@ -48,9 +48,9 @@ fn at(path: &Path) -> impl FnOnce(io::Error) -> Error {
 
 /// # Errors
 /// When the version is empty, too long, or unusable in a script.
-pub fn description(version: &str, commit: &str) -> Result<String, Error> {
+pub fn description(version: &str, mark: &str) -> Result<String, Error> {
     shippable(version)?;
-    Ok(format!("{version} {commit}"))
+    Ok(format!("{version} {mark}"))
 }
 
 #[must_use]
@@ -96,8 +96,8 @@ pub fn unreleased(version: &str) -> bool {
 }
 
 /// # Errors
-/// When Git cannot give the commit.
-pub fn commit(path: &Path) -> Result<String, Error> {
+/// When Git cannot give the commit of scripts a repository holds.
+pub fn commit(path: &Path) -> Result<Option<String>, Error> {
     let folder = if path.is_dir() {
         path.to_path_buf()
     } else {
@@ -105,27 +105,46 @@ pub fn commit(path: &Path) -> Result<String, Error> {
             .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
     };
     let _: fs::Metadata = fs::metadata(&folder).map_err(at(&folder))?;
-    let output = run::output(
+    let refusal = match run::output(
         run::command("git")
             .args(["rev-parse", "--short=12", "HEAD"])
             .current_dir(&folder),
-    )
-    .map_err(|error| {
-            Error::Description(if error.kind() == io::ErrorKind::NotFound {
-                "Git is not installed, or not on the PATH, and the build description names the \
-                 commit the scripts are at. Install Git, or put it on the PATH"
-                    .to_owned()
-            } else {
-                format!("Git could not be run ({error}), and the build description names the commit the scripts are at")
-            })
-        })?;
-    if !output.status.success() {
-        return Err(Error::Description(format!(
+    ) {
+        Ok(output) if output.status.success() => {
+            return Ok(Some(
+                String::from_utf8_lossy(&output.stdout).trim().to_owned(),
+            ));
+        }
+        Ok(_) => format!(
             "{} is not in a Git repository with a commit, which the build description names",
             folder.display()
-        )));
+        ),
+        Err(error) => git_did_not_run(&error),
+    };
+    if in_repository(&folder).map_err(at(&folder))? {
+        Err(Error::Description(refusal))
+    } else {
+        Ok(None)
     }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+fn git_did_not_run(error: &io::Error) -> String {
+    if error.kind() == io::ErrorKind::NotFound {
+        "Git is not installed, or not on the PATH, and the build description names the \
+         commit the scripts are at. Install Git, or put it on the PATH"
+            .to_owned()
+    } else {
+        format!(
+            "Git could not be run ({error}), and the build description names the commit the \
+             scripts are at"
+        )
+    }
+}
+
+fn in_repository(folder: &Path) -> io::Result<bool> {
+    Ok(fs::canonicalize(folder)?
+        .ancestors()
+        .any(|above| above.join(".git").try_exists().unwrap_or(true)))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -449,6 +468,15 @@ pub fn uploaded_as(builds: &[webapi::Build], description: &str) -> Option<u64> {
 }
 
 #[must_use]
+pub fn only_uploaded_as(builds: &[webapi::Build], description: &str) -> Option<u64> {
+    let mut matching = builds
+        .iter()
+        .filter(|build| build.description == description);
+    let first = matching.next()?;
+    matching.next().is_none().then_some(first.build_id)
+}
+
+#[must_use]
 pub fn live_build<'found>(
     branches: &[webapi::Branch],
     builds: &'found [webapi::Build],
@@ -638,6 +666,17 @@ mod tests {
         assert_eq!(
             description("1.4.0", "abc123def456").unwrap(),
             "1.4.0 abc123def456"
+        );
+    }
+
+    #[test]
+    fn only_a_missing_git_is_called_not_installed() {
+        let missing = git_did_not_run(&io::ErrorKind::NotFound.into());
+        assert!(missing.starts_with("Git is not installed"), "{missing}");
+        let refused = git_did_not_run(&io::Error::other("access is denied"));
+        assert!(
+            refused.starts_with("Git could not be run (access is denied)"),
+            "{refused}"
         );
     }
 
@@ -1235,6 +1274,7 @@ mod tests {
             ("0.1.0 0123456789abcdef0123456789abcdef012345678", None),
             ("0.1.0 A1B2C3D4E5F6", None),
             ("0.1.0 a1b2c3d4g5f6", None),
+            ("0.3.1 2026-12-25T22:54:07Z", None),
             (" a1b2c3d4e5f6", None),
             ("Public default branch", None),
         ] {

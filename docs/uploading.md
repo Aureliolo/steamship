@@ -7,8 +7,8 @@ If not, [`init`](#starting-scripts) writes them.
 ## Your first upload
 
 For an app with no build on Steam yet. The example is a Windows game, app 480 with depot 481, with
-its build in `build/windows`. Install [steamship](install.md) and
-[Git](https://git-scm.com/downloads), and run the commands in the folder that holds `build`.
+its build in `build/windows`. Install [steamship](install.md), and run the commands in the folder
+that holds `build`.
 
 1. In Steamworks, set up what [Before you start](#before-you-start) lists. Note the app ID and the
    depot ID.
@@ -20,14 +20,7 @@ its build in `build/windows`. Install [steamship](install.md) and
    steamship init 480 --depot 481=build/windows
    ```
 
-3. If the folder is not in a Git repository with a commit, make one. It can be empty:
-
-   ```sh
-   git init
-   git commit --allow-empty -m "first upload"
-   ```
-
-4. Log in with a Steam account that may upload the app ([the build account](#the-build-account)).
+3. Log in with a Steam account that may upload the app ([the build account](#the-build-account)).
    When it asks for the publisher [Web API key](#the-web-api-key), paste it. steamship needs the
    key to see that the app is new.
 
@@ -35,14 +28,14 @@ its build in `build/windows`. Install [steamship](install.md) and
    steamship login
    ```
 
-5. Check the scripts and the build. `check` says the script's branch, `testing` as `init` writes
+4. Check the scripts and the build. `check` says the script's branch, `testing` as `init` writes
    it here, is not on Steam yet. That is expected.
 
    ```sh
    steamship check steam/app_build.vdf
    ```
 
-6. Upload. `--default` sets the build live on the
+5. Upload. `--default` sets the build live on the
    [default branch](#the-default-branch). The run exits 0 and prints a `steamship promote` command
    for `testing`.
 
@@ -50,9 +43,9 @@ its build in `build/windows`. Install [steamship](install.md) and
    steamship upload steam/app_build.vdf --version 0.1.0 --default
    ```
 
-7. In Steamworks under SteamPipe, Builds, create the branch `testing`. Then run the `promote`
+6. In Steamworks under SteamPipe, Builds, create the branch `testing`. Then run the `promote`
    command the upload printed.
-8. See the build live on `testing`:
+7. See the build live on `testing`:
 
    ```sh
    steamship builds 480
@@ -62,15 +55,15 @@ To play it, open the game's Properties in Steam, choose the branch under Game Ve
 let Steam update.
 
 A script of your own may set another branch live: use its name for `testing`. With no `SetLive`,
-you are done after step 6.
+you are done after step 5.
 
 ## Before you start
 
 - A depot for each system you ship, made in Steamworks under SteamPipe, Depots, and published.
 - A launch option naming your game's program, under Installation, General Installation, and
   published.
-- Git, and a commit in the repository that holds the scripts. The build's description names it, so
-  without one an upload exits 2.
+- When a Git repository holds the scripts, Git and a commit in it. The build's description names
+  the commit, so without one an upload exits 2. Scripts in no repository need no Git.
 - For a Workshop item, **Enable ISteamUGC for file transfer** ticked in the app's Workshop
   configuration, and published.
 
@@ -251,6 +244,11 @@ only a pushed commit, built and checked first. [Shipping a game](games.md) has t
 
 The build's description is the version and the Git commit the app script's own repository is at.
 That holds whatever folder steamship runs in. A script in a worktree names that worktree's commit.
+
+Scripts in no Git repository, as with Perforce, Unity Version Control or no version control, are
+described by the version and the time of the upload in UTC, such as
+`1.4.0 2026-12-25T22:54:07Z`. When a commit is refused or a connection is lost, and no BuildID
+is known, the run says which description `steamship builds` lists the build under.
 
 Build output (logs, manifests, the chunk cache) goes to `apps/<app>` in
 [steamship's home](install.md#the-home-folder), never into your content. It is kept between runs

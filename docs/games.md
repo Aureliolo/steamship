@@ -161,7 +161,7 @@ The upload of such a commit is refused when Steam cannot show this, as with:
 
 - no Web API key
 - nothing live on the default branch, while Steam lists no branches
-- a live build older than the last 20, or with a description steamship did not write
+- a live build older than the last 20, or with a description that names no commit
 - a live build made from a commit outside the commit's history
 
 Upload once your tests have moved `green` to the default branch's tip. A game out on Steam needs

@@ -57,9 +57,9 @@ steamship upload steam/app_build.vdf --version 1.4.0
 
 `steam/app_build.vdf` and its depot scripts are Valve's own format. If you already upload with
 steamcmd, you already have them. If not, `steamship init <app ID> --depot <depot ID>=<build folder>`
-writes them, as [Starting scripts](docs/uploading.md#starting-scripts) shows. The scripts have to be
-in a Git repository with a commit, which the build's description names. `--dry-run` computes the
-whole build with Valve's tool and uploads nothing.
+writes them, as [Starting scripts](docs/uploading.md#starting-scripts) shows. The build's description
+names the version and the Git commit the scripts are at, or without Git the time of the upload.
+`--dry-run` computes the whole build with Valve's tool and uploads nothing.
 
 `steamship ci` sets up the same upload from GitHub Actions.
 

@@ -6,7 +6,7 @@ use std::io;
 use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use steamship::account::Account;
 use steamship::cli::{self, FAILED, LIMITED, REFUSED, UNFINISHED};
@@ -17,8 +17,8 @@ use steamship::project::{self, Project};
 use steamship::redact::{self, Redactor};
 use steamship::show::{self, Hint, Spinner};
 use steamship::{
-    branch, builds, check, ci, download, dump, green, keychain, ledger, redist, release, run,
-    scripts, settings, steamcmd, upload, webapi,
+    branch, builds, calendar, check, ci, download, dump, green, keychain, ledger, redist, release,
+    run, scripts, settings, steamcmd, upload, webapi,
 };
 
 use super::branch::try_branch;
@@ -484,9 +484,9 @@ fn in_history(
             None => format!(
                 "{live} is not among the last 20 builds Steam listed, so it cannot be compared"
             ),
-            Some(None) => format!(
-                "{live} has a description steamship did not write, so it cannot be compared"
-            ),
+            Some(None) => {
+                format!("{live} has a description that names no commit, so it cannot be compared")
+            }
             Some(Some((_, commit))) => match green::in_history(&game.root, commit) {
                 Ok(true) => {
                     compared.push(on);
@@ -645,10 +645,7 @@ fn try_upload(request: &Upload<'_>) -> Result<(ExitCode, Option<String>), ExitCo
     let (packed, account) = run_as(request.account)?;
     let (found, branch) = checked(request.script, false, request.content_root)?;
     let needing = needs_redistributable(&found)?;
-    let description = upload::commit(request.script)
-        .and_then(|commit| upload::description(request.version, &commit))
-        .map_err(|error| fail(&error, REFUSED))?;
-    show::field("build", &description);
+    let (description, from_git) = described(request.script, request.version)?;
     let (held, home, manifest) = ready()?;
     restore(packed.as_ref(), &home)?;
     let prepared = prepared_copy(request, &home, &description, branch)?;
@@ -684,6 +681,7 @@ fn try_upload(request: &Upload<'_>) -> Result<(ExitCode, Option<String>), ExitCo
         info,
         log,
         written,
+        dropped,
         ..
     } = match build_retrying(&steam, (doing, again)) {
         Ok(ran) => ran,
@@ -700,7 +698,7 @@ fn try_upload(request: &Upload<'_>) -> Result<(ExitCode, Option<String>), ExitCo
         info.as_deref().map(|info| (info, redactor.is_some())),
         (prepared.app_id, spinner, doing),
     );
-    let outcome = found_on_steam(outcome, &prepared, &description);
+    let outcome = found_on_steam(outcome, &prepared, &description, from_git);
     let reporting = Reporting {
         spinner,
         took: &took,
@@ -714,6 +712,9 @@ fn try_upload(request: &Upload<'_>) -> Result<(ExitCode, Option<String>), ExitCo
         no_default: request.kept.is_some(),
     };
     let reported = report(&outcome, reporting);
+    if !from_git && !request.preview {
+        say_how_listed(&outcome, dropped, prepared.app_id, &description);
+    }
     record_live(&home, &prepared, (&outcome, reported.live), request.shipped);
     if let Some((api, from)) = default {
         offer_to_keep(&home, &api, from);
@@ -734,6 +735,43 @@ fn try_upload(request: &Upload<'_>) -> Result<(ExitCode, Option<String>), ExitCo
     }
     after.map_err(|(stopped, _)| stopped)?;
     Ok((reported.code, prepared.held_back))
+}
+
+fn described(script: &Path, version: &str) -> Result<(String, bool), ExitCode> {
+    let commit = upload::commit(script).map_err(|error| fail(&error, REFUSED))?;
+    let from_git = commit.is_some();
+    let description = upload::description(version, &commit.unwrap_or_else(now))
+        .map_err(|error| fail(&error, REFUSED))?;
+    show::field("build", &description);
+    if !from_git {
+        show::note(
+            "no Git repository holds the scripts, so the build is described by its version and \
+             the time in UTC",
+        );
+    }
+    Ok((description, from_git))
+}
+
+fn now() -> String {
+    let since = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    calendar::timestamp(since.as_secs())
+}
+
+fn say_how_listed(outcome: &upload::Outcome, dropped: bool, app: u32, description: &str) {
+    let upload::Outcome::Failed(reasons) = outcome else {
+        return;
+    };
+    let refused = reasons
+        .iter()
+        .any(|reason| reason.starts_with("Failed to commit build"));
+    if dropped || refused {
+        show::note(&format!(
+            "if this run's build reached Steam, steamship builds {app} lists it as \
+             \"{description}\""
+        ));
+    }
 }
 
 type Checked = Result<(), (ExitCode, String)>;
@@ -1011,6 +1049,7 @@ struct Ran {
     info: Option<String>,
     log: String,
     written: bool,
+    dropped: bool,
 }
 
 struct Halt {
@@ -1027,7 +1066,12 @@ fn build_retrying(steam: &Steam<'_>, (doing, again): (&str, &str)) -> Result<Ran
     })?;
     let info = ran.info.take();
     let mut tries = upload::Tries::default();
+    let mut dropped = false;
     while let Some(retry) = ran.retry.take() {
+        dropped |= matches!(
+            retry,
+            upload::Retry::NoConnection | upload::Retry::Disconnected
+        );
         let next = tries.next(&retry);
         match retry {
             upload::Retry::Unserved(unserved) => {
@@ -1088,6 +1132,7 @@ fn build_retrying(steam: &Steam<'_>, (doing, again): (&str, &str)) -> Result<Ran
         })?;
     }
     ran.info = info;
+    ran.dropped = dropped;
     Ok(ran)
 }
 
@@ -1157,6 +1202,7 @@ fn build(steam: &Steam<'_>, doing: &str, info_of: Option<u32>) -> Result<Ran, (E
         info,
         log: line,
         written,
+        dropped: false,
     })
 }
 
@@ -1258,6 +1304,7 @@ fn found_on_steam(
     outcome: upload::Outcome,
     prepared: &upload::Prepared,
     description: &str,
+    from_git: bool,
 ) -> upload::Outcome {
     let upload::Outcome::Failed(reasons) = &outcome else {
         return outcome;
@@ -1268,10 +1315,13 @@ fn found_on_steam(
     let Ok(Some(api)) = key_at_hand() else {
         return outcome;
     };
-    let found = api
-        .builds(prepared.app_id, 10)
-        .ok()
-        .and_then(|builds| upload::uploaded_as(&builds, description));
+    let found = api.builds(prepared.app_id, 10).ok().and_then(|builds| {
+        if from_git {
+            upload::uploaded_as(&builds, description)
+        } else {
+            upload::only_uploaded_as(&builds, description)
+        }
+    });
     let Some(build_id) = found else {
         return outcome;
     };
