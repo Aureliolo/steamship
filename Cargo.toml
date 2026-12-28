@@ -185,6 +185,8 @@ shadow_reuse = "allow"
 # A module's error type is called Error, as io::Error is, since module_name_repetitions refuses
 # the other name.
 error_impl_error = "allow"
+# must_use_candidate asks for the attribute on every such function, and a reason would repeat its name.
+must_use_without_reason = "allow"
 # cargo-deny's bans check owns duplicate versions, each exception named with its exact version.
 multiple_crate_versions = "allow"
 
