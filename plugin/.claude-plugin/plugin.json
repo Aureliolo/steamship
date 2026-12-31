@@ -10,5 +10,6 @@
   "privacyPolicyUrl": "https://aureliolo.github.io/steamship/privacy.html",
   "repository": "https://github.com/Aureliolo/steamship",
   "license": "MIT OR Apache-2.0",
+  "icon": "./icon.png",
   "keywords": ["steam", "steamworks", "steamcmd", "game-builds", "upload"]
 }
