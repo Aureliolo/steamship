@@ -499,6 +499,84 @@ fn a_check_of_a_games_scripts_alone_by_folder_needs_no_build_and_no_web_api_key(
     assert!(!text(&done).contains("steamship builds"), "{done}");
 }
 
+fn many_achievements(count: usize, description: &str) -> (String, String) {
+    let icon = |number: usize, state: u8| {
+        format!(
+            "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/480/{number:039}{state}.jpg"
+        )
+    };
+    let achievements: Vec<Value> = (0..count)
+        .map(|number| {
+            json!({
+                "name": format!("ACH_VOYAGE_{number:03}"),
+                "displayName": format!("Voyage number {number:03}"),
+                "description": description,
+                "hidden": 0_i32,
+                "icon": icon(number, 1),
+                "icongray": icon(number, 0),
+            })
+        })
+        .collect();
+    let shares: Vec<Value> = (0..count)
+        .map(|number| json!({"name": format!("ACH_VOYAGE_{number:03}"), "percent": "12.3"}))
+        .collect();
+    (
+        json!({"game": {"availableGameStats": {"achievements": achievements}}}).to_string(),
+        json!({"achievementpercentages": {"achievements": shares}}).to_string(),
+    )
+}
+
+fn records_of_achievements(count: usize, description: &str) -> Value {
+    let (schema, shares) = many_achievements(count, description);
+    let (host, _requests) = web_api(vec![("200 OK", schema), ("200 OK", shares)]);
+    let (_temp, script) = project(true);
+    let home = faked();
+    let variables = web_api_variables(&host);
+    let mut client = Client::start(
+        &root_of(&script),
+        home.path(),
+        &["--wait", "20"],
+        &variables,
+    );
+    client.call("records", &json!({"kind": "achievements", "app": 480}))
+}
+
+#[test]
+fn every_one_of_a_hundred_achievements_is_in_what_records_answers() {
+    let description = "Sail to the far shore and back without losing a single crate of the cargo, \
+                       in one voyage and before the winter storms close the harbour.";
+    let answer = records_of_achievements(100, description);
+    assert_eq!(at(&answer, "/state"), "done", "{answer}");
+    let held = at(&answer, "/data/achievements");
+    assert_eq!(held.as_array().map(Vec::len), Some(100), "{answer}");
+    assert_eq!(
+        at(&answer, "/data/achievements/99"),
+        json!({
+            "api_name": "ACH_VOYAGE_099",
+            "name": "Voyage number 099",
+            "description": description,
+            "hidden": false,
+            "percent": 12.3_f64,
+        }),
+        "{answer}"
+    );
+    let report = text(&at(&answer, "/report"));
+    assert!(!report.contains("ACH_VOYAGE_"), "{report}");
+    assert!(report.contains("100 achievements on Steam"), "{report}");
+    assert!(report.contains("leaves out the icons"), "{report}");
+}
+
+#[test]
+fn records_of_more_achievements_than_fit_says_how_many_there_are_and_what_to_call() {
+    let answer = records_of_achievements(500, "Sail to the far shore.");
+    assert_eq!(at(&answer, "/state"), "done", "{answer}");
+    assert_eq!(at(&answer, "/data"), Value::Null, "{answer}");
+    let report = text(&at(&answer, "/report"));
+    assert!(report.contains("achievements: 500"), "{report}");
+    assert!(report.contains("compare true"), "{report}");
+    assert!(report.contains("ACH_VOYAGE_499"), "{report}");
+}
+
 #[test]
 fn a_build_command_is_refused_with_the_command_and_the_setting_that_allows_it() {
     let toml = format!("{BUILDING}[demo]\nbuild = [\"git\", \"help\"]\n");
