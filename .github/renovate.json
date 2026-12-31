@@ -81,6 +81,17 @@
   },
   "customManagers": [
     {
+      "description": "The npm release the Claude plugin starts. Renovate's npm manager raises package.json and its lock file, and this raises the two other places in the same pull request.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^plugin/\\.mcp\\.json$/", "/^plugin/\\.claude-plugin/plugin\\.json$/"],
+      "matchStrings": [
+        "@aureliolo/steamship@(?<currentValue>\\d+\\.\\d+\\.\\d+)",
+        "\"version\": \"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "depNameTemplate": "@aureliolo/steamship",
+      "datasourceTemplate": "npm"
+    },
+    {
       "description": "Rust: the toolchain CI and developers build with, the rust-version the crate declares, which is the same version on purpose, and the README's badge naming it.",
       "customType": "regex",
       "managerFilePatterns": ["/^rust-toolchain\\.toml$/", "/^Cargo\\.toml$/", "/^README\\.md$/"],

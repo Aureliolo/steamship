@@ -44,6 +44,19 @@ With npx, the command is `claude mcp add steamship -- npx -y @aureliolo/steamshi
 steamship uses Claude Code's project folder, if that folder holds the game itself. Add
 `--scope user` before `steamship` to have it in every project. `/mcp` shows whether it is connected.
 
+### Claude Code plugin
+
+The plugin starts steamship with npx, so it needs Node.js 18 or later and no install:
+
+```sh
+claude plugin marketplace add Aureliolo/steamship
+claude plugin install steamship@aureliolo-tools
+```
+
+Use it or the command above, not both. It takes no folder or options: it uses Claude Code's project
+folder, with the [limits](#the-limits) on. `claude plugin uninstall steamship@aureliolo-tools`
+removes it.
+
 ### Claude Desktop
 
 On Windows and macOS, install the extension:

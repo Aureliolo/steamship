@@ -11,6 +11,7 @@ it into `target/site`. Each release publishes it from its tag through
 | `games.md`     | `games.html`                    |
 | `ci.md`        | `ci.html`                       |
 | `mcp.md`       | `mcp.html`                      |
+| `privacy.md`   | `privacy.html`                  |
 | `theme/`       | the template, stylesheet, icon  |
 
 `docs-site/` makes the front page and the command reference, which have no file here. It makes

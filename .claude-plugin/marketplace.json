@@ -1,0 +1,12 @@
+{
+  "name": "aureliolo-tools",
+  "description": "Plugins by Aureliolo.",
+  "owner": { "name": "Aureliolo", "url": "https://github.com/Aureliolo" },
+  "plugins": [
+    {
+      "name": "steamship",
+      "source": "./plugin",
+      "description": "Checks a Steam game's build and uploads it to Steamworks with Valve's steamcmd."
+    }
+  ]
+}

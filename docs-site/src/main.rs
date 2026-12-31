@@ -34,7 +34,7 @@ struct Page {
     summary: &'static str,
 }
 
-const PAGES: [Page; 7] = [
+const PAGES: [Page; 8] = [
     Page {
         source: Source::Home,
         name: "index",
@@ -77,6 +77,13 @@ const PAGES: [Page; 7] = [
         title: "AI apps",
         nav: "AI apps",
         summary: "Letting an AI app check and upload a game, and what it may do.",
+    },
+    Page {
+        source: Source::File("privacy.md"),
+        name: "privacy",
+        title: "Privacy",
+        nav: "Privacy",
+        summary: "What steamship keeps, where and for how long, and who it connects to.",
     },
     Page {
         source: Source::Commands,
