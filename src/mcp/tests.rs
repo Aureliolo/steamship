@@ -281,6 +281,15 @@ fn each_tool_says_what_it_reads_changes_and_takes() {
 }
 
 #[test]
+fn the_command_tool_says_it_can_publish_a_build_and_delete_things() {
+    let listing = &listed_by_each_revision(true).remove(0);
+    let said = at(tool(listing, "command"), "/description")
+        .as_str()
+        .unwrap();
+    assert!(said.contains("publish a build and delete things"), "{said}");
+}
+
+#[test]
 fn the_tool_list_stays_under_9000_characters() {
     for full_access in [false, true] {
         for listing in listed_by_each_revision(full_access) {

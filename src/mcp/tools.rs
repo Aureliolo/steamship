@@ -251,8 +251,8 @@ impl Tool {
             Self::Command => Spec {
                 name: "command",
                 title: "Run any steamship command",
-                description: "Runs steamship with these arguments, never a shell. Does all the \
-                    command line does except login, mcp and completions.",
+                description: "Runs any steamship command but login, mcp and completions, never \
+                    a shell. Can publish a build and delete things.",
                 inputs: &[ARGS, RUN_IN],
                 needed: &["args"],
                 hints: CHANGES,
