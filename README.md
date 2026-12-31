@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/Aureliolo/steamship/actions/workflows/ci.yml/badge.svg)](https://github.com/Aureliolo/steamship/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/steamship?style=flat)](https://crates.io/crates/steamship)
+[![steamship MCP server](https://glama.ai/mcp/servers/Aureliolo/steamship/badges/score.svg)](https://glama.ai/mcp/servers/Aureliolo/steamship)
 [![Latest release](https://img.shields.io/github/v/release/Aureliolo/steamship?style=flat)](https://github.com/Aureliolo/steamship/releases/latest)
 [![Cargo downloads](https://img.shields.io/crates/d/steamship?style=flat&label=cargo%20downloads)](https://crates.io/crates/steamship)
 [![Docs](https://img.shields.io/badge/docs-aureliolo.github.io-0e7490?style=flat)](https://aureliolo.github.io/steamship/)
