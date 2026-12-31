@@ -2,7 +2,7 @@
   "mcpServers": {
     "steamship": {
       "command": "npx",
-      "args": ["-y", "@aureliolo/steamship@1.5.0", "mcp"]
+      "args": ["-y", "@aureliolo/steamship@1.5.1", "mcp"]
     }
   }
 }

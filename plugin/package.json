@@ -2,6 +2,6 @@
   "name": "steamship-plugin",
   "private": true,
   "dependencies": {
-    "@aureliolo/steamship": "1.5.0"
+    "@aureliolo/steamship": "1.5.1"
   }
 }

@@ -1,7 +1,7 @@
 {
   "name": "steamship",
   "displayName": "steamship",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Checks a Steam game's build and uploads it to Steamworks with Valve's steamcmd, from an AI app.",
   "author": { "name": "Aureliolo", "url": "https://github.com/Aureliolo" },
   "homepage": "https://aureliolo.github.io/steamship/",
