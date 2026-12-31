@@ -26,6 +26,9 @@ const RECORDS_MOST: usize = 40_000;
 const LINE_MOST: usize = 500;
 const OUTSIDE: &str = "and --inside uploads only what is inside it";
 const KEY_LOGIN: &str = "steamship login --web-api-key-only";
+const FIRST_BUILD_BY_PERSON: &str = " While the app is unreleased, the person can set its first \
+                                     build live by running steamship upload in the game's folder \
+                                     in a terminal.";
 
 pub(crate) fn run(
     program: &Path,
@@ -148,10 +151,7 @@ fn outcome(job: &Job, code: Option<i32>, mut said: Vec<String>, printed: &str) -
     said.retain(|line| !line.is_empty());
     if job.tool != Tool::Command {
         for line in &mut said {
-            *line = for_a_tool(line, job.tool.name());
-            if !job.full_access {
-                *line = line.replace(BY_DEFAULT, "").replace(FIRST_BUILD, "");
-            }
+            *line = for_a_tool(line, job);
         }
     }
     let mut data = printed
@@ -300,7 +300,14 @@ fn held(data: &Map<String, Value>) -> String {
     }
 }
 
-fn for_a_tool(line: &str, tool: &str) -> String {
+fn for_a_tool(line: &str, job: &Job) -> String {
+    let tool = job.tool.name();
+    let line = if job.full_access {
+        line.to_owned()
+    } else {
+        line.replace(BY_DEFAULT, "")
+            .replace(FIRST_BUILD, FIRST_BUILD_BY_PERSON)
+    };
     line.replace(BY_SCRIPT, &format!(", then call {tool} again"))
         .replace(
             NAME_AN_ACCOUNT,

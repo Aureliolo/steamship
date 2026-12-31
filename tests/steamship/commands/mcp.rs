@@ -525,7 +525,7 @@ fn only_full_access_is_told_that_an_upload_with_default_sets_the_default_branch_
 }
 
 #[test]
-fn only_full_access_is_told_how_an_upload_gives_an_unbuilt_app_its_first_default_build() {
+fn without_full_access_an_unbuilt_apps_first_build_is_left_to_the_person_at_a_terminal() {
     let held = r#"{"applist": {"apps": {"app": [
         {"appid": 1000, "app_type": "game", "app_name": "Spacewar"}
     ]}}}"#;
@@ -548,6 +548,10 @@ fn only_full_access_is_told_how_an_upload_gives_an_unbuilt_app_its_first_default
             told,
             "{said}"
         );
+        let left_to_the_person = "While the app is unreleased, the person can set its first build \
+                                  live by running steamship upload in the game's folder in a \
+                                  terminal.";
+        assert_eq!(said.contains(left_to_the_person), !told, "{said}");
     }
 }
 
