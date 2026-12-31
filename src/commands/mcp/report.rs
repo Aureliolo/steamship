@@ -168,8 +168,18 @@ fn outcome(job: &Job, code: Option<i32>, mut said: Vec<String>, printed: &str) -
         .iter()
         .find(|line| line.trim_start().starts_with('\u{2717}'))
         .or_else(|| said.iter().find(|line| line.contains('\u{2717}')));
+    let faults = said
+        .iter()
+        .filter(|line| line.trim_start().starts_with('\u{2717}'))
+        .count();
     let summary = match (state, failure) {
         (State::Done, _) => done(job, data.as_ref()),
+        (State::Refused, Some(line)) if faults > 1 => {
+            format!(
+                "{faults} faults, the first: {}",
+                line.replace('\u{2717}', "").trim()
+            )
+        }
         (_, Some(line)) => line.replace('\u{2717}', "").trim().to_owned(),
         (_, None) => said.last().map_or_else(
             || format!("{} failed", job.tool.name()),
@@ -631,6 +641,21 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn a_refusal_for_several_faults_says_how_many_and_names_the_first() {
+        let ran = |code, said: &[&str]| {
+            outcome(&job(Tool::Check, false), Some(code), lines(said), "").summary
+        };
+        let two = [
+            "  branch    \u{2717} not on Steam",
+            "  \u{2717} refused: first",
+            "  \u{2717} refused: second",
+        ];
+        assert_eq!(ran(2_i32, &two), "2 faults, the first: refused: first");
+        assert_eq!(ran(2_i32, &two[..2]), "refused: first");
+        assert_eq!(ran(1_i32, &two), "refused: first");
     }
 
     #[test]

@@ -244,7 +244,8 @@ It keeps:
 - steamship's own rules, the same as in a terminal. It sets the default branch live, and deletes
   leaderboards, only while the app is unreleased.
 - One run at a time. A call sent during a run waits for its turn and then runs. If it has waited as
-  long as `--wait` allows, it is refused and never runs.
+  long as `--wait` allows, it is refused and never runs. Once a run has gone on that long, a new
+  call is refused at once.
 - `upload` and `dry_run` write build output to the log file. A build run through
   `command` prints to the assistant.
 

@@ -202,7 +202,8 @@ fn an_upload_of_an_unreleased_app_reaches_the_test_branch_and_never_asks_for_def
     );
     assert_eq!(
         at(&second, "/next"),
-        "Call run_wait with run \"1\" until it ends, then call status again",
+        "Call run_wait with run \"1\" until it ends, then call status again. run_cancel stops it \
+         instead",
         "{second}"
     );
 
@@ -855,7 +856,8 @@ fn a_call_that_waited_too_long_for_its_turn_is_refused_and_never_runs() {
     assert_eq!(at(&late, "/state"), "refused", "{late}");
     assert_eq!(
         at(&late, "/next"),
-        "Call run_wait with run \"1\" until it ends, then call upload again",
+        "Call run_wait with run \"1\" until it ends, then call upload again. run_cancel stops it \
+         instead",
         "{late}"
     );
     drop(File::create(&gate).unwrap());
@@ -863,6 +865,28 @@ fn a_call_that_waited_too_long_for_its_turn_is_refused_and_never_runs() {
     assert_eq!(at(&done, "/state"), "done", "{done}");
     let after = client.call("status", &json!({}));
     assert_eq!(at(&after, "/run"), "2", "{after}");
+}
+
+#[test]
+fn a_call_sent_once_a_run_has_gone_on_past_the_wait_is_refused_at_once() {
+    let marks = tempfile::tempdir().unwrap();
+    let gate = marks.path().join("go");
+    let (_temp, root, home) = settled_inn(&building(&waiting_for(&gate)));
+    let args = ["--allow-build", "true", "--wait", "4"];
+    let quiet = [("STEAMSHIP_NO_UPDATE_CHECK", "1")];
+    let mut client = Client::start(&root, home.path(), &args, &quiet);
+
+    let first = client.begin("dry_run", &json!({}));
+    assert_eq!(at(&first, "/state"), "running", "{first}");
+    thread::sleep(Duration::from_millis(500));
+    let asked = Instant::now();
+    let late = client.begin("status", &json!({}));
+    assert!(asked.elapsed() < Duration::from_secs(2), "{late}");
+    assert_eq!(at(&late, "/state"), "refused", "{late}");
+    assert_eq!(at(&late, "/run"), "1", "{late}");
+    drop(File::create(&gate).unwrap());
+    let done = client.finish(first);
+    assert_eq!(at(&done, "/state"), "done", "{done}");
 }
 
 #[test]
