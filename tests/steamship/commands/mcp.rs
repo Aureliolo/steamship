@@ -748,3 +748,113 @@ fn the_official_client_lists_the_tools_and_calls_one_in_both_eras() {
         runtime.block_on(async { timeout(PATIENCE, talk).await.unwrap() });
     }
 }
+
+fn waiting_for(gate: &Path) -> String {
+    format!(
+        "i=0; while [ ! -f '{}' ] && [ $i -lt 600 ]; do sleep 0.2; i=$((i+1)); done; \
+         git config --file export/game.txt game.built now",
+        gate.to_str().unwrap().replace('\\', "/")
+    )
+}
+
+fn outcome_of(client: &mut Client, id: u64) -> Value {
+    at(&client.reply(id), "/result/structuredContent")
+}
+
+fn cancel(client: &mut Client, id: u64) {
+    client.tell(&json!({
+        "jsonrpc": "2.0",
+        "method": "notifications/cancelled",
+        "params": {"requestId": id},
+    }));
+}
+
+#[test]
+fn calls_sent_during_a_run_wait_their_turn_and_answer_with_their_own_results() {
+    let marks = tempfile::tempdir().unwrap();
+    let gate = marks.path().join("go");
+    let (_temp, root, home) = settled_inn(&building(&waiting_for(&gate)));
+    let (_other, other_script) = project(true);
+    let args = ["--allow-build", "true", "--wait", "100"];
+    let quiet = [("STEAMSHIP_NO_UPDATE_CHECK", "1")];
+    let mut client = Client::start(&root, home.path(), &args, &quiet);
+
+    let first = client.send("dry_run", &json!({}));
+    let second = client.send("status", &json!({}));
+    let outside = client.send("check", &json!({"folder": root_of(&other_script)}));
+    let dropped = client.send("status", &json!({}));
+    let third = client.send("check", &json!({"scripts_only": true}));
+    let unknown = client.send("run_wait", &json!({"run": "7"}));
+    let refused = outcome_of(&mut client, unknown);
+    assert_eq!(at(&refused, "/state"), "refused", "{refused}");
+    let ping = client.ask("ping", &json!({}));
+    let _pong = client.reply(ping);
+    cancel(&mut client, dropped);
+    drop(File::create(&gate).unwrap());
+
+    let done = outcome_of(&mut client, first);
+    assert_eq!(at(&done, "/state"), "done", "{done}");
+    assert_eq!(at(&done, "/run"), "1", "{done}");
+    let status = outcome_of(&mut client, second);
+    assert_eq!(at(&status, "/run"), "2", "{status}");
+    assert!(text(&status).contains("mcp mode"), "{status}");
+    let kept_out = outcome_of(&mut client, outside);
+    assert!(
+        text(&kept_out).contains("is outside the folders allowed"),
+        "{kept_out}"
+    );
+    let checked = outcome_of(&mut client, third);
+    assert_eq!(at(&checked, "/run"), "3", "{checked}");
+    assert!(text(&checked).contains("scripts checked"), "{checked}");
+    client.silent();
+}
+
+#[test]
+fn a_call_that_waited_too_long_for_its_turn_is_refused_and_never_runs() {
+    let marks = tempfile::tempdir().unwrap();
+    let gate = marks.path().join("go");
+    let (_temp, root, home) = settled_inn(&building(&waiting_for(&gate)));
+    let args = ["--allow-build", "true", "--wait", "1"];
+    let quiet = [("STEAMSHIP_NO_UPDATE_CHECK", "1")];
+    let mut client = Client::start(&root, home.path(), &args, &quiet);
+
+    let first = client.begin("dry_run", &json!({}));
+    assert_eq!(at(&first, "/state"), "running", "{first}");
+    let late = client.begin("upload", &json!({}));
+    assert_eq!(at(&late, "/state"), "refused", "{late}");
+    assert_eq!(
+        at(&late, "/next"),
+        "Call run_wait with run \"1\" until it ends, then call upload again",
+        "{late}"
+    );
+    drop(File::create(&gate).unwrap());
+    let done = client.finish(first);
+    assert_eq!(at(&done, "/state"), "done", "{done}");
+    let after = client.call("status", &json!({}));
+    assert_eq!(at(&after, "/run"), "2", "{after}");
+}
+
+#[test]
+fn a_call_that_started_after_waiting_is_stopped_when_it_is_cancelled() {
+    let marks = tempfile::tempdir().unwrap();
+    let beat = marks.path().join("beat");
+    let (_temp, root) = pushed_game(Some(&building(&beating(&beat))));
+    let home = faked();
+    let args = ["--allow-build", "true", "--wait", "100"];
+    let mut client = Client::start(&root, home.path(), &args, &[]);
+
+    let first = client.send("dry_run", &json!({}));
+    let second = client.send("dry_run", &json!({}));
+    assert!(started_beating(&beat), "never started");
+    let asked_to_stop = client.send("run_cancel", &json!({"run": "1"}));
+    for id in [first, asked_to_stop] {
+        let stopped = outcome_of(&mut client, id);
+        assert_eq!(at(&stopped, "/state"), "cancelled", "{stopped}");
+    }
+    fs::remove_file(&beat).unwrap();
+    assert!(started_beating(&beat), "the queued call never started");
+    cancel(&mut client, second);
+    assert!(stopped_beating(&beat), "still running");
+    let ping = client.ask("ping", &json!({}));
+    let _pong = client.reply(ping);
+}
