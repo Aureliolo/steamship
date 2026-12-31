@@ -45,7 +45,7 @@ pub(crate) fn check_in(
             REFUSED,
         ),
         Some(script) => run_check(script, scripts_only, None, None),
-        None => either(try_game_check(demo, content_root)),
+        None => either(try_game_check(scripts_only, demo, content_root)),
     }
 }
 
@@ -291,7 +291,11 @@ fn unchecked(command: &str, why: &str) {
     show::field("unchecked", why);
 }
 
-fn try_game_check(demo: bool, content_root: Option<&Path>) -> Result<ExitCode, ExitCode> {
+fn try_game_check(
+    scripts_only: bool,
+    demo: bool,
+    content_root: Option<&Path>,
+) -> Result<ExitCode, ExitCode> {
     let content_root = content_root_given(content_root, false)?;
     let game = game_as(demo)?;
     let checked = run_check(
@@ -307,6 +311,9 @@ fn try_game_check(demo: bool, content_root: Option<&Path>) -> Result<ExitCode, E
     apart(&game)?;
     exports_apart(&game, &script)?;
     snapshot_sound(&game, &script, false)?;
+    if scripts_only {
+        return Ok(ExitCode::SUCCESS);
+    }
     let app = script_named(&game);
     let compared = compared(&game, &app)?;
     Ok(first_failure([compared, listed_builds(&game, &app, demo)]))

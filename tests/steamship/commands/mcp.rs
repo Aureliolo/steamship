@@ -404,6 +404,21 @@ fn content_outside_the_games_folder_is_refused_until_full_access() {
 }
 
 #[test]
+fn a_check_of_a_games_scripts_alone_by_folder_needs_no_build_and_no_web_api_key() {
+    let (_temp, root) = pushed_game(None);
+    fs::remove_dir_all(root.join("export")).unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let quiet = [("STEAMSHIP_NO_UPDATE_CHECK", "1")];
+    let mut client = Client::start(&root, home.path(), &["--wait", "20"], &quiet);
+
+    let done = client.call("check", &json!({"folder": root, "scripts_only": true}));
+    assert_eq!(at(&done, "/state"), "done", "{done}");
+    assert!(text(&done).contains("scripts checked"), "{done}");
+    assert!(!text(&done).contains("steamship achievements"), "{done}");
+    assert!(!text(&done).contains("steamship builds"), "{done}");
+}
+
+#[test]
 fn a_build_command_is_refused_with_the_command_and_the_setting_that_allows_it() {
     let toml = format!("{BUILDING}[demo]\nbuild = [\"git\", \"help\"]\n");
     let (_temp, root, home) = settled_inn(&toml);

@@ -224,7 +224,9 @@ with `--demo`. A demo can tick fewer redistributables than its game.
 
 Before the build exists, as in a checkout where only CI builds the game, `--scripts-only` checks
 the scripts alone. It runs every check above but those that need the content. It says those were
-not checked.
+not checked. In a
+[game's folder](games.md#dry-run-and-check), `steamship check --scripts-only` checks the game's
+scripts the same way.
 
 ```sh
 steamship check steam/app_build.vdf --scripts-only

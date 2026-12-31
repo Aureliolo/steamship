@@ -202,7 +202,8 @@ pub enum Command {
         /// the game's own.
         app: Option<String>,
         /// Check the scripts alone, not the content they map, as before the build exists.
-        /// `upload` still checks both.
+        /// `upload` still checks both. In a game's folder, the achievements, leaderboards, rich
+        /// presence and builds are left out too.
         #[arg(long)]
         scripts_only: bool,
         /// In a game's folder, check the demo, a separate app, instead of the full game. With a
