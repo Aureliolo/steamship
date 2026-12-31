@@ -289,7 +289,9 @@ the_main_package_waits_until_npm_serves_the_others() {
   FAKE_LAG=3 run_publish 0 "${all}" none
   grep -q -- "/aureliolo-steamship-${version}.tgz .* 3$" "${work}/calls" \
     || fail "the main package was published before npm served the others"
-  (($(wc -l < "${work}/sleeps") == 6)) || fail "the script ended before npm served the main package"
+  local polls
+  polls="$(($(wc -l < "${work}/sleeps")))"
+  ((polls == 6)) || fail "the script ended before npm served the main package"
 }
 
 a_package_npm_never_serves_is_named_and_the_main_one_held_back() {
