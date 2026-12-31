@@ -16,8 +16,8 @@ service to host and no new account.
    steamship login --web-api-key-only
    ```
 
-   The second command keeps a [Web API key](uploading.md#the-web-api-key), which lists builds and
-   branches.
+   The second command keeps a [Web API key](uploading.md#the-web-api-key), which some
+   [tools](#tools) need.
 3. Have your game's folder ready, the one with `steamship.toml` or `steam/app_build.vdf`. Uploading
    needs what [`steamship upload`](games.md#shipping) needs. If something is missing, the check says
    what.
@@ -152,6 +152,13 @@ game folders. steamship speaks MCP 2026-07-28, 2025-11-25 and 2025-06-18.
 | `run_cancel` | Stops a running check or upload                                   |
 | `command`    | Runs any steamship command. Only with [full access](#full-access) |
 
+What a tool needs from you:
+
+- A login: `upload`, `dry_run` and `records` for languages.
+- A Web API key: `builds`, and `records` for achievements and leaderboards.
+- Both: `check` of a game's folder, unless `scripts_only`. A check of a script alone needs
+  neither, and uses a key, if there is one, to check the branch.
+
 An answer's `data` holds the `--json` line of the command the tool ran, and a list arrives as
 `items`. It is left out when it would make the answer over 20,000 characters.
 
@@ -233,6 +240,19 @@ It keeps:
 Files and Steam carry text that others can write, such as build descriptions. Such text can try to
 steer an assistant. With full access, steamship does not stop it from acting on it.
 
+## Remove it
+
+- Claude Code: `claude mcp remove steamship`
+- Codex: `codex mcp remove steamship`
+- Claude Desktop: uninstall the extension under **Extensions**, or delete the `steamship` entry from
+  the config file.
+- Any other app: delete the `steamship` entry you added.
+
+Removing the server keeps your login. [Uninstalling](install.md#uninstalling) covers the rest.
+
+[What steamship sends](install.md#what-steamship-sends) lists who it connects to. It has no
+telemetry.
+
 ## Naming a folder means trusting it
 
 Git can run programs that a folder's own Git settings and hooks name, even during a check.
@@ -262,6 +282,12 @@ had, so include every folder it needs.
 
 ```json
 "env": { "PATH": "/opt/homebrew/bin:/usr/bin:/bin" }
+```
+
+On Windows, separate the folders with semicolons and double each backslash:
+
+```json
+"env": { "PATH": "C:\\Program Files\\Git\\cmd;C:\\Windows\\System32" }
 ```
 
 That line goes inside the `steamship` entry of a JSON config. In Codex, it is
@@ -296,4 +322,6 @@ steamship mcp [FOLDER]... [--allow-build [true|false]] [--full-access [true|fals
 - `--full-access`: lift the limits. `false` by default.
 - `--wait`: how long a call waits before it answers that the run goes on. 45 seconds by default.
 
-The [command reference](commands.md) lists every command.
+The server also reads `STEAMSHIP_WEB_API_KEY`, `STEAMSHIP_ACCOUNT`, `STEAMSHIP_HOME` and
+`CLAUDE_PROJECT_DIR`, as the [environment table](commands.md#environment) describes. The
+[command reference](commands.md) lists every command.
