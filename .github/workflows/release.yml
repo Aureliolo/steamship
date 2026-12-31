@@ -561,7 +561,7 @@ jobs:
     if: github.repository == 'Aureliolo/steamship' && vars.NPM_REGISTRY == 'publish'
     needs: npm-test
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    timeout-minutes: 75
     environment: npm
     permissions:
       contents: read # Reads the tagged script.
