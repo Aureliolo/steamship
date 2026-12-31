@@ -198,6 +198,7 @@ fn outcome(job: &Job, code: Option<i32>, mut said: Vec<String>, printed: &str) -
         .map_or(0, |data| Value::Object(data.clone()).to_string().len());
     let text: usize = said.iter().map(|line| length(line)).sum();
     outcome.data = data;
+    outcome.answers = job.tool == Tool::Status && state == State::NeedsLogin;
     if size.saturating_add(text.min(MOST)) > MOST {
         outcome.data = None;
         notes.push(format!(
@@ -452,6 +453,15 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn only_status_takes_a_missing_login_as_its_answer() {
+        let answers =
+            |tool, code| outcome(&job(tool, false), Some(code), lines(&["said"]), "").answers;
+        assert!(answers(Tool::Status, 3_i32));
+        assert!(!answers(Tool::Status, 1_i32));
+        assert!(!answers(Tool::Records, 3_i32));
     }
 
     #[test]

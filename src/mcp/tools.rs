@@ -323,7 +323,7 @@ impl Tool {
             };
             if !input.takes.accepts(value) {
                 return Err(format!(
-                    "{name}'s \"{key}\" is {wanted}. Call {name} with that{optional}",
+                    "The \"{key}\" for {name} is {wanted}. Call {name} with that{optional}",
                     wanted = input.takes.wanted(),
                     optional = if spec.needed.contains(&input.name) {
                         String::new()

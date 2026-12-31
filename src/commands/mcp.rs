@@ -219,9 +219,8 @@ impl Server {
             .and_then(|named| named.parse::<u32>().ok())
             .and_then(|number| Some((number, self.runs.get(&number)?)));
         let Some((number, run)) = found else {
-            let mut outcome =
-                Outcome::new(State::Refused, "No run of that ID is held here".to_owned());
-            outcome.next = Some("Call builds to see whether the upload arrived".to_owned());
+            let mut outcome = Outcome::new(State::Refused, "No run has that ID".to_owned());
+            outcome.next = Some("Call builds to see whether an upload arrived".to_owned());
             return answer(&call, &outcome);
         };
         if let Some(outcome) = &run.finished {

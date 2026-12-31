@@ -235,7 +235,7 @@ fn a_game_s_check_compares_steam_with_what_text_writes() {
     assert!(
         absent.contains(
             "there is no store_english.json beside the build scripts, so the game's table is \
-             not known"
+             not known. Add it there, then try again"
         ),
         "{absent}"
     );
