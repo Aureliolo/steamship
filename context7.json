@@ -1,7 +1,7 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "steamship",
-  "description": "Upload your game's builds to Steam from your terminal, from CI, or by asking an AI app through MCP. steamship checks your build scripts and files before anything is sent, runs Valve's own steamcmd, and gives you the BuildID or the reason it failed. It never saves your Steam password.",
+  "description": "Check your Steam game's build and upload it with Valve's steamcmd, from a terminal, CI or AI app.",
   "folders": [
     "docs"
   ],
