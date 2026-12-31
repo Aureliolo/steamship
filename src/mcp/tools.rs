@@ -170,16 +170,17 @@ impl Tool {
             Self::Status => Spec {
                 name: "status",
                 title: "Steam setup",
-                description: "Says whether this computer can upload, and what is missing: login, \
-                    steamcmd, Web API key. Lists the folders it may use.",
+                description: "Checks this computer's setup, not a game: tries the saved Steam login, \
+                    says what is missing, such as steamcmd or a Web API key, and lists the \
+                    folders it may use. For a game, use check.",
                 ..PLAIN
             },
             Self::Check => Spec {
                 name: "check",
                 title: "Check the build",
-                description: "Checks a game's scripts, content and records against Steam, and says \
-                    when a build still has to run. Uploads and builds nothing. A game folder \
-                    needs a login and Web API key, unless scripts_only.",
+                description: "Judges scripts, content and records against Steam, building and uploading \
+                    nothing. To rehearse, use dry_run. A folder needs a login and Web API key, \
+                    unless scripts_only.",
                 inputs: &[FOLDER, SCRIPT, DEMO, SCRIPTS_ONLY, VERSION],
                 apart: &[
                     ("script", "demo"),
@@ -199,8 +200,8 @@ impl Tool {
             Self::Records => Spec {
                 name: "records",
                 title: "Achievements, leaderboards, languages",
-                description: "Shows a game's Steam achievements, leaderboards or languages, or \
-                    compares its files with them.",
+                description: "Shows a game's Steam achievements, leaderboards or languages, or how its \
+                    files differ.",
                 inputs: &[KIND, FOLDER, APP, RECORDS_DEMO, COMPARE],
                 needed: &["kind"],
                 apart: &[("folder", "app"), ("compare", "app"), ("demo", "app")],
@@ -209,9 +210,11 @@ impl Tool {
             Self::DryRun => Spec {
                 name: "dry_run",
                 title: "Rehearse an upload",
-                description: "Runs the game's build command and a steamcmd preview. No build is \
-                    made on Steam. A game with a build command is refused unless the server was \
-                    started with --allow-build true.",
+                description: "Rehearses upload: runs the game's build command, its checks and \
+                    steamcmd's preview, making no build on Steam. With script, no build \
+                    command runs. To only inspect, use check. If running, call run_wait. A \
+                    game with a build command is refused unless the server was started with \
+                    --allow-build true.",
                 inputs: &[FOLDER, DEMO, SCRIPT, NEEDED_VERSION],
                 apart: &[("script", "demo")],
                 with: &[("script", "version")],
@@ -232,8 +235,8 @@ impl Tool {
             Self::RunWait => Spec {
                 name: "run_wait",
                 title: "Wait for a run",
-                description: "Waits for a running check or upload and returns its result or \
-                    progress. A large upload can take an hour: keep calling.",
+                description: "Waits for a run's result or progress: call again while running. Uploads \
+                    can take an hour.",
                 inputs: &[RUN],
                 needed: &["run"],
                 hints: WAITS,
@@ -242,7 +245,9 @@ impl Tool {
             Self::RunCancel => Spec {
                 name: "run_cancel",
                 title: "Stop a run",
-                description: "Stops a running upload or check.",
+                description: "Stops a running upload or check part way: cancelled, or done if it got \
+                    through. No rollback: a build may be on Steam. A finished run repeats its \
+                    result, unknown IDs are refused. To let it end, use run_wait.",
                 inputs: &[RUN],
                 needed: &["run"],
                 hints: STOPS,
@@ -264,15 +269,15 @@ impl Tool {
     const fn described(self, full_access: bool) -> &'static str {
         match self {
             Self::Status if full_access => {
-                "Says whether this computer can upload, and what is missing. It has full access."
+                "Says whether this computer can upload. It has full access."
             }
             Self::DryRun if full_access => {
-                "Runs the game's build command and a steamcmd preview. No build is made on Steam."
+                "Rehearses upload: build command and steamcmd preview, no build. To \
+                 inspect: check."
             }
             Self::Upload if full_access => {
-                "Runs the game's build command and uploads to the game's test branch. To \
-                 rehearse, use dry_run. Takes minutes: if running, call run_wait. For anything \
-                 else, such as the default branch, use command."
+                "Builds and uploads to the test branch. Rehearse with dry_run. If running: \
+                 run_wait. Default branch: use command."
             }
             Self::Status
             | Self::Check
