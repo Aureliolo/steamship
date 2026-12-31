@@ -117,6 +117,7 @@ struct Run {
     lines: Arc<Mutex<Vec<String>>>,
     worker: Option<JoinHandle<()>>,
     finished: Option<Box<Outcome>>,
+    since: Instant,
 }
 
 struct Waiter {
@@ -189,6 +190,13 @@ impl Server {
         if matches!(call.tool, Tool::RunWait | Tool::RunCancel) {
             return self.about_a_run(call);
         }
+        let long = self
+            .running
+            .and_then(|run| self.runs.get(&run))
+            .is_some_and(|run| run.since.elapsed() >= self.wait);
+        if long {
+            return answer(&call, &self.not_its_turn(call.tool));
+        }
         self.waiters.push(Waiter::new(call, None));
         self.start_next()
     }
@@ -226,7 +234,8 @@ impl Server {
         let mut outcome = self.still_running(run, "Another run is still going");
         outcome.state = State::Refused;
         outcome.next = Some(format!(
-            "Call run_wait with run \"{run}\" until it ends, then call {} again",
+            "Call run_wait with run \"{run}\" until it ends, then call {} again. run_cancel stops \
+             it instead",
             tool.name()
         ));
         outcome
@@ -271,6 +280,7 @@ impl Server {
                 lines,
                 worker: Some(worker),
                 finished: None,
+                since: Instant::now(),
             },
         ));
         self.running = Some(number);
@@ -394,7 +404,7 @@ mod tests {
     use std::fs::{self, File};
     use std::path::PathBuf;
     use std::sync::{Arc, mpsc};
-    use std::time::{Duration, SystemTime};
+    use std::time::{Duration, Instant, SystemTime};
 
     use steamship::cli;
     use steamship::mcp::{Outcome, Session, State};
@@ -415,6 +425,7 @@ mod tests {
             lines: Arc::default(),
             worker: None,
             finished: None,
+            since: Instant::now(),
         };
         let mut server = Server {
             session: Session::new(false),
