@@ -1,0 +1,29 @@
+{
+  "name": "@aureliolo/steamship",
+  "version": "0.0.0",
+  "description": "Check your Steam game's build and upload it with Valve's steamcmd, from a terminal, CI or AI app.",
+  "keywords": [
+    "steam",
+    "steamworks",
+    "steamcmd",
+    "upload",
+    "mcp",
+    "gamedev"
+  ],
+  "homepage": "https://aureliolo.github.io/steamship",
+  "bugs": "https://github.com/Aureliolo/steamship/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Aureliolo/steamship.git"
+  },
+  "license": "MIT OR Apache-2.0",
+  "bin": {
+    "steamship": "bin/steamship.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

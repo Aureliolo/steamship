@@ -53,6 +53,9 @@ jobs:
       - name: Test the MCP bundle and its registry entry
         run: bash .github/mcpb-test.sh
 
+      - name: Test the npm packages, their launcher and their publishing
+        run: bash .github/npm-test.sh
+
   zizmor:
     name: zizmor
     runs-on: ubuntu-26.04

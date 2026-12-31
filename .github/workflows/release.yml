@@ -85,6 +85,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.build.outputs.version }}
+          NPM_REGISTRY: ${{ vars.NPM_REGISTRY }}
         run: |
           set -euo pipefail
           mapfile -t assets < <(find dist -maxdepth 1 -type f -print | sort)
@@ -120,6 +121,10 @@ jobs:
           previous="$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')"
           download="https://github.com/${GH_REPO}/releases/download/${GITHUB_REF_NAME}"
           deb="steamship_${VERSION}-1_amd64.deb"
+          npm=()
+          if [[ "${NPM_REGISTRY}" == publish ]]; then
+            npm=("npm install -g @aureliolo/steamship@${VERSION}")
+          fi
           {
             printf '%s\n' \
               '## Install' \
@@ -134,6 +139,7 @@ jobs:
               "curl -fLO ${download}/${deb} && sudo apt install ./${deb}" \
               "sudo dnf install ${download}/steamship-${VERSION}-1.x86_64.rpm" \
               "cargo install --locked steamship@${VERSION}" \
+              "${npm[@]}" \
               '```' \
               '' \
               'Check an archive came from this repository'"'"'s release workflow:' \
@@ -466,13 +472,130 @@ jobs:
           fi
           cargo publish --locked --no-verify
 
+  npm-pack:
+    name: npm (pack)
+    if: github.repository == 'Aureliolo/steamship'
+    needs: publish
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # Reads the tagged scripts and the published release.
+
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+
+      - name: Pack them from the release's attested archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/release-npm.sh "${GITHUB_REF_NAME}" npm
+
+      - name: Upload them
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm
+          path: npm/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  npm-test:
+    name: npm (${{ matrix.platform }})
+    if: github.repository == 'Aureliolo/steamship'
+    needs: npm-pack
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            # renovate: datasource=github-runners depName=ubuntu
+            runner: ubuntu-26.04
+          - platform: windows
+            # renovate: datasource=github-runners depName=windows
+            runner: windows-2025
+          - platform: windows-arm
+            runner: windows-11-arm
+          - platform: macos
+            # renovate: datasource=github-runners depName=macos
+            runner: macos-26
+          - platform: macos-intel
+            runner: macos-26-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read # Reads the tagged script.
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+
+      - name: Download the packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm
+          path: npm
+
+      - name: Install them and start the MCP server, installed and through npx
+        run: bash .github/npm-try.sh "${GITHUB_REF_NAME#v}" npm
+
+  npm:
+    name: npm
+    if: github.repository == 'Aureliolo/steamship' && vars.NPM_REGISTRY == 'publish'
+    needs: npm-test
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    environment: npm
+    permissions:
+      contents: read # Reads the tagged script.
+      id-token: write # npm's trusted publishing and provenance take GitHub's OIDC token.
+
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+
+      - name: Download the packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm
+          path: npm
+
+      - name: Publish those npm does not have yet
+        run: bash .github/npm-publish.sh "${GITHUB_REF_NAME#v}" npm
+
   registry:
     name: MCP registry
     if: >-
       !cancelled() && github.repository == 'Aureliolo/steamship' && vars.MCP_REGISTRY == 'publish'
       && needs.publish.result == 'success'
       && (needs.crates.result == 'success' || needs.crates.result == 'skipped')
-    needs: [publish, crates]
+      && (vars.NPM_REGISTRY != 'publish' || needs.npm.result == 'success')
+    needs: [publish, crates, npm]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:

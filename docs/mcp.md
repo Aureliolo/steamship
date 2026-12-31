@@ -18,6 +18,11 @@ service to host and no new account.
 
    The second command keeps a [Web API key](uploading.md#the-web-api-key), which some
    [tools](#tools) need.
+
+   With Node.js, step 1 can be skipped: `npx -y @aureliolo/steamship` is the
+   [npm package](install.md#npm), and it takes the place of `steamship` here and in every setup
+   below. Log in with `npx -y @aureliolo/steamship login`, and in a config file give `npx` as the
+   command, with `-y` and `@aureliolo/steamship` ahead of the other arguments.
 3. Have your game's folder ready, the one with `steamship.toml` or `steam/app_build.vdf`. Uploading
    needs what [`steamship upload`](games.md#shipping) needs. If something is missing, the check says
    what.
@@ -33,6 +38,8 @@ In your game's folder:
 ```sh
 claude mcp add steamship -- steamship mcp
 ```
+
+With npx, the command is `claude mcp add steamship -- npx -y @aureliolo/steamship mcp`.
 
 steamship uses Claude Code's project folder, if that folder holds the game itself. Add
 `--scope user` before `steamship` to have it in every project. `/mcp` shows whether it is connected.

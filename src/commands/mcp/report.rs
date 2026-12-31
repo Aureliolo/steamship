@@ -13,7 +13,6 @@ use steamship::mcp::tools::{FULL_ACCESS_HINT, Tool};
 use steamship::mcp::{Outcome, State};
 use steamship::project::BY_SCRIPT;
 use steamship::run::Stoppable;
-use steamship::update::Installed;
 
 use super::plan::Job;
 use super::{POLL, lines_of};
@@ -388,11 +387,11 @@ fn failing(said: &[String]) -> Vec<&String> {
         .collect()
 }
 
-// An unpacked archive, as an app's bundle is, has not put steamship on PATH.
+// An unpacked archive, as an app's bundle is, and npx have not put steamship on PATH.
 fn typed(command: &str) -> String {
     env::current_exe()
         .ok()
-        .filter(|_| installed() == Installed::Archive)
+        .filter(|_| !installed().on_path())
         .map_or_else(
             || command.to_owned(),
             |program| command.replacen("steamship", &format!("\"{}\"", program.display()), 1),

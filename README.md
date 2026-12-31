@@ -36,6 +36,8 @@ brew tap aureliolo/steamship https://github.com/Aureliolo/steamship
 brew install aureliolo/steamship/steamship
 # Windows
 winget install Aureliolo.steamship
+# with Node.js: Linux, Windows and macOS
+npm install -g @aureliolo/steamship
 # anywhere Rust is installed
 cargo install --locked steamship
 ```

@@ -163,6 +163,8 @@ pub enum Installed {
     Homebrew,
     Scoop,
     Winget,
+    Npm,
+    Npx,
     Binstall,
     Cargo,
     Archive,
@@ -195,6 +197,13 @@ impl Installed {
         if within(&|name| name.starts_with("aureliolo.steamship_"), "packages") {
             return Self::Winget;
         }
+        // @aureliolo/steamship-<system>/bin, which npx keeps under _npx.
+        if within(&|name| name.starts_with("steamship-"), "@aureliolo") {
+            if folders.iter().any(|name| name == "_npx") {
+                return Self::Npx;
+            }
+            return Self::Npm;
+        }
         let Some(bin) = program.parent() else {
             return Self::Archive;
         };
@@ -215,11 +224,21 @@ impl Installed {
     }
 
     #[must_use]
+    pub const fn on_path(self) -> bool {
+        !matches!(self, Self::Npx | Self::Archive)
+    }
+
+    #[must_use]
     pub const fn hint(self) -> Hint<'static> {
         let (before, command) = match self {
             Self::Homebrew => ("upgrade with ", "brew upgrade steamship"),
             Self::Scoop => ("upgrade with ", "scoop update steamship"),
             Self::Winget => ("upgrade with ", "winget upgrade Aureliolo.steamship"),
+            Self::Npm => (
+                "upgrade with ",
+                "npm install -g @aureliolo/steamship@latest",
+            ),
+            Self::Npx => ("run the newest with ", "npx -y @aureliolo/steamship@latest"),
             Self::Binstall => ("upgrade with ", "cargo binstall steamship"),
             Self::Cargo => ("upgrade with ", "cargo install --locked steamship"),
             Self::Archive => ("download it from ", LATEST),
@@ -495,6 +514,10 @@ mod tests {
             "cargo install --locked steamship"
         );
         assert_eq!(Installed::Archive.hint().command, LATEST);
+        assert!(!Installed::Archive.on_path());
+        assert!(!Installed::Npx.on_path());
+        assert!(Installed::Npm.on_path());
+        assert!(Installed::Cargo.on_path());
     }
 
     #[test]
@@ -526,6 +549,21 @@ mod tests {
                 Installed::Winget,
                 "winget upgrade Aureliolo.steamship",
             ),
+            (
+                "/usr/lib/node_modules/@aureliolo/steamship/node_modules/@aureliolo/steamship-linux-x64/bin/steamship",
+                Installed::Npm,
+                "npm install -g @aureliolo/steamship@latest",
+            ),
+            (
+                r"C:\Users\someone\AppData\Roaming\npm\node_modules\@aureliolo\steamship-win32-x64\bin\steamship.exe",
+                Installed::Npm,
+                "npm install -g @aureliolo/steamship@latest",
+            ),
+            (
+                "/home/someone/.npm/_npx/0a1b/node_modules/@aureliolo/steamship-linux-x64/bin/steamship",
+                Installed::Npx,
+                "npx -y @aureliolo/steamship@latest",
+            ),
         ] {
             let program: PathBuf = program.split(['/', '\\']).collect();
             assert_eq!(Installed::of(&program, nothing), installed, "{program:?}");
@@ -536,6 +574,8 @@ mod tests {
             "/home/someone/apps/steamship.d/steamship",
             "/home/someone/Packages/Other.steamship_x/steamship",
             "/home/someone/steamship/Cellar/bin/steamship",
+            "/home/someone/node_modules/@other/steamship-linux-x64/bin/steamship",
+            "/home/someone/.npm/_npx/0a1b/node_modules/.bin/steamship",
         ] {
             let program: PathBuf = elsewhere.split('/').collect();
             assert_eq!(
