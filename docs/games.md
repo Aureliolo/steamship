@@ -214,7 +214,9 @@ when to run them.
 
 `--dry-run` stops after Valve's dry run, with nothing uploaded. `steamship check` with no app
 runs the comparisons alone, after checking the scripts and the branch they set live. It needs no
-login.
+login. With
+`--scripts-only` it checks the scripts and that branch and leaves the comparisons out, so it needs
+no build and no Web API key.
 
 `steamship check --for-upload` answers whether an upload would go ahead. It runs the same checks
 and every refusal `upload` would make before the build: uncommitted files, a commit that is not

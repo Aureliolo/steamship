@@ -388,6 +388,52 @@ fn a_game_whose_script_names_app_0_is_refused_by_check_and_upload() {
 }
 
 #[test]
+fn a_game_check_of_the_scripts_alone_needs_no_build_and_no_web_api_key() {
+    let (_temp, root) = pushed_game(None);
+    with_demo(&root, "../../export/", DEMO_TYPED);
+    fs::remove_dir_all(root.join("export")).unwrap();
+    for (args, app) in [
+        (["check", "--scripts-only"].as_slice(), "1000050"),
+        (&["check", "--scripts-only", "--demo"], "1000070"),
+    ] {
+        let (code, stdout, stderr) = in_game(&root, args);
+        assert_eq!((code, stderr.as_str()), (Some(0_i32), ""), "{stdout}");
+        assert!(
+            stdout.contains(&format!("\u{2713} {app}, 1 depot, scripts checked")),
+            "{stdout}"
+        );
+        assert!(stdout.contains("  \u{2713} nothing refused\n"), "{stdout}");
+        let titles: Vec<&str> = stdout
+            .lines()
+            .filter(|line| line.starts_with("steamship "))
+            .collect();
+        assert_eq!(titles, ["steamship check"], "{stdout}");
+    }
+}
+
+#[test]
+fn a_game_check_of_the_scripts_alone_still_refuses_a_faulty_script() {
+    let (_temp, root) = pushed_game(None);
+    with_demo(&root, "../../export/", DEMO_TYPED);
+    let demo = root.join("steam").join("demo").join("app_build.vdf");
+    let sound = fs::read_to_string(&demo).unwrap();
+    fs::write(&demo, sound.replace("\"testing\"", "\"beta\"")).unwrap();
+    let (code, stdout, stderr) = in_game(&root, &["check", "--scripts-only", "--demo"]);
+    assert_eq!(code, Some(2_i32), "{stdout}{stderr}");
+    assert!(failure(&stderr).contains(" sets beta live"), "{stderr}");
+    let (full, said, why) = in_game(&root, &["check", "--scripts-only"]);
+    assert_eq!(full, Some(0_i32), "{said}{why}");
+
+    fs::write(&demo, sound.replace("1000070", "1000050")).unwrap();
+    let (crossed, shown, reason) = in_game(&root, &["check", "--scripts-only"]);
+    assert_eq!(crossed, Some(2_i32), "{shown}{reason}");
+    assert!(
+        reason.contains("names app 1000050, the full game's own in "),
+        "{reason}"
+    );
+}
+
+#[test]
 fn a_game_check_compares_what_the_game_holds_with_steam_and_lists_its_builds() {
     let (_temp, root) = pushed_game(None);
     fs::remove_file(root.join("steam").join("settings.vdf")).unwrap();
