@@ -2,6 +2,7 @@ use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Read as _};
+use std::iter;
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,6 +15,7 @@ use steamship::mcp::tools::{FULL_ACCESS_HINT, Tool};
 use steamship::mcp::{Outcome, State};
 use steamship::project::BY_SCRIPT;
 use steamship::run::Stoppable;
+use steamship::update::Installed;
 
 use super::plan::Job;
 use super::{POLL, lines_of};
@@ -49,10 +51,30 @@ pub(crate) fn run(
 }
 
 fn ended(job: &Job, cancel: bool, code: Option<i32>, said: Vec<String>, printed: &str) -> Outcome {
-    if cancel && code != Some(0) {
+    let mut outcome = if cancel && code != Some(0_i32) {
         cancelled(job, said)
     } else {
         outcome(job, code, said, printed)
+    };
+    if installed() == Installed::Npx {
+        login_through_npx(&mut outcome, cfg!(windows));
+    }
+    outcome
+}
+
+fn npx(windows: bool) -> String {
+    // PowerShell's default execution policy blocks npx.ps1, which a plain npx runs there.
+    let launcher = if windows { "npx.cmd" } else { "npx" };
+    format!(
+        "{launcher} -y @aureliolo/steamship@{}",
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
+fn login_through_npx(outcome: &mut Outcome, windows: bool) {
+    let login = format!("{} login", npx(windows));
+    for line in iter::once(&mut outcome.summary).chain(&mut outcome.report) {
+        *line = line.replace("steamship login", &login);
     }
 }
 
@@ -411,27 +433,116 @@ fn failing(said: &[String]) -> Vec<&String> {
 
 // An unpacked archive, as an app's bundle is, and npx have not put steamship on PATH.
 fn typed(command: &str) -> String {
-    env::current_exe()
-        .ok()
-        .filter(|_| !installed().on_path())
-        .map_or_else(
-            || command.to_owned(),
-            |program| command.replacen("steamship", &format!("\"{}\"", program.display()), 1),
-        )
+    env::current_exe().map_or_else(
+        |_| command.to_owned(),
+        |program| typed_for(command, installed(), &program, cfg!(windows)),
+    )
+}
+
+fn typed_for(command: &str, installed: Installed, program: &Path, windows: bool) -> String {
+    if installed.on_path() {
+        return command.to_owned();
+    }
+    let path = program.display().to_string();
+    let plain = |one: char| one.is_alphanumeric() || r"\/:._-+~".contains(one);
+    let run = if installed == Installed::Npx {
+        npx(windows)
+    } else if !windows {
+        format!("\"{path}\"")
+    } else if path.chars().all(plain) {
+        path
+    } else {
+        // PowerShell runs a quoted path only after &.
+        format!("& '{}'", path.replace('\'', "''"))
+    };
+    command.replacen("steamship", &run, 1)
 }
 
 #[cfg(test)]
 mod tests {
     use std::env;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     use serde_json::{Value, json};
     use steamship::mcp::tools::Tool;
     use steamship::mcp::{Outcome, State};
+    use steamship::update::Installed;
 
     use super::{
-        BY_SCRIPT, Job, MOST, NAME_AN_ACCOUNT, RECORDS_MOST, ended, next, ordered, outcome,
+        BY_SCRIPT, Job, MOST, NAME_AN_ACCOUNT, RECORDS_MOST, ended, login_through_npx, next,
+        ordered, outcome, typed, typed_for,
     };
+
+    fn login_for(program: &str, windows: bool) -> String {
+        let parts: PathBuf = program.split(['/', '\\']).collect();
+        let installed = Installed::of(&parts, |_| false);
+        typed_for("steamship login", installed, Path::new(program), windows)
+    }
+
+    fn npx_login(windows: bool) -> String {
+        let launcher = if windows { "npx.cmd" } else { "npx" };
+        let version = env!("CARGO_PKG_VERSION");
+        format!("{launcher} -y @aureliolo/steamship@{version} login")
+    }
+
+    #[test]
+    fn a_program_npx_started_is_run_again_through_npx() {
+        for (program, windows) in [
+            (
+                r"C:\Users\someone\npm-cache\_npx\0a1b\node_modules\@aureliolo\steamship-win32-x64\bin\steamship.exe",
+                true,
+            ),
+            (
+                "/home/someone/.npm/_npx/0a1b/node_modules/@aureliolo/steamship-linux-x64/bin/steamship",
+                false,
+            ),
+        ] {
+            assert_eq!(login_for(program, windows), npx_login(windows));
+        }
+    }
+
+    #[test]
+    fn a_program_off_the_path_is_named_as_its_terminal_runs_it() {
+        assert_eq!(
+            login_for(r"C:\tools\steamship.exe", true),
+            r"C:\tools\steamship.exe login"
+        );
+        assert_eq!(
+            login_for(r"C:\Someone's tools\steamship.exe", true),
+            r"& 'C:\Someone''s tools\steamship.exe' login"
+        );
+        assert_eq!(
+            login_for("/opt/my tools/steamship", false),
+            "\"/opt/my tools/steamship\" login"
+        );
+    }
+
+    #[test]
+    fn a_report_read_through_npx_names_the_login_npx_runs() {
+        let said = lines(&["run steamship login"]);
+        let kept = ended(
+            &job(Tool::Check, false),
+            false,
+            Some(3_i32),
+            said.clone(),
+            "",
+        );
+        assert_eq!(kept.report, said);
+        for windows in [true, false] {
+            let mut outcome = Outcome::new(State::NeedsLogin, "run steamship login".to_owned());
+            outcome.report = lines(&["    run steamship login --web-api-key-only", "steamship ci"]);
+            login_through_npx(&mut outcome, windows);
+            let login = npx_login(windows);
+            assert_eq!(outcome.summary, format!("run {login}"));
+            assert_eq!(
+                outcome.report,
+                [
+                    format!("    run {login} --web-api-key-only"),
+                    "steamship ci".to_owned()
+                ]
+            );
+        }
+    }
 
     fn job(tool: Tool, json: bool) -> Job {
         Job {
@@ -631,8 +742,8 @@ mod tests {
 
     #[test]
     fn what_to_do_next_names_the_login_only_when_the_failure_asks_for_it() {
-        let steamship = env::current_exe().unwrap();
-        let login = format!("\"{}\" login", steamship.display());
+        let login = typed("steamship login");
+        assert!(login.contains(&env::current_exe().unwrap().display().to_string()));
         let after = |state, said: &[&str]| next(state, &lines(said));
 
         assert_eq!(after(State::NeedsLogin, &[]), Some(login.clone()));
