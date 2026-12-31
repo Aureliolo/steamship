@@ -197,7 +197,8 @@ impl Tool {
             Self::Builds => Spec {
                 name: "builds",
                 title: "Branches and builds",
-                description: "Lists a game's branches and recent builds. Needs a Web API key.",
+                description: "Lists a game's branches with the build live on each, then its newest \
+                    builds. Needs a Web API key.",
                 inputs: &[FOLDER, APP, DEMO, HOW_MANY],
                 apart: &[("folder", "app"), ("demo", "app")],
                 ..PLAIN
@@ -249,9 +250,8 @@ impl Tool {
             Self::RunCancel => Spec {
                 name: "run_cancel",
                 title: "Stop a run",
-                description: "Stops a running upload or check part way: cancelled, or done if it got \
-                    through. No rollback: a build may be on Steam. A finished run repeats its \
-                    result, unknown IDs are refused. To let it end, use run_wait.",
+                description: "Stops an upload or check: cancelled, or done if it got through. No \
+                    rollback: a build may be on Steam. A finished run repeats its result, unknown IDs are refused. To let it end, use run_wait.",
                 inputs: &[RUN],
                 needed: &["run"],
                 hints: STOPS,
