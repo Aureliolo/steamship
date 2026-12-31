@@ -383,6 +383,12 @@ fn done(job: &Job, data: Option<&Map<String, Value>>) -> String {
             format!("BuildID {build} is live on {branch}")
         }
         (Tool::Upload, Some(build), None) => format!("BuildID {build} is uploaded"),
+        (Tool::Check, ..) if job.args.iter().any(|arg| arg == "--scripts-only") => {
+            "check passed, only the scripts were checked. See report for any notes".to_owned()
+        }
+        (Tool::Check, ..) => {
+            "check passed. See report for any notes and anything not checked".to_owned()
+        }
         _ => format!("{} done", job.tool.name()),
     }
 }
@@ -780,6 +786,28 @@ mod tests {
         assert_eq!(ran(2_i32, &two), "2 faults, the first: refused: first");
         assert_eq!(ran(2_i32, &two[..2]), "refused: first");
         assert_eq!(ran(1_i32, &two), "refused: first");
+    }
+
+    #[test]
+    fn a_check_that_ends_well_says_it_passed_and_points_at_what_it_noted() {
+        let said = ["  content   not checked (upload checks it once the game is built)"];
+        let mut full = job(Tool::Check, false);
+        full.args = vec!["check".into(), "--for-upload".into()];
+        let passed = outcome(&full, Some(0_i32), lines(&said), "");
+        assert_eq!(
+            passed.summary,
+            "check passed. See report for any notes and anything not checked"
+        );
+    }
+
+    #[test]
+    fn a_check_of_the_scripts_alone_that_ends_well_says_only_they_were_checked() {
+        let mut scripts_only = job(Tool::Check, false);
+        scripts_only.args = vec!["check".into(), "--scripts-only".into()];
+        assert_eq!(
+            outcome(&scripts_only, Some(0_i32), Vec::new(), "").summary,
+            "check passed, only the scripts were checked. See report for any notes"
+        );
     }
 
     #[test]
