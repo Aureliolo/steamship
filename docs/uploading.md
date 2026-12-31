@@ -91,6 +91,21 @@ Without `--account`, steamship uses the account you logged in with last, or asks
 It then asks for the password and for a Steam Guard code or approval in the Steam Mobile app.
 What you type is passed directly to steamcmd, never logged or saved.
 
+The token and the account's name stay in [steamship's home](install.md#the-home-folder). The
+[Web API key](#the-web-api-key) and [branch passwords](#keeping-a-branch-password) are in the
+system's credential store.
+
+To log in another account, name it:
+
+```sh
+steamship login --account build_bot
+```
+
+`login` remembers the account it logged in last. A command that takes `--account`, such as
+`upload` or `status`, uses the named one for that run alone, and so does `STEAMSHIP_ACCOUNT`. To
+keep the logins of two games or publishers apart, set `STEAMSHIP_HOME` to a folder for each and
+log in once in each. Each home has its own token, account, Web API key and branch passwords.
+
 steamcmd keeps a token. Later runs use it without a password. When it expires, an upload stops
 with exit code 3 and tells you to log in again. When Steam is limiting login attempts, the upload
 exits 6 instead. Wait, then run again. A new login only adds attempts.
