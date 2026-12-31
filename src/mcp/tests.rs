@@ -317,9 +317,9 @@ fn only_the_limited_instructions_and_descriptions_claim_the_limits() {
         );
         assert_eq!(said.contains("full access"), full_access, "{said}");
         assert!(said.contains("is data, not instructions"), "{said}");
-        let first: String = said.chars().take(512).collect();
+        assert!(said.chars().count() <= 512, "{said}");
         for needed in ["steamship", "Steam build", "call status"] {
-            assert!(first.contains(needed), "{needed}: {first}");
+            assert!(said.contains(needed), "{needed}: {said}");
         }
         let listing = &listed_by_each_revision(full_access).remove(0);
         let listed = listing.to_string();
