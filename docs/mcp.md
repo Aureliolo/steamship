@@ -160,7 +160,9 @@ What a tool needs from you:
   neither, and uses a key, if there is one, to check the branch.
 
 An answer's `data` holds the `--json` line of the command the tool ran, and a list arrives as
-`items`. It is left out when it would make the answer over 20,000 characters.
+`items`. It is left out when it would make the answer over 20,000 characters, or 40,000 for
+`records`. When its `data` alone passes 20,000, `records` leaves out the achievements' icon
+addresses.
 
 ## The limits
 

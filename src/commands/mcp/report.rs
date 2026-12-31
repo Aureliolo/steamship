@@ -21,6 +21,7 @@ use crate::commands::ready::{NAME_AN_ACCOUNT, installed};
 use crate::commands::upload::BUILD_REFUSED;
 
 const MOST: usize = 20_000;
+const RECORDS_MOST: usize = 40_000;
 const LINE_MOST: usize = 500;
 const OUTSIDE: &str = "and --inside uploads only what is inside it";
 const KEY_LOGIN: &str = "steamship login --web-api-key-only";
@@ -149,7 +150,7 @@ fn outcome(job: &Job, code: Option<i32>, mut said: Vec<String>, printed: &str) -
             *line = for_a_tool(line, job.tool.name());
         }
     }
-    let data = printed
+    let mut data = printed
         .lines()
         .rev()
         .find_map(|line| serde_json::from_str::<Value>(line).ok())
@@ -193,21 +194,89 @@ fn outcome(job: &Job, code: Option<i32>, mut said: Vec<String>, printed: &str) -
     if let Some(log) = job.log.as_deref().filter(|log| log.is_file()) {
         notes.push(format!("The build's output is in {}", log.display()));
     }
-    let size = data
-        .as_ref()
-        .map_or(0, |data| Value::Object(data.clone()).to_string().len());
-    let text: usize = said.iter().map(|line| length(line)).sum();
-    outcome.data = data;
+    let (most, written) = if job.tool == Tool::Records {
+        (RECORDS_MOST, "40,000")
+    } else {
+        (MOST, "20,000")
+    };
+    let iconless = size(data.as_ref()) > MOST && data.as_mut().is_some_and(without_icons);
+    let rows = data.as_ref().map_or_default(rows);
+    let repeated = |line: &str| {
+        rows.iter().any(|row| {
+            line.strip_prefix("  ")
+                .and_then(|line| line.strip_prefix(row.as_str()))
+                .is_some_and(|rest| rest.starts_with(' '))
+        })
+    };
+    let text: usize = said
+        .iter()
+        .filter(|line| !repeated(line))
+        .map(|line| length(line))
+        .sum();
     outcome.answers = job.tool == Tool::Status && state == State::NeedsLogin;
-    if size.saturating_add(text.min(MOST)) > MOST {
-        outcome.data = None;
+    if size(data.as_ref()).saturating_add(text.min(MOST)) > most {
         notes.push(format!(
-            "data is left out, as it makes the result over 20,000 characters. {}",
+            "data is left out, as it makes the result over {written} characters.{} {}",
+            data.as_ref().map_or_default(held),
             narrower(job.tool)
         ));
+    } else {
+        said.retain(|line| !repeated(line));
+        if iconless {
+            notes.push("data leaves out the icons' addresses, to make room".to_owned());
+        }
+        outcome.data = data;
     }
     outcome.report = ordered(state, said, notes);
     outcome
+}
+
+fn size(data: Option<&Map<String, Value>>) -> usize {
+    data.map_or(0, |data| Value::Object(data.clone()).to_string().len())
+}
+
+fn without_icons(data: &mut Map<String, Value>) -> bool {
+    let mut left_out = false;
+    let listed = data.get_mut("achievements").and_then(Value::as_array_mut);
+    for achievement in listed
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object_mut)
+    {
+        for icon in ["icon", "icon_locked"] {
+            if achievement.get(icon).is_some_and(Value::is_string) {
+                left_out = achievement.remove(icon).is_some();
+            }
+        }
+    }
+    left_out
+}
+
+// The command line lists achievements and stats as rows even when it prints them as JSON.
+fn rows(data: &Map<String, Value>) -> Vec<String> {
+    [("achievements", ""), ("stats", "stat ")]
+        .into_iter()
+        .flat_map(|(kind, label)| {
+            data.get(kind)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|held| held.get("api_name")?.as_str())
+                .map(move |name| format!("{label}{name}"))
+        })
+        .collect()
+}
+
+fn held(data: &Map<String, Value>) -> String {
+    let counts: Vec<String> = data
+        .iter()
+        .filter_map(|(kind, held)| Some(format!("{kind}: {}", held.as_array()?.len())))
+        .collect();
+    if counts.is_empty() {
+        String::new()
+    } else {
+        format!(" It holds {}.", counts.join(", "))
+    }
 }
 
 fn for_a_tool(line: &str, tool: &str) -> String {
@@ -328,10 +397,13 @@ mod tests {
     use std::env;
     use std::path::PathBuf;
 
+    use serde_json::{Value, json};
     use steamship::mcp::tools::Tool;
     use steamship::mcp::{Outcome, State};
 
-    use super::{BY_SCRIPT, Job, MOST, NAME_AN_ACCOUNT, ended, next, ordered, outcome};
+    use super::{
+        BY_SCRIPT, Job, MOST, NAME_AN_ACCOUNT, RECORDS_MOST, ended, next, ordered, outcome,
+    };
 
     fn job(tool: Tool, json: bool) -> Job {
         Job {
@@ -393,16 +465,90 @@ mod tests {
         let fits = [line.as_str(); 100];
         let one_more = [line.as_str(); 101];
         let half = MOST.div_euclid(2);
-        assert!(ran(Tool::Records, half, &fits).data.is_some());
-        let both = ran(Tool::Records, half, &one_more);
+        assert!(ran(Tool::Builds, half, &fits).data.is_some());
+        let both = ran(Tool::Builds, half, &one_more);
         assert_eq!(both.data, None);
-        assert!(
-            told(
-                &both,
-                "Call records with compare true, which lists only the differences"
-            ),
-            "{both:?}"
+        assert!(told(&both, "Call builds with a smaller count"), "{both:?}");
+
+        assert!(ran(Tool::Records, RECORDS_MOST, &[]).data.is_some());
+        let records = ran(Tool::Records, RECORDS_MOST.saturating_add(1), &[]);
+        assert_eq!(records.data, None);
+        assert_eq!(
+            records.report,
+            [
+                "data is left out, as it makes the result over 40,000 characters. Call records \
+                 with compare true, which lists only the differences"
+            ]
         );
+    }
+
+    #[test]
+    fn achievements_lose_their_icons_addresses_only_when_they_need_the_room() {
+        let ran = |size: usize| {
+            let printed = |name: &str| {
+                format!(
+                    r#"{{"achievements":[{{"api_name":"{name}","icon":"w","icon_locked":null}}]}}"#
+                )
+            };
+            let name = "x".repeat(size.saturating_sub(printed("").len()));
+            assert_eq!(printed(&name).len(), size);
+            outcome(
+                &job(Tool::Records, true),
+                Some(0_i32),
+                Vec::new(),
+                &printed(&name),
+            )
+        };
+        let first = |given: Outcome| {
+            let data = Value::Object(given.data.unwrap());
+            data.pointer("/achievements/0").unwrap().clone()
+        };
+
+        assert_eq!(first(ran(MOST)).get("icon"), Some(&json!("w")));
+        let over = ran(MOST.saturating_add(1));
+        assert_eq!(
+            over.report,
+            ["data leaves out the icons' addresses, to make room"]
+        );
+        let achievement = first(over);
+        assert_eq!(achievement.get("icon"), None);
+        assert_eq!(achievement.get("icon_locked"), Some(&Value::Null));
+    }
+
+    #[test]
+    fn the_rows_data_holds_are_not_reported_again_unless_data_is_left_out() {
+        let said = [
+            "  steam     2 achievements on Steam",
+            "  ACH_WIN   Winner: Win one game.",
+            "  stat WINS starts at 0",
+            "  ACH_WIN_MORE is not one of them",
+            "    ACH_WIN is published",
+        ];
+        let ran = |filler: usize| {
+            let printed = json!({
+                "achievements": [{"api_name": "ACH_WIN", "name": "x".repeat(filler)}],
+                "stats": [{"api_name": "WINS"}],
+            });
+            outcome(
+                &job(Tool::Records, true),
+                Some(0_i32),
+                lines(&said),
+                &printed.to_string(),
+            )
+        };
+
+        assert_eq!(ran(1).report, [said[0], said[3], said[4]]);
+        let over = ran(RECORDS_MOST);
+        assert_eq!(over.data, None);
+        assert_eq!(
+            over.report.first().map(String::as_str),
+            Some(
+                "data is left out, as it makes the result over 40,000 characters. It holds \
+                 achievements: 1, stats: 1. Call records with compare true, which lists only the \
+                 differences"
+            )
+        );
+        assert!(over.report.iter().skip(1).eq(&said), "{over:?}");
     }
 
     #[test]
