@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-#   .github/mcpb.sh <version> <folder of release archives> <output folder> <publish|off: crates.io>
+#   .github/mcpb.sh <version> <folder of release archives> <output folder> <publish|off: crates.io> <publish|off: npm>
 set -euo pipefail
 
-if [[ $# -ne 4 ]]; then
-  echo "usage: $0 <version> <folder of release archives> <output folder> <publish|off: crates.io>" >&2
+if [[ $# -ne 5 ]]; then
+  echo "usage: $0 <version> <folder of release archives> <output folder> <publish|off: crates.io> <publish|off: npm>" >&2
   exit 2
 fi
 version="$1"
@@ -11,6 +11,7 @@ archives="$(cd "$2" && pwd)"
 mkdir -p "$3"
 out="$(cd "$3" && pwd)"
 crates="$4"
+npm="$5"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 work="$(mktemp -d)"
@@ -46,12 +47,18 @@ rm -f "${out}/${bundle}"
 (cd "${stage}" && zip -qrXD "${out}/${bundle}" .)
 digest="$(shasum -a 256 "${out}/${bundle}")"
 
-jq --arg version "${version}" --arg digest "${digest%% *}" --arg bundle "${bundle}" --arg crates "${crates}" '
+jq --arg version "${version}" --arg digest "${digest%% *}" --arg bundle "${bundle}" --arg crates "${crates}" \
+  --arg npm "${npm}" --slurpfile package "${here}/npm/package.json" '
   .version = $version
   | .repository.url as $repository
+  | (.packages[] | select(.registryType == "cargo")) as $cargo
+  | if $npm == "publish" then
+      .packages += [$cargo + {registryType: "npm", identifier: $package[0].name, version: $version, runtimeHint: "npx"}]
+    else . end
   | .packages |= map(
       if .registryType == "mcpb" then
         .identifier = "\($repository)/releases/download/v\($version)/\($bundle)" | .fileSha256 = $digest
+      elif .registryType == "npm" then .
       elif $crates == "publish" then .version = $version
       else empty end)
 ' "${here}/mcpb/server.json" > "${out}/server.json"

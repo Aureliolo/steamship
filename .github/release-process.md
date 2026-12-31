@@ -35,7 +35,7 @@ build, check and sign. Then it publishes and packages.
 `server.json`, the MCP Registry's entry for it, with the bundle's SHA-256. The programs in it are
 those of the release's archives: x86-64 Windows with its ConPTY files, the Linux binary, and one
 universal macOS binary that `lipo` joins from the two. `server.json` names the crate too while the
-repository variable `CRATES_IO` is `publish`.
+repository variable `CRATES_IO` is `publish`, and the npm package while `NPM_REGISTRY` is.
 
 ### Linux packages, SBOM and signing
 
@@ -57,10 +57,12 @@ repository variable `CRATES_IO` is `publish`.
    creates the GitHub release.
 2. **crates** publishes the same tagged source, with no stored token, to crates.io. The registry
    trusts this workflow, with a short-lived token as the whole credential.
-3. **registry** lists the release in the [MCP Registry](#mcp-registry), when that is turned on.
-4. **action** uses the GitHub Action from the tag on each system, as a game's workflow would. It
+3. **npm** packs the [npm packages](#npm) from the release's archives, checked against their
+   attestation, runs them on each system and publishes them when that is turned on.
+4. **registry** lists the release in the [MCP Registry](#mcp-registry), when that is turned on.
+5. **action** uses the GitHub Action from the tag on each system, as a game's workflow would. It
    installs the release just published, checked by SHA-256 and attestation, then runs it.
-5. **site** builds <https://aureliolo.github.io/steamship> from the tag and publishes it. Only
+6. **site** builds <https://aureliolo.github.io/steamship> from the tag and publishes it. Only
    `v*` tags can publish it, since the `github-pages` environment admits nothing else.
    - The site always describes the latest release, with its version, its archives and its
      commands.
@@ -155,10 +157,62 @@ is.
 5. Generate a private key and put its contents in each environment's secret `PACKAGING_APP_KEY`.
    Then delete the key file.
 
+## npm
+
+The main package, `@aureliolo/steamship`, is a launcher. It depends, optionally, on one package
+per system, such as `@aureliolo/steamship-linux-x64`, which holds that system's program from the
+release's archive, and npm installs only the one that fits. No package runs a script or downloads
+anything when it is installed.
+
+Three jobs run on each release:
+
+- **npm (pack)** runs `.github/release-npm.sh`, which verifies each archive's attestation and packs
+  the six packages. The workflow run keeps them for a week.
+- **npm (linux)** and its siblings install the packed files on each of the five systems, then start
+  the MCP server from the installed program and through `npx`.
+- **npm** runs once the repository variable `NPM_REGISTRY` is `publish`. It publishes each version
+  npm does not have yet, the main package last, with provenance. The login is GitHub's OIDC token,
+  so there is no secret.
+
+While `NPM_REGISTRY` is `publish`, `server.json` names the npm package and **registry** waits for
+**npm**. The release page then lists `npm install` too.
+
+### Setting up npm, once
+
+npm trusts a workflow only for a package that already exists, so the six names are first published
+by hand, empty. Trust that no release uses within two days lapses, so do this shortly before a
+release. It needs npm 11.15 or later and two-factor authentication on the account.
+
+1. Log in, then publish a placeholder under each name:
+
+   ```sh
+   npm login
+   empty="$(mktemp -d)"
+   for system in "" -linux-x64 -win32-x64 -win32-arm64 -darwin-arm64 -darwin-x64; do
+     printf '{"name":"@aureliolo/steamship%s","version":"0.0.0"}' "${system}" > "${empty}/package.json"
+     npm publish "${empty}" --access public
+   done
+   ```
+
+2. Trust `release.yml` for each. At the first prompt, choose to skip two-factor authentication for
+   the next five minutes.
+
+   ```sh
+   for system in "" -linux-x64 -win32-x64 -win32-arm64 -darwin-arm64 -darwin-x64; do
+     npm trust github "@aureliolo/steamship${system}" --file release.yml \
+       --repo Aureliolo/steamship --env npm --allow-publish --yes
+     sleep 2
+   done
+   ```
+
+3. Create an environment named `npm` under Settings, Environments, limited to tags matching `v*`.
+4. Set the repository variable `NPM_REGISTRY` to `publish`.
+
 ## MCP Registry
 
 The **registry** job runs once the repository variable `MCP_REGISTRY` is `publish`. It runs after
-**publish**, and after **crates** unless that job failed. It takes `server.json` from the published
+**publish**, after **crates** unless that job failed, and while `NPM_REGISTRY` is `publish` only
+once **npm** has published. It takes `server.json` from the published
 release and verifies its attestation. Then `.github/mcp-publish.sh` validates it, logs in, publishes
 it and reads the entry back. A version already listed with the same content is left alone, and one
 listed with other content fails the job, since the registry never changes a version.

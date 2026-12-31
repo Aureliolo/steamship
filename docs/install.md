@@ -42,6 +42,24 @@ release archives carry every release.
 Homebrew, Scoop and winget install an archive only when its SHA-256 matches the one the signed
 release lists.
 
+## npm
+
+With Node.js 18 or later, on x86-64 Linux, x86-64 and arm64 Windows, and arm64 and x86-64 macOS:
+
+```sh
+npm install -g @aureliolo/steamship
+```
+
+To run it without installing, such as for [an AI app](mcp.md):
+
+```sh
+npx -y @aureliolo/steamship mcp
+```
+
+npm installs the program of the signed release for your system, with no install script and no
+download of its own. Each package carries
+[npm's provenance](https://docs.npmjs.com/generating-provenance-statements).
+
 ## Debian, Ubuntu and Fedora
 
 On x86-64 Linux, the release's `.deb` or `.rpm`:
@@ -170,6 +188,7 @@ Upgrade the way you installed:
 brew upgrade steamship
 scoop update steamship
 winget upgrade Aureliolo.steamship
+npm install -g @aureliolo/steamship@latest
 cargo install --locked steamship
 cargo binstall steamship
 ```
@@ -197,6 +216,7 @@ as [the update check](#the-update-check) describes.
    | Homebrew                    | `brew uninstall steamship`                |
    | Scoop                       | `scoop uninstall steamship`               |
    | winget                      | `winget uninstall Aureliolo.steamship`    |
+   | npm                         | `npm uninstall -g @aureliolo/steamship`   |
    | The `.deb`                  | `sudo apt remove steamship`               |
    | The `.rpm`                  | `sudo dnf remove steamship`               |
    | Cargo or cargo-binstall     | `cargo uninstall steamship`               |

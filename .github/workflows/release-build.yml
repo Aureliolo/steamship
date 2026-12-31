@@ -240,7 +240,8 @@ jobs:
         env:
           VERSION: ${{ needs.verify.outputs.version }}
           CRATES_IO: ${{ vars.CRATES_IO }}
-        run: bash .github/mcpb.sh "${VERSION}" dist mcpb "${CRATES_IO}"
+          NPM_REGISTRY: ${{ vars.NPM_REGISTRY }}
+        run: bash .github/mcpb.sh "${VERSION}" dist mcpb "${CRATES_IO}" "${NPM_REGISTRY}"
 
       - name: Upload them
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

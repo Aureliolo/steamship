@@ -66,7 +66,7 @@ for target in x86_64-linux-musl x86_64-pc-windows-msvc x86_64-apple-darwin aarch
 done
 
 a_bundle_holds_the_release_programs_and_its_server_json_names_it() {
-  bash "${pack}" "${version}" "${work}/archives" "${work}/out" publish > /dev/null 2>&1 || {
+  bash "${pack}" "${version}" "${work}/archives" "${work}/out" publish publish > /dev/null 2>&1 || {
     fail "packing failed"
     return
   }
@@ -87,16 +87,24 @@ a_bundle_holds_the_release_programs_and_its_server_json_names_it() {
   local digest
   digest="$(shasum -a 256 "${work}/out/steamship-${version}.mcpb")"
   jq -e --arg digest "${digest%% *}" --arg version "${version}" '
-    .version == $version and (.packages | length) == 2 and .packages[0].fileSha256 == $digest
+    .version == $version and (.packages | length) == 3 and .packages[0].fileSha256 == $digest
     and .packages[0].identifier == "https://github.com/Aureliolo/steamship/releases/download/v\($version)/steamship-\($version).mcpb"
-    and .packages[1].version == $version' "${work}/out/server.json" > /dev/null \
-    || fail "server.json does not name the bundle and the crate"
+    and .packages[1].version == $version
+    and (.packages[2] | .registryType == "npm" and .identifier == "@aureliolo/steamship" and .version == $version
+      and .runtimeHint == "npx" and .packageArguments[0].value == "mcp")' "${work}/out/server.json" > /dev/null \
+    || fail "server.json does not name the bundle, the crate and the npm package"
 }
 
-a_release_without_crates_io_lists_the_bundle_alone() {
-  bash "${pack}" "${version}" "${work}/archives" "${work}/no-crates" "" > /dev/null 2>&1
+a_release_without_either_registry_lists_the_bundle_alone() {
+  bash "${pack}" "${version}" "${work}/archives" "${work}/no-crates" "" "" > /dev/null 2>&1
   jq -e '[.packages[].registryType] == ["mcpb"]' "${work}/no-crates/server.json" > /dev/null \
-    || fail "server.json names a crate that is not published"
+    || fail "server.json names a package that is not published"
+}
+
+a_release_on_npm_alone_lists_no_crate() {
+  bash "${pack}" "${version}" "${work}/archives" "${work}/npm-alone" "" publish > /dev/null 2>&1
+  jq -e '[.packages[].registryType] == ["mcpb", "npm"]' "${work}/npm-alone/server.json" > /dev/null \
+    || fail "server.json does not list npm without the crate"
 }
 
 an_archive_that_differs_from_its_checksum_is_not_packed() {
@@ -104,7 +112,7 @@ an_archive_that_differs_from_its_checksum_is_not_packed() {
   local archive="steamship-${version}-x86_64-linux-musl.tar.gz"
   echo "0000000000000000000000000000000000000000000000000000000000000000  ${archive}" \
     > "${work}/tampered/${archive}.sha256"
-  if bash "${pack}" "${version}" "${work}/tampered" "${work}/refused" publish > /dev/null 2>&1; then
+  if bash "${pack}" "${version}" "${work}/tampered" "${work}/refused" publish publish > /dev/null 2>&1; then
     fail "a tampered archive was packed"
   fi
 }
@@ -151,6 +159,15 @@ a_publish_the_registry_never_lists_fails() {
   run_publish 1 "validate login publish" 404
 }
 
+the_registry_job_waits_for_npm_while_it_publishes() {
+  local job
+  job="$(sed -n '/^  registry:/,/^    steps:/p' "${release}")"
+  local line
+  for line in "(vars.NPM_REGISTRY != 'publish' || needs.npm.result == 'success')" 'needs: [publish, crates, npm]'; do
+    grep -qF -- "${line}" <<< "${job}" || fail "the registry job does not ask ${line}"
+  done
+}
+
 the_registry_job_runs_after_a_skipped_crate_and_not_after_a_failed_one() {
   local job
   job="$(sed -n '/^  registry:/,/^    steps:/p' "${release}")"
@@ -162,7 +179,8 @@ the_registry_job_runs_after_a_skipped_crate_and_not_after_a_failed_one() {
 }
 
 a_bundle_holds_the_release_programs_and_its_server_json_names_it
-a_release_without_crates_io_lists_the_bundle_alone
+a_release_without_either_registry_lists_the_bundle_alone
+a_release_on_npm_alone_lists_no_crate
 an_archive_that_differs_from_its_checksum_is_not_packed
 a_new_version_is_published_and_read_back
 a_version_already_listed_and_equal_is_left_alone
@@ -172,6 +190,7 @@ a_refused_entry_is_never_sent
 a_failed_publish_is_tried_again_with_a_new_login
 a_publish_the_registry_never_lists_fails
 the_registry_job_runs_after_a_skipped_crate_and_not_after_a_failed_one
+the_registry_job_waits_for_npm_while_it_publishes
 
 if ((failures > 0)); then
   echo "${failures} failed." >&2
