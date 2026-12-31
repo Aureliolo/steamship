@@ -19,4 +19,4 @@ for subject in release/*.tar.gz release/*.zip; do
     --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release-build.yml" \
     --source-ref "refs/tags/${tag}" --deny-self-hosted-runners
 done
-.github/npm.sh "${version}" release "${out}"
+bash .github/npm.sh "${version}" release "${out}"
