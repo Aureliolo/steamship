@@ -500,6 +500,61 @@ fn a_check_of_a_games_scripts_alone_by_folder_needs_no_build_and_no_web_api_key(
     assert!(!text(&done).contains("steamship builds"), "{done}");
 }
 
+#[test]
+fn only_full_access_is_told_that_an_upload_with_default_sets_the_default_branch_live() {
+    let (_temp, script) = project(true);
+    let written = fs::read_to_string(&script).unwrap();
+    fs::write(&script, written.replace("\"testing\"", "\"default\"")).unwrap();
+    let home = faked();
+    saved_login(home.path());
+    let limited: &[&str] = &["--wait", "20"];
+    let full: &[&str] = &["--full-access", "true", "--wait", "20"];
+    for (args, told) in [(limited, false), (full, true)] {
+        let mut client = Client::start(&root_of(&script), home.path(), args, &[]);
+        for (tool, arguments) in [
+            ("check", json!({"script": script})),
+            ("dry_run", json!({"script": script, "version": "0.3.1"})),
+        ] {
+            let refused = client.call(tool, &arguments);
+            assert_eq!(at(&refused, "/state"), "refused", "{refused}");
+            let said = text(&refused);
+            assert!(said.contains("steamcmd never sets live"), "{said}");
+            assert_eq!(said.contains("--default sets it live"), told, "{said}");
+        }
+    }
+}
+
+#[test]
+fn without_full_access_an_unbuilt_apps_first_build_is_left_to_the_person_at_a_terminal() {
+    let held = r#"{"applist": {"apps": {"app": [
+        {"appid": 1000, "app_type": "game", "app_name": "Spacewar"}
+    ]}}}"#;
+    let (_temp, script) = project(true);
+    let written = fs::read_to_string(&script).unwrap();
+    fs::write(&script, written.replace("\"testing\"", "\"beta2\"")).unwrap();
+    let home = faked();
+    let limited: &[&str] = &["--wait", "20"];
+    let full: &[&str] = &["--full-access", "true", "--wait", "20"];
+    for (args, told) in [(limited, false), (full, true)] {
+        let (host, _requests) = web_api(vec![("500 Internal Server Error", ""), ("200 OK", held)]);
+        let variables = web_api_variables(&host);
+        let mut client = Client::start(&root_of(&script), home.path(), args, &variables);
+        let checked = client.call("check", &json!({"script": script}));
+        let said = text(&checked);
+        assert!(said.contains("until it has."), "{said}");
+        assert!(said.contains("Then make beta2 in Steamworks"), "{said}");
+        assert_eq!(
+            said.contains("--default, sets its first build"),
+            told,
+            "{said}"
+        );
+        let left_to_the_person = "While the app is unreleased, the person can set its first build \
+                                  live by running steamship upload in the game's folder in a \
+                                  terminal.";
+        assert_eq!(said.contains(left_to_the_person), !told, "{said}");
+    }
+}
+
 fn many_achievements(count: usize, description: &str) -> (String, String) {
     let icon = |number: usize, state: u8| {
         format!(

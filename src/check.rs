@@ -26,6 +26,8 @@ pub struct DepotFiles {
     pub install_scripts: bool,
 }
 
+pub const BY_DEFAULT: &str = ". An upload with --default sets it live while the app is unreleased";
+
 const DO_NOT_SHIP: [&str; 2] = [
     "*_BurstDebugInformation_DoNotShip",
     "*_BackUpThisFolder_ButDontShipItWithYourGame",
@@ -117,14 +119,14 @@ fn check_loaded(app: &AppScript, content: bool, settings: Option<&Block>) -> Rep
     {
         Some("default") => problems.push(Problem::new(
             &app.path,
-            "\"SetLive\" names \"default\", which steamcmd never sets live. An upload with \
-             --default sets it live while the app is unreleased",
+            format!("\"SetLive\" names \"default\", which steamcmd never sets live{BY_DEFAULT}"),
         )),
         Some("public") => problems.push(Problem::new(
             &app.path,
-            "\"SetLive\" names \"public\", the Web API's name for the default branch, which \
-             steamcmd never sets live. An upload with --default sets it live while the app is \
-             unreleased",
+            format!(
+                "\"SetLive\" names \"public\", the Web API's name for the default branch, which \
+                 steamcmd never sets live{BY_DEFAULT}"
+            ),
         )),
         _ => {}
     }

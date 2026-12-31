@@ -507,6 +507,10 @@ const UNKNOWN_TICKS: &str = "upload asks Steam which redistributables the app ti
 const UNCHECKED_BRANCH: &str = "a branch the app does not have leaves the build uploaded but not \
                                 live. steamship login --web-api-key-only keeps a key to check it with";
 
+pub(crate) const FIRST_BUILD: &str = " While the app is unreleased, an upload in the game's folder \
+                                      without --no-default, or one with --default, sets its \
+                                      first build live there alone.";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Branch {
     Ready,
@@ -543,10 +547,8 @@ fn live_branch_found(script: &Path, app: u32, branch: &str) -> Result<Branch, Ex
                 spinner.skipped(&format!("{branch}, not on Steam yet"));
                 show::aside(&format!(
                     "app {app} has no build live on its default branch, and Steam gives it no \
-                     other branch until it has. While the app is unreleased, an upload in the \
-                     game's folder without --no-default, or one with --default, sets its first \
-                     build live there alone. Then make {branch} in Steamworks under SteamPipe, \
-                     Builds"
+                     other branch until it has.{FIRST_BUILD} Then make {branch} in Steamworks \
+                     under SteamPipe, Builds"
                 ));
                 return Ok(Branch::Unbranched);
             }
