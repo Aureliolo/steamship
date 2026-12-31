@@ -223,10 +223,33 @@ mkdir -p "${work}/bin"
   cat > "${work}/bin/curl" << 'FAKE'
 #!/usr/bin/env bash
 url="${!#}"
-name="${url%/*}"
-if grep -qx "${name##*%2f}" "${FAKE_LISTED}"; then printf 200; else printf '%s' "${FAKE_STATUS:-404}"; fi
+if [[ "${url}" == *.tgz ]]; then
+  name="${url##*/}"
+  name="${name%-*}"
+else
+  name="${url%/*}"
+  name="${name##*%2f}"
+fi
+status="${FAKE_STATUS:-404}"
+if grep -qx "${name}" "${FAKE_LISTED}"; then
+  status=200
+elif [[ -n "${FAKE_NEVER:-}" && "${url}" == *"${FAKE_NEVER}" ]]; then
+  status=404
+elif published="$(grep -m 1 -- "/aureliolo-${name}-[0-9]" "${FAKE_CALLS}")"; then
+  if (($(wc -l < "${FAKE_SLEEPS}") - ${published##* } >= ${FAKE_LAG:-0})); then status=200; fi
+fi
+printf '%s' "${status}"
 FAKE
-  printf '#!/usr/bin/env bash\necho "$*" >> "${FAKE_CALLS}"\n' > "${work}/bin/npm"
+  cat > "${work}/bin/npm" << 'FAKE'
+#!/usr/bin/env bash
+echo "$* $(($(wc -l < "${FAKE_SLEEPS}")))" >> "${FAKE_CALLS}"
+FAKE
+  cat > "${work}/clock.sh" << 'FAKE'
+sleep() {
+  SECONDS=$((SECONDS + $1))
+  echo "$1" >> "${FAKE_SLEEPS}"
+}
+FAKE
 }
 chmod +x "${work}/bin/"*
 
@@ -236,10 +259,12 @@ run_publish() {
   shift 2
   printf '%s\n' "$@" > "${work}/listed"
   : > "${work}/calls"
+  : > "${work}/sleeps"
   PATH="${work}/bin:${PATH}" FAKE_LISTED="${work}/listed" FAKE_CALLS="${work}/calls" \
-    bash "${publish}" "${version}" "${work}/out" > /dev/null 2>&1 || status=$?
+    FAKE_SLEEPS="${work}/sleeps" BASH_ENV="${work}/clock.sh" \
+    bash "${publish}" "${version}" "${work}/out" > /dev/null 2> "${work}/errors" || status=$?
   local made
-  made="$(sed -E "s/^publish .*aureliolo-(.*)-${version}.tgz --access public --provenance$/\1/" "${work}/calls" | tr '\n' ' ')"
+  made="$(sed -E "s/^publish .*aureliolo-(.*)-${version}.tgz --access public --provenance [0-9]+$/\1/" "${work}/calls" | tr '\n' ' ')"
   [[ "${status}" == "${want}" ]] || fail "${FUNCNAME[1]}: exit ${status}, not ${want}"
   [[ "${made% }" == "${packages}" ]] || fail "${FUNCNAME[1]}: published '${made% }', not '${packages}'"
 }
@@ -258,6 +283,28 @@ a_version_already_published_passes() {
 a_run_again_publishes_what_is_missing() {
   run_publish 0 "steamship-darwin-x64 steamship" steamship-linux-x64 steamship-win32-x64 \
     steamship-win32-arm64 steamship-darwin-arm64
+}
+
+the_main_package_waits_until_npm_serves_the_others() {
+  FAKE_LAG=3 run_publish 0 "${all}" none
+  grep -q -- "/aureliolo-steamship-${version}.tgz .* 3$" "${work}/calls" \
+    || fail "the main package was published before npm served the others"
+  (($(wc -l < "${work}/sleeps") == 6)) || fail "the script ended before npm served the main package"
+}
+
+a_package_npm_never_serves_is_named_and_the_main_one_held_back() {
+  local missing="steamship-win32-x64/-/steamship-win32-x64-${version}.tgz"
+  FAKE_NEVER="${missing}" run_publish 1 "${all% steamship}" none
+  grep -qF "${missing}" "${work}/errors" || fail "the missing file is not named"
+  grep -qF "Re-running this job is safe" "${work}/errors" || fail "nothing says what to do"
+  local polls
+  polls="$(($(wc -l < "${work}/sleeps")))"
+  ((polls > 30 && polls <= 120)) || fail "the wait ended after ${polls} polls"
+}
+
+a_main_package_npm_never_serves_fails_the_publishing() {
+  FAKE_NEVER="%2fsteamship/${version}" run_publish 1 "${all}" none
+  grep -qF "%2fsteamship/${version}" "${work}/errors" || fail "the main package is not named"
 }
 
 a_registry_that_does_not_answer_is_not_published_to() {
@@ -283,6 +330,9 @@ fi
 a_new_version_is_published_with_the_main_package_last
 a_version_already_published_passes
 a_run_again_publishes_what_is_missing
+the_main_package_waits_until_npm_serves_the_others
+a_package_npm_never_serves_is_named_and_the_main_one_held_back
+a_main_package_npm_never_serves_fails_the_publishing
 a_registry_that_does_not_answer_is_not_published_to
 a_missing_package_stops_the_publishing_before_it_starts
 

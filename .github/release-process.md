@@ -171,8 +171,11 @@ Three jobs run on each release:
 - **npm (linux)** and its siblings install the packed files on each of the five systems, then start
   the MCP server from the installed program and through `npx`.
 - **npm** runs once the repository variable `NPM_REGISTRY` is `publish`. It publishes each version
-  npm does not have yet, the main package last, with provenance. The login is GitHub's OIDC token,
-  so there is no secret.
+  npm does not have yet with provenance, the main package last. npm can accept a package minutes
+  before it serves it, and installs the main package without a system package it cannot find, so
+  the job publishes the main package only once npm serves the other five. It ends once npm serves
+  the main package too. Each wait fails after 30 minutes and names what is missing. Re-running the
+  job is safe. The login is GitHub's OIDC token, so there is no secret.
 
 While `NPM_REGISTRY` is `publish`, `server.json` names the npm package and **registry** waits for
 **npm**. The release page then lists `npm install` too.
