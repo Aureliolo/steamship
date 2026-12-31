@@ -3044,6 +3044,15 @@ mod tests {
         for item in &mine {
             assert!(forget_secret(item).unwrap());
         }
+        // Credential Manager's listing can show a delete later than a read by name does.
+        let unlisted = settles(
+            || Ok(branch_items(&home)?.first().map(|_| Zeroizing::default())),
+            |kept| kept.is_none(),
+            SETTLE,
+            Instant::now,
+            thread::sleep,
+        );
+        assert_eq!(unlisted, Ok(true));
         assert_eq!(branch_items(&home).unwrap(), Vec::new());
         assert!(has_secret(first).unwrap() && has_secret(key).unwrap());
     }
