@@ -19,8 +19,9 @@ To install it in Claude Code, type `/plugin install steamship --marketplace Aure
 - It needs Node.js 18 or later. The server is started with npx from the
   [@aureliolo/steamship](https://www.npmjs.com/package/@aureliolo/steamship) package, pinned to
   this plugin's version.
-- Before an upload, log in once in a terminal with `npx -y @aureliolo/steamship login`. The
-  assistant never takes a password or Steam Guard code.
+- Before an upload, log in once in a terminal with `npx -y @aureliolo/steamship login`. In
+  Windows PowerShell the command is `npx.cmd` instead of `npx`. The assistant never takes a
+  password or Steam Guard code.
 - steamship fetches Valve's steamcmd from Valve's download servers, and connects to Steam, the
   Steamworks Web API, the Steam store and your game's Git remote.
 - A game's build command runs only if you allow it.
