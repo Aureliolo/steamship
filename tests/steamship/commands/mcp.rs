@@ -578,6 +578,37 @@ fn records_of_more_achievements_than_fit_says_how_many_there_are_and_what_to_cal
 }
 
 #[test]
+fn builds_answers_with_each_build_and_branch_once() {
+    let builds: serde_json::Map<String, Value> = (0..20_u32)
+        .map(|number| {
+            let build_id = 20_000_001_u32.saturating_add(number);
+            let build = json!({
+                "BuildID": build_id,
+                "CreationTime": 1_791_910_891_u32,
+                "Description": format!("0.1.{number} a1b2c3d4e5f6"),
+            });
+            (build_id.to_string(), build)
+        })
+        .collect();
+    let builds = json!({"response": {"result": 1_u32, "builds": builds}}).to_string();
+    let (host, _requests) = web_api(vec![("200 OK", BETAS.to_owned()), ("200 OK", builds)]);
+    let (_temp, script) = project(true);
+    let home = faked();
+    let variables = web_api_variables(&host);
+    let args = ["--wait", "20"];
+    let mut client = Client::start(&root_of(&script), home.path(), &args, &variables);
+
+    let answer = client.call("builds", &json!({"app": 480_u32, "count": 20_u32}));
+    assert_eq!(at(&answer, "/state"), "done", "{answer}");
+    let held = at(&answer, "/data/builds");
+    assert_eq!(held.as_array().map(Vec::len), Some(20), "{answer}");
+    let report = text(&at(&answer, "/report"));
+    assert!(!report.contains("a1b2c3d4e5f6"), "{report}");
+    assert!(!report.contains("BuildID 7"), "{report}");
+    assert!(report.contains("1 branch and 20 builds"), "{report}");
+}
+
+#[test]
 fn a_build_command_is_refused_with_the_command_and_the_setting_that_allows_it() {
     let toml = format!("{BUILDING}[demo]\nbuild = [\"git\", \"help\"]\n");
     let (_temp, root, home) = settled_inn(&toml);

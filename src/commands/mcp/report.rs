@@ -252,19 +252,26 @@ fn without_icons(data: &mut Map<String, Value>) -> bool {
     left_out
 }
 
-// The command line lists achievements and stats as rows even when it prints them as JSON.
+// The command line also lists as rows what it prints as JSON.
 fn rows(data: &Map<String, Value>) -> Vec<String> {
-    [("achievements", ""), ("stats", "stat ")]
+    let listed = |kind| {
+        data.get(kind)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+    };
+    let named = [("achievements", ""), ("stats", "stat ")]
         .into_iter()
         .flat_map(|(kind, label)| {
-            data.get(kind)
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
+            listed(kind)
                 .filter_map(|held| held.get("api_name")?.as_str())
                 .map(move |name| format!("{label}{name}"))
-        })
-        .collect()
+        });
+    let builds = listed("builds")
+        .filter_map(|held| held.get("build_id")?.as_u64())
+        .map(|build_id| build_id.to_string());
+    let branches = listed("branches").map(|_| "branch".to_owned());
+    named.chain(builds).chain(branches).collect()
 }
 
 fn held(data: &Map<String, Value>) -> String {
@@ -548,6 +555,32 @@ mod tests {
                  differences"
             )
         );
+        assert!(over.report.iter().skip(1).eq(&said), "{over:?}");
+    }
+
+    #[test]
+    fn the_build_and_branch_rows_are_reported_only_when_data_is_left_out() {
+        let said = [
+            "  steam     1 branch and 1 build",
+            "  branch    testing: BuildID 4242",
+            "  4242      2026-10-13, 0.1.0, live on testing",
+        ];
+        let ran = |filler: usize| {
+            let printed = json!({
+                "branches": [{"name": "testing", "build_id": 4242_u32}],
+                "builds": [{"build_id": 4242_u32, "description": "x".repeat(filler)}],
+            });
+            outcome(
+                &job(Tool::Builds, true),
+                Some(0_i32),
+                lines(&said),
+                &printed.to_string(),
+            )
+        };
+
+        assert_eq!(ran(1).report, [said[0]]);
+        let over = ran(MOST);
+        assert_eq!(over.data, None);
         assert!(over.report.iter().skip(1).eq(&said), "{over:?}");
     }
 
