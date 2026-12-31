@@ -17,6 +17,7 @@ use steamship::run::Stoppable;
 
 use super::plan::Job;
 use super::{POLL, lines_of};
+use crate::commands::check::FIRST_BUILD;
 use crate::commands::ready::{NAME_AN_ACCOUNT, installed};
 use crate::commands::upload::BUILD_REFUSED;
 
@@ -149,7 +150,7 @@ fn outcome(job: &Job, code: Option<i32>, mut said: Vec<String>, printed: &str) -
         for line in &mut said {
             *line = for_a_tool(line, job.tool.name());
             if !job.full_access {
-                *line = line.replace(BY_DEFAULT, "");
+                *line = line.replace(BY_DEFAULT, "").replace(FIRST_BUILD, "");
             }
         }
     }

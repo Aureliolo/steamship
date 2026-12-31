@@ -524,6 +524,33 @@ fn only_full_access_is_told_that_an_upload_with_default_sets_the_default_branch_
     }
 }
 
+#[test]
+fn only_full_access_is_told_how_an_upload_gives_an_unbuilt_app_its_first_default_build() {
+    let held = r#"{"applist": {"apps": {"app": [
+        {"appid": 1000, "app_type": "game", "app_name": "Spacewar"}
+    ]}}}"#;
+    let (_temp, script) = project(true);
+    let written = fs::read_to_string(&script).unwrap();
+    fs::write(&script, written.replace("\"testing\"", "\"beta2\"")).unwrap();
+    let home = faked();
+    let limited: &[&str] = &["--wait", "20"];
+    let full: &[&str] = &["--full-access", "true", "--wait", "20"];
+    for (args, told) in [(limited, false), (full, true)] {
+        let (host, _requests) = web_api(vec![("500 Internal Server Error", ""), ("200 OK", held)]);
+        let variables = web_api_variables(&host);
+        let mut client = Client::start(&root_of(&script), home.path(), args, &variables);
+        let checked = client.call("check", &json!({"script": script}));
+        let said = text(&checked);
+        assert!(said.contains("until it has."), "{said}");
+        assert!(said.contains("Then make beta2 in Steamworks"), "{said}");
+        assert_eq!(
+            said.contains("--default, sets its first build"),
+            told,
+            "{said}"
+        );
+    }
+}
+
 fn many_achievements(count: usize, description: &str) -> (String, String) {
     let icon = |number: usize, state: u8| {
         format!(
