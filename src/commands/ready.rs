@@ -126,6 +126,9 @@ pub(crate) fn steamcmd_fault(error: &install::Error) -> (ExitCode, String) {
     (ExitCode::from(STEAMCMD), shown)
 }
 
+pub(crate) const NAME_AN_ACCOUNT: &str = "Run steamship login at a terminal, or name it with \
+    --account or STEAMSHIP_ACCOUNT";
+
 #[derive(Debug, Clone, Copy)]
 enum Source {
     Named,
@@ -146,8 +149,7 @@ fn account(named: Option<&str>, ask: bool) -> Result<(Account, Source), ExitCode
             .and_then(|name| Account::parse(&name).map_err(|error| fail(&error, REFUSED)))
             .map(|account| (account, Source::Typed)),
         Ok(None) => Err(fail(
-            &"no build account is named. Run steamship login at a terminal, or name it with --account \
-             or STEAMSHIP_ACCOUNT",
+            &format!("no build account is named. {NAME_AN_ACCOUNT}"),
             REFUSED,
         )),
         Err(error) => Err(fail(

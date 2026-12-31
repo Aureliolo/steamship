@@ -1,11 +1,12 @@
 use std::env;
 use std::ffi::OsString;
 use std::fs;
+use std::iter;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use steamship::cli;
-use steamship::mcp::tools::{FULL_ACCESS_HINT, Tool};
+use steamship::mcp::tools::Tool;
 use steamship::mcp::{Call, Outcome, State};
 use steamship::project::Project;
 use steamship::scripts;
@@ -105,6 +106,7 @@ impl Folders {
             Tool::Status => {
                 put("status");
                 job.notes.push(self.mode());
+                job.notes.push(self.folders_allowed());
             }
             Tool::Check => {
                 put("check");
@@ -202,17 +204,43 @@ impl Folders {
         self.full_access || self.allowed.iter().any(|folder| path.starts_with(folder))
     }
 
-    fn outside(path: &Path) -> Box<Outcome> {
+    fn names(&self) -> Vec<String> {
+        self.allowed
+            .iter()
+            .map(|folder| folder.display().to_string())
+            .collect()
+    }
+
+    fn folders_allowed(&self) -> String {
+        let named = if self.full_access {
+            "any".to_owned()
+        } else if self.allowed.is_empty() {
+            "none".to_owned()
+        } else {
+            self.names().join(", ")
+        };
+        format!("Folders allowed: {named}")
+    }
+
+    fn outside(&self, path: &Path, add: &Path) -> Box<Outcome> {
         let mut outcome = Outcome::new(
             State::Refused,
-            format!("{} is outside the folders allowed", path.display()),
+            format!(
+                "{} is outside the folders allowed. {}",
+                path.display(),
+                self.folders_allowed()
+            ),
         );
+        let args: Vec<String> = iter::once("mcp".to_owned())
+            .chain(self.names())
+            .chain(iter::once(add.display().to_string()))
+            .map(|arg| Value::from(arg).to_string())
+            .collect();
         outcome.next = Some(format!(
-            "Add the game's folder after mcp in the app's settings, such as \"args\": \
-             [\"mcp\", {}], and restart the app",
-            Value::from(path.display().to_string())
+            "Only the person can change this: add the folder in the app's settings beside those \
+             already there, such as \"args\": [{}], and restart the app",
+            args.join(", ")
         ));
-        outcome.report = vec![FULL_ACCESS_HINT.to_owned()];
         Box::new(outcome)
     }
 
@@ -225,37 +253,36 @@ impl Folders {
                     .flatten()
                     .ok_or_else(|| {
                         refused(format!(
-                            "{given} is no folder. Give folder as an absolute path"
+                            "{given} is no folder. Give folder as an absolute path. {}",
+                            self.folders_allowed()
                         ))
                     })?
             }
             (None, [only]) => only.clone(),
             (None, []) if self.full_access => self.anywhere(),
             (None, []) => {
-                return Err(refused(
-                    "No folder is allowed. Add the game's folder after mcp in the app's \
+                let mut outcome = refused("No folder is allowed".to_owned());
+                outcome.next = Some(
+                    "Only the person can change this: add the game's folder after mcp in the app's \
                      settings, such as \"args\": [\"mcp\", \"/path/to/game\"], and restart the app"
                         .to_owned(),
-                ));
+                );
+                return Err(outcome);
             }
-            (None, several) => {
-                let names: Vec<String> = several
-                    .iter()
-                    .map(|folder| folder.display().to_string())
-                    .collect();
+            (None, _) => {
                 return Err(refused(format!(
                     "Several folders are allowed. Give folder, one of {}",
-                    names.join(", ")
+                    self.names().join(", ")
                 )));
             }
         };
         if !self.holds(&folder) {
-            return Err(Self::outside(&folder));
+            return Err(self.outside(&folder, &folder));
         }
         if let Ok(Some(game)) = Project::find(&folder) {
             let root = resolved(&game.root).unwrap_or(game.root);
             if !self.holds(&root) {
-                return Err(Self::outside(&root));
+                return Err(self.outside(&root, &root));
             }
         }
         Ok(folder)
@@ -278,7 +305,12 @@ impl Folders {
         if self.holds(&path) {
             Ok(path)
         } else {
-            Err(Self::outside(&path))
+            let parent = path.parent().unwrap_or(&path);
+            let game = Project::find(parent)
+                .ok()
+                .flatten()
+                .and_then(|game| resolved(&game.root));
+            Err(self.outside(&path, game.as_deref().unwrap_or(parent)))
         }
     }
 
@@ -518,11 +550,38 @@ mod tests {
         assert_eq!(state(false, Tool::Upload, &json!({})), Some(State::Refused));
         assert_eq!(state(true, Tool::Upload, &json!({})), None);
         let refused = planned(&[], false, Tool::Upload, &json!({})).err().unwrap();
+        assert_eq!(refused.summary, "No folder is allowed");
+        let next = refused.next.unwrap();
         assert!(
-            refused.summary.starts_with("No folder is allowed"),
-            "{}",
-            refused.summary
+            next.starts_with("Only the person can change this"),
+            "{next}"
         );
+    }
+
+    #[test]
+    fn a_script_outside_is_refused_naming_its_games_folder_or_else_its_own() {
+        let (_temp, root) = game();
+        let loose = tempfile::tempdir().unwrap();
+        let lone = resolved(loose.path()).unwrap();
+        fs::write(lone.join("app_build.vdf"), "").unwrap();
+        let allowed = tempfile::tempdir().unwrap();
+        let allowed = resolved(allowed.path()).unwrap();
+        for (script, add) in [
+            (root.join("steam").join("app_build.vdf"), &root),
+            (lone.join("app_build.vdf"), &lone),
+        ] {
+            let arguments = json!({"script": script});
+            let refused = planned(&[&allowed], false, Tool::Check, &arguments)
+                .err()
+                .unwrap();
+            let next = refused.next.unwrap();
+            let args = format!(
+                "[\"mcp\", {}, {}]",
+                Value::from(allowed.to_str().unwrap()),
+                Value::from(add.to_str().unwrap())
+            );
+            assert!(next.contains(&args), "{next}");
+        }
     }
 
     #[test]
