@@ -390,10 +390,50 @@ pub(crate) fn lines_of(pipe: PipeReader, into: &Mutex<Vec<String>>) {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::fs::{self, File};
+    use std::path::PathBuf;
+    use std::sync::{Arc, mpsc};
     use std::time::{Duration, SystemTime};
 
-    use super::clear_old_logs;
+    use steamship::cli;
+    use steamship::mcp::{Outcome, Session, State};
+
+    use super::{Folders, Run, Server, clear_old_logs};
+
+    #[test]
+    fn a_run_that_ends_frees_the_server_for_the_next_call() {
+        let request = cli::Mcp {
+            folders: Vec::new(),
+            allow_build: false,
+            full_access: false,
+            wait: 0,
+        };
+        let run = Run {
+            tool: "status",
+            cancel: Arc::default(),
+            lines: Arc::default(),
+            worker: None,
+            finished: None,
+        };
+        let mut server = Server {
+            session: Session::new(false),
+            folders: Folders::new(&request).unwrap(),
+            home: PathBuf::new(),
+            program: PathBuf::new(),
+            wait: Duration::ZERO,
+            events: mpsc::channel().0,
+            runs: BTreeMap::from([(1, run)]),
+            running: Some(1),
+            waiters: Vec::new(),
+        };
+        let outcome = Box::new(Outcome::new(State::Done, String::new()));
+
+        server.finished(1, outcome).unwrap();
+
+        assert_eq!(server.running, None);
+        assert!(server.runs.values().all(|held| held.finished.is_some()));
+    }
 
     #[test]
     fn only_build_logs_older_than_seven_days_are_cleared() {
