@@ -94,7 +94,7 @@ const RUN: Input = input("run", Takes::Text, "The run ID a running answer gave")
 const SCRIPTS_ONLY: Input = input(
     "scripts_only",
     Takes::Flag,
-    "Check the scripts alone: no content, records or builds. No login or key needed",
+    "Check the scripts alone: no content, records or builds",
 );
 const HOW_MANY: Input = input("count", Takes::Count, "How many builds, 10 by default");
 const KIND: Input = input("kind", Takes::Record, "Which records");
@@ -178,7 +178,8 @@ impl Tool {
                 name: "check",
                 title: "Check the build",
                 description: "Checks a game's scripts, content and records against Steam, and says \
-                    when a build still has to run. Uploads nothing and runs no build.",
+                    when a build still has to run. Uploads and builds nothing. A game folder \
+                    needs a login and Web API key, unless scripts_only.",
                 inputs: &[FOLDER, SCRIPT, DEMO, SCRIPTS_ONLY, VERSION],
                 apart: &[
                     ("script", "demo"),
@@ -221,9 +222,9 @@ impl Tool {
                 name: "upload",
                 title: "Upload to the test branch",
                 description: "Runs the game's build command and uploads to the game's test \
-                    branch, never the default branch. Takes minutes: call run_wait if it answers \
-                    running. A game with a build command is refused unless the \
-                    server was started with --allow-build true.",
+                    branch, never the default branch. To rehearse, use dry_run. \
+                    Takes minutes: if running, call run_wait. A game with a build command is \
+                    refused unless the server was started with --allow-build true.",
                 inputs: &[FOLDER, DEMO, VERSION],
                 hints: CHANGES,
                 ..PLAIN
@@ -250,8 +251,8 @@ impl Tool {
             Self::Command => Spec {
                 name: "command",
                 title: "Run any steamship command",
-                description: "Runs steamship with exactly these arguments, never a shell. Covers \
-                    everything the command line does except login, mcp and completions.",
+                description: "Runs steamship with these arguments, never a shell. Does all the \
+                    command line does except login, mcp and completions.",
                 inputs: &[ARGS, RUN_IN],
                 needed: &["args"],
                 hints: CHANGES,
@@ -263,16 +264,15 @@ impl Tool {
     const fn described(self, full_access: bool) -> &'static str {
         match self {
             Self::Status if full_access => {
-                "Says whether this computer can upload, and what is missing. It has full access \
-                 to any folder."
+                "Says whether this computer can upload, and what is missing. It has full access."
             }
             Self::DryRun if full_access => {
                 "Runs the game's build command and a steamcmd preview. No build is made on Steam."
             }
             Self::Upload if full_access => {
-                "Runs the game's build command and uploads to the game's test branch. Takes \
-                 minutes: call run_wait if it answers running. For anything else, such as the \
-                 default branch, use command."
+                "Runs the game's build command and uploads to the game's test branch. To \
+                 rehearse, use dry_run. Takes minutes: if running, call run_wait. For anything \
+                 else, such as the default branch, use command."
             }
             Self::Status
             | Self::Check
