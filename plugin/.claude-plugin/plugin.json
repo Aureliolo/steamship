@@ -1,0 +1,14 @@
+{
+  "name": "steamship",
+  "displayName": "steamship",
+  "version": "1.5.0",
+  "description": "Checks a Steam game's build and uploads it to Steamworks with Valve's steamcmd, from an AI app.",
+  "author": { "name": "Aureliolo", "url": "https://github.com/Aureliolo" },
+  "homepage": "https://aureliolo.github.io/steamship/",
+  "documentationUrl": "https://aureliolo.github.io/steamship/mcp.html",
+  "supportUrl": "https://github.com/Aureliolo/steamship/issues",
+  "privacyPolicyUrl": "https://aureliolo.github.io/steamship/privacy.html",
+  "repository": "https://github.com/Aureliolo/steamship",
+  "license": "MIT OR Apache-2.0",
+  "keywords": ["steam", "steamworks", "steamcmd", "game-builds", "upload"]
+}
