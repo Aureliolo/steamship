@@ -156,8 +156,8 @@ What a tool needs from you:
 
 - A login: `upload`, `dry_run` and `records` for languages.
 - A Web API key: `builds`, and `records` for achievements and leaderboards.
-- Both: `check` of a game's folder. A check of a script alone needs neither, and uses a key, if
-  there is one, to check the branch.
+- Both: `check` of a game's folder, unless `scripts_only`. A check of a script alone needs
+  neither, and uses a key, if there is one, to check the branch.
 
 An answer's `data` holds the `--json` line of the command the tool ran, and a list arrives as
 `items`. It is left out when it would make the answer over 20,000 characters.
