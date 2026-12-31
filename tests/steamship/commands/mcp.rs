@@ -329,6 +329,11 @@ fn root_of(script: &Path) -> PathBuf {
     script.parent().unwrap().parent().unwrap().to_path_buf()
 }
 
+fn resolved(folder: &Path) -> String {
+    let long = fs::canonicalize(folder).unwrap().display().to_string();
+    long.strip_prefix(r"\\?\").unwrap_or(&long).to_owned()
+}
+
 #[test]
 fn a_folder_outside_the_allowed_ones_is_refused_with_what_to_do_until_full_access() {
     let (_allowed, script) = project(true);
@@ -336,11 +341,12 @@ fn a_folder_outside_the_allowed_ones_is_refused_with_what_to_do_until_full_acces
     let (_other, other_script) = project(true);
     let other = root_of(&other_script);
     let allowed_name = allowed.to_str().unwrap();
+    let (allowed_resolved, other_resolved) = (resolved(&allowed), resolved(&other));
     let home = previewing();
     let dry_run = json!({"script": other_script, "version": "1.4.0"});
 
     let mut client = Client::start(&allowed, home.path(), &[allowed_name], &[]);
-    let args = json!(["mcp", allowed_name, other])
+    let args = json!(["mcp", allowed_resolved, other_resolved])
         .to_string()
         .replace(',', ", ");
     for (tool, arguments) in [
@@ -359,7 +365,7 @@ fn a_folder_outside_the_allowed_ones_is_refused_with_what_to_do_until_full_acces
             summary
                 .as_str()
                 .unwrap()
-                .ends_with(&format!(". Folders allowed: {allowed_name}")),
+                .ends_with(&format!(". Folders allowed: {allowed_resolved}")),
             "{refused}"
         );
         let next = at(&refused, "/next");
@@ -389,7 +395,7 @@ fn status_and_a_folder_that_is_none_name_the_folders_allowed_without_a_login() {
     let (_two, other_script) = project(true);
     let (one, two) = (root_of(&script), root_of(&other_script));
     let names = [one.to_str().unwrap(), two.to_str().unwrap()];
-    let listed = format!("{}, {}", names[0], names[1]);
+    let listed = format!("{}, {}", resolved(&one), resolved(&two));
     let home = faked();
     let empty = tempfile::tempdir().unwrap();
 
