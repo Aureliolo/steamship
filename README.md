@@ -40,8 +40,11 @@ winget install Aureliolo.steamship
 cargo install --locked steamship
 ```
 
-Every way to install, and how to verify a download, is on the
-[install page](https://aureliolo.github.io/steamship/install.html).
+Every way to install, verify a download and
+[uninstall](https://aureliolo.github.io/steamship/install.html#uninstalling) is on the
+[install page](https://aureliolo.github.io/steamship/install.html). steamship has no telemetry:
+[What steamship sends](https://aureliolo.github.io/steamship/install.html#what-steamship-sends)
+lists who it connects to.
 
 ## Quick start
 
@@ -77,7 +80,9 @@ game and upload it. In Claude Code, after `steamship login`, run this in your ga
 claude mcp add steamship -- steamship mcp
 ```
 
-Then ask "is my game ready to upload?".
+This adds it for that folder alone. Put `--scope user` before `steamship` to have it in every
+project. `/mcp` in Claude Code shows whether it is connected. Then ask "is my game ready to
+upload?".
 
 By default it uploads only to your game's test branch, never the default branch, and runs no build
 command until you allow it. `--full-access true` lifts the limits.

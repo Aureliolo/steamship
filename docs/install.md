@@ -174,11 +174,65 @@ cargo install --locked steamship
 cargo binstall steamship
 ```
 
-Or download the archive from the latest release again.
+Or download the archive from the latest release again. steamship says when a newer release is out,
+as [the update check](#the-update-check) describes.
 
-Once a day, at a terminal, steamship asks GitHub whether a newer release is out. If one is, it
-says so after the command, with the command that upgrades the way you installed. It never asks in
-CI, or with `STEAMSHIP_NO_UPDATE_CHECK` set.
+## Uninstalling
+
+1. Log out, while you still have steamship:
+
+   ```sh
+   steamship logout
+   ```
+
+   This removes steamcmd's saved login, the remembered account, and the Web API key and branch
+   passwords in your system's credential store. If you use `STEAMSHIP_HOME`, set it for this too.
+   With only the Claude Desktop extension, run the program that the assistant's login command names,
+   with `logout` in place of `login`.
+2. [Remove the server from your AI app](mcp.md#remove-it), if you added it.
+3. Remove the program the way you installed it:
+
+   | Installed with              | Remove with                               |
+   | --------------------------- | ----------------------------------------- |
+   | Homebrew                    | `brew uninstall steamship`                |
+   | Scoop                       | `scoop uninstall steamship`               |
+   | winget                      | `winget uninstall Aureliolo.steamship`    |
+   | The `.deb`                  | `sudo apt remove steamship`               |
+   | The `.rpm`                  | `sudo dnf remove steamship`               |
+   | Cargo or cargo-binstall     | `cargo uninstall steamship`               |
+
+   For a release archive, delete the files you took from it, such as `steamship` and, on Windows,
+   `conpty.dll` and `OpenConsole.exe`. Delete any completions and man pages you added.
+4. Delete [steamship's home](#the-home-folder) to remove what is left: steamcmd, its logs (which
+   hold the account's name), build output, records and fetched builds. Look in `saves/` first,
+   which holds any player's save that a Workshop upload could not put back.
+
+Your game's scripts and `steamship.toml` stay. So do a login that `steamship ci` put in a CI secret
+or a file: delete it there.
+
+## What steamship sends
+
+steamship has no telemetry: no usage statistics and no crash reports. It connects only to these:
+
+| Who                        | What goes there                                                     |
+| -------------------------- | ------------------------------------------------------------------- |
+| Steam, through steamcmd    | Your login, your uploads and questions about your apps              |
+| Steam's partner Web API    | Your Web API key, and what a command reads or changes               |
+| Valve's download servers   | Requests for steamcmd, achievement icons and a build's manifest     |
+| Steam's store              | An app ID and a language, to compare system requirements            |
+| Your Git remote            | What Git sends to read, and fetch from, `origin`                    |
+| GitHub                     | The update check, and `self check` asking for the release's SBOM    |
+| GitHub, through `gh`       | With `steamship ci`, your login, as your repository's secret        |
+
+steamcmd is Valve's program, and Valve decides what it sends. A game's `build` command is your own
+program and may connect anywhere.
+
+### The update check
+
+Once a day, after a command at a terminal, steamship asks GitHub which release is the newest. It
+sends nothing about you or your game. If a newer one is out, it names the command that upgrades
+the way you installed. It never asks in CI or as `steamship mcp`. Set `STEAMSHIP_NO_UPDATE_CHECK`
+to turn it off.
 
 ## steamcmd
 
