@@ -604,6 +604,26 @@ fn a_switch_given_bare_is_true_and_a_folder_after_it_is_told_where_to_go() {
 }
 
 #[test]
+fn status_answers_without_an_error_when_no_login_is_saved() {
+    let (_temp, script) = project(true);
+    let home = faked();
+    let mut client = Client::start(&root_of(&script), home.path(), &["--wait", "20"], &[]);
+    let asked = client.send("status", &json!({}));
+    let answer = client.reply(asked);
+    let outcome = at(&answer, "/result/structuredContent");
+    assert_eq!(at(&outcome, "/state"), "needs_login", "{answer}");
+    assert!(text(&at(&outcome, "/next")).contains("login"), "{answer}");
+    assert_eq!(at(&answer, "/result/isError"), false, "{answer}");
+    let unknown = client.call("run_wait", &json!({"run": "99"}));
+    assert_eq!(at(&unknown, "/summary"), "No run has that ID", "{unknown}");
+    assert_eq!(
+        at(&unknown, "/next"),
+        "Call builds to see whether an upload arrived",
+        "{unknown}"
+    );
+}
+
+#[test]
 fn a_person_who_types_it_at_a_terminal_is_told_how_to_add_it_to_an_app() {
     let home = tempfile::tempdir().unwrap();
     let steamship = env!("CARGO_BIN_EXE_steamship");

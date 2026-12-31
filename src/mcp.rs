@@ -110,6 +110,7 @@ pub struct Outcome {
     pub next: Option<String>,
     pub run: Option<String>,
     pub data: Option<Map<String, Value>>,
+    pub answers: bool,
 }
 
 impl Outcome {
@@ -122,6 +123,7 @@ impl Outcome {
             next: None,
             run: None,
             data: None,
+            answers: false,
         }
     }
 
@@ -309,7 +311,7 @@ pub fn result(id: &Value, era: Era, outcome: &Outcome) -> Value {
         json!({
             "content": [{"type": "text", "text": structured.to_string()}],
             "structuredContent": structured,
-            "isError": outcome.state.is_error(),
+            "isError": !outcome.answers && outcome.state.is_error(),
         }),
     )
 }

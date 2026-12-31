@@ -121,7 +121,8 @@ fn wanted_table(file: Option<&Path>, game: Option<&Project>) -> Result<Table, Ex
     let Some(store) = english.store else {
         return Err(fail(
             &format!(
-                "there is no {} beside the build scripts, so the game's table is not known",
+                "there is no {} beside the build scripts, so the game's table is not known. Add it \
+                 there, then try again",
                 text::STORE
             ),
             REFUSED,

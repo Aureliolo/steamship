@@ -680,12 +680,12 @@ fn a_wrong_or_unknown_argument_is_refused_with_the_call_to_make_instead() {
         (
             "check",
             json!({"demo": "yes"}),
-            "check's \"demo\" is true or false. Call check with that, or leave \"demo\" out",
+            "The \"demo\" for check is true or false. Call check with that, or leave \"demo\" out",
         ),
         (
             "check",
             json!({"folder": ""}),
-            "check's \"folder\" is a text that is not empty. Call check with that, or leave \
+            "The \"folder\" for check is a text that is not empty. Call check with that, or leave \
              \"folder\" out",
         ),
         (
@@ -697,7 +697,7 @@ fn a_wrong_or_unknown_argument_is_refused_with_the_call_to_make_instead() {
         (
             "records",
             json!({"kind": "stats"}),
-            "records's \"kind\" is \"achievements\", \"leaderboards\" or \"languages\". \
+            "The \"kind\" for records is \"achievements\", \"leaderboards\" or \"languages\". \
              Call records with that",
         ),
         (
@@ -753,7 +753,7 @@ fn a_wrong_or_unknown_argument_is_refused_with_the_call_to_make_instead() {
         (
             "run_wait",
             json!({"run": 1_i32}),
-            "run_wait's \"run\" is a text that is not empty. Call run_wait with that",
+            "The \"run\" for run_wait is a text that is not empty. Call run_wait with that",
         ),
     ] {
         assert_eq!(refusal(false, name, &arguments), said);
@@ -878,6 +878,10 @@ fn a_result_holds_the_same_object_as_text_and_marks_what_went_wrong() {
         );
         let fine = matches!(state, State::Done | State::Running | State::Cancelled);
         assert_eq!(*at(&marked, "/result/isError"), !fine, "{}", state.name());
+        let mut asked = Outcome::new(state, String::new());
+        asked.answers = true;
+        let answered = result(&json!(1_i32), Era::Modern, &asked);
+        assert_eq!(*at(&answered, "/result/isError"), false, "{}", state.name());
     }
 }
 
