@@ -121,7 +121,7 @@ struct Run {
 
 struct Waiter {
     call: Call,
-    run: u32,
+    run: Option<u32>,
     started: bool,
     since: Instant,
     told: Instant,
@@ -173,8 +173,8 @@ impl Server {
             return;
         };
         let waiter = self.waiters.remove(at);
-        if waiter.started {
-            self.cancel(waiter.run);
+        if let (true, Some(run)) = (waiter.started, waiter.run) {
+            self.cancel(run);
         }
     }
 
@@ -189,28 +189,47 @@ impl Server {
         if matches!(call.tool, Tool::RunWait | Tool::RunCancel) {
             return self.about_a_run(call);
         }
-        if let Some(run) = self.running {
-            let mut outcome = self.still_running(run, "Another run is still going");
-            outcome.state = State::Refused;
-            outcome.next = Some(format!(
-                "Call run_wait with run \"{run}\" until it ends, then call {} again",
-                call.tool.name()
-            ));
-            return answer(&call, &outcome);
-        }
-        let run = u32::try_from(self.runs.len()).map_or(u32::MAX, |held| held.saturating_add(1));
-        let log_file = self
-            .home
-            .join("mcp")
-            .join(format!("build-{}-{run}.log", process::id()));
-        match self.folders.job(&call, log_file) {
-            Ok(job) => {
-                self.start(run, job);
-                self.waiters.push(Waiter::new(call, run, true));
-                Ok(())
+        self.waiters.push(Waiter::new(call, None));
+        self.start_next()
+    }
+
+    fn start_next(&mut self) -> io::Result<()> {
+        while self.running.is_none() {
+            let Some(at) = self.waiters.iter().position(|waiter| waiter.run.is_none()) else {
+                break;
+            };
+            let mut waiter = self.waiters.remove(at);
+            let run = self.last_run().saturating_add(1);
+            let log_file = self
+                .home
+                .join("mcp")
+                .join(format!("build-{}-{run}.log", process::id()));
+            match self.folders.job(&waiter.call, log_file) {
+                Ok(job) => {
+                    self.start(run, job);
+                    waiter.run = Some(run);
+                    waiter.started = true;
+                    self.waiters.push(waiter);
+                }
+                Err(outcome) => answer(&waiter.call, &outcome)?,
             }
-            Err(outcome) => answer(&call, &outcome),
         }
+        Ok(())
+    }
+
+    fn last_run(&self) -> u32 {
+        u32::try_from(self.runs.len()).unwrap_or(u32::MAX)
+    }
+
+    fn not_its_turn(&self, tool: Tool) -> Outcome {
+        let run = self.last_run();
+        let mut outcome = self.still_running(run, "Another run is still going");
+        outcome.state = State::Refused;
+        outcome.next = Some(format!(
+            "Call run_wait with run \"{run}\" until it ends, then call {} again",
+            tool.name()
+        ));
+        outcome
     }
 
     fn about_a_run(&mut self, call: Call) -> io::Result<()> {
@@ -229,7 +248,7 @@ impl Server {
         if call.tool == Tool::RunCancel {
             self.cancel(number);
         }
-        self.waiters.push(Waiter::new(call, number, false));
+        self.waiters.push(Waiter::new(call, Some(number)));
         Ok(())
     }
 
@@ -266,7 +285,7 @@ impl Server {
         log(&format!("{} ended: {}", run.tool, outcome.state.name()));
         let (done, waiting): (Vec<_>, Vec<_>) = mem::take(&mut self.waiters)
             .into_iter()
-            .partition(|waiter| waiter.run == number);
+            .partition(|waiter| waiter.run == Some(number));
         self.waiters = waiting;
         let sent = done
             .iter()
@@ -297,20 +316,22 @@ impl Server {
             .partition(|waiter| now.duration_since(waiter.since) >= wait);
         self.waiters = waiting;
         for waiter in due {
-            answer(
-                &waiter.call,
-                &self.still_running(waiter.run, "Still running"),
-            )?;
+            let outcome = match waiter.run {
+                Some(run) => self.still_running(run, "Still running"),
+                None => self.not_its_turn(waiter.call.tool),
+            };
+            answer(&waiter.call, &outcome)?;
         }
+        self.start_next()?;
         for waiter in &mut self.waiters {
             let untold = now.duration_since(waiter.told).checked_sub(PROGRESS);
             let (Some(token), Some(_)) = (&waiter.call.progress, untold) else {
                 continue;
             };
             waiter.told = now;
-            let said = self
-                .runs
-                .get(&waiter.run)
+            let said = waiter
+                .run
+                .and_then(|run| self.runs.get(&run))
                 .and_then(|run| run.lines.lock().ok()?.last().cloned());
             send(&mcp::progress(
                 token,
@@ -334,12 +355,12 @@ impl Server {
 }
 
 impl Waiter {
-    fn new(call: Call, run: u32, started: bool) -> Self {
+    fn new(call: Call, run: Option<u32>) -> Self {
         let now = Instant::now();
         Self {
             call,
             run,
-            started,
+            started: false,
             since: now,
             told: now,
         }
@@ -369,10 +390,50 @@ pub(crate) fn lines_of(pipe: PipeReader, into: &Mutex<Vec<String>>) {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::fs::{self, File};
+    use std::path::PathBuf;
+    use std::sync::{Arc, mpsc};
     use std::time::{Duration, SystemTime};
 
-    use super::clear_old_logs;
+    use steamship::cli;
+    use steamship::mcp::{Outcome, Session, State};
+
+    use super::{Folders, Run, Server, clear_old_logs};
+
+    #[test]
+    fn a_run_that_ends_frees_the_server_for_the_next_call() {
+        let request = cli::Mcp {
+            folders: Vec::new(),
+            allow_build: false,
+            full_access: false,
+            wait: 0,
+        };
+        let run = Run {
+            tool: "status",
+            cancel: Arc::default(),
+            lines: Arc::default(),
+            worker: None,
+            finished: None,
+        };
+        let mut server = Server {
+            session: Session::new(false),
+            folders: Folders::new(&request).unwrap(),
+            home: PathBuf::new(),
+            program: PathBuf::new(),
+            wait: Duration::ZERO,
+            events: mpsc::channel().0,
+            runs: BTreeMap::from([(1, run)]),
+            running: Some(1),
+            waiters: Vec::new(),
+        };
+        let outcome = Box::new(Outcome::new(State::Done, String::new()));
+
+        server.finished(1, outcome).unwrap();
+
+        assert_eq!(server.running, None);
+        assert!(server.runs.values().all(|held| held.finished.is_some()));
+    }
 
     #[test]
     fn only_build_logs_older_than_seven_days_are_cleared() {
