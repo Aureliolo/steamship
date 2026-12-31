@@ -340,6 +340,9 @@ fn a_folder_outside_the_allowed_ones_is_refused_with_what_to_do_until_full_acces
     let dry_run = json!({"script": other_script, "version": "1.4.0"});
 
     let mut client = Client::start(&allowed, home.path(), &[allowed_name], &[]);
+    let args = json!(["mcp", allowed_name, other])
+        .to_string()
+        .replace(',', ", ");
     for (tool, arguments) in [
         ("check", &json!({"folder": other})),
         ("check", &json!({"script": other_script})),
@@ -351,22 +354,94 @@ fn a_folder_outside_the_allowed_ones_is_refused_with_what_to_do_until_full_acces
             text(&at(&refused, "/summary")).contains("is outside the folders allowed"),
             "{refused}"
         );
-        assert!(text(&at(&refused, "/next")).contains("mcp"), "{refused}");
+        let summary = at(&refused, "/summary");
         assert!(
-            text(&at(&refused, "/report")).contains(FULL_ACCESS_HINT),
+            summary
+                .as_str()
+                .unwrap()
+                .ends_with(&format!(". Folders allowed: {allowed_name}")),
             "{refused}"
         );
+        let next = at(&refused, "/next");
+        let next = next.as_str().unwrap();
+        assert!(
+            next.starts_with("Only the person can change this"),
+            "{next}"
+        );
+        assert!(next.contains(&format!("\"args\": {args},")), "{next}");
+        assert!(!text(&refused).contains("full-access"), "{refused}");
     }
     let _log = client.close();
 
-    let args = [allowed_name, "--full-access", "true", "--wait", "20"];
-    let mut trusted = Client::start(&allowed, home.path(), &args, &[]);
+    let lifted = [allowed_name, "--full-access", "true", "--wait", "20"];
+    let mut trusted = Client::start(&allowed, home.path(), &lifted, &[]);
     let done = trusted.call("dry_run", &dry_run);
     assert_eq!(at(&done, "/state"), "done", "{done}");
     let status = trusted.call("status", &json!({}));
     assert!(text(&status).contains("mcp mode: full access"), "{status}");
     let ran = trusted.call("command", &json!({"args": ["--version"]}));
     assert!(text(&ran).contains("steamship "), "{ran}");
+}
+
+#[test]
+fn status_and_a_folder_that_is_none_name_the_folders_allowed_without_a_login() {
+    let (_one, script) = project(true);
+    let (_two, other_script) = project(true);
+    let (one, two) = (root_of(&script), root_of(&other_script));
+    let names = [one.to_str().unwrap(), two.to_str().unwrap()];
+    let listed = format!("{}, {}", names[0], names[1]);
+    let home = faked();
+    let empty = tempfile::tempdir().unwrap();
+
+    for (folder, args, said) in [
+        (one.as_path(), &names[..], listed.as_str()),
+        (empty.path(), &[], "none"),
+        (one.as_path(), &["--full-access"], "any"),
+    ] {
+        let mut client = Client::start(folder, home.path(), args, &[]);
+        let status = client.call("status", &json!({}));
+        assert_eq!(at(&status, "/state"), "needs_login", "{status}");
+        let report = at(&status, "/report");
+        let line = json!(format!("Folders allowed: {said}"));
+        assert!(report.as_array().unwrap().contains(&line), "{status}");
+
+        let missing = client.call("check", &json!({"folder": "nowhere"}));
+        assert_eq!(
+            at(&missing, "/summary"),
+            format!(
+                "nowhere is no folder. Give folder as an absolute path. Folders allowed: {said}"
+            ),
+            "{missing}"
+        );
+        let _log = client.close();
+    }
+}
+
+#[test]
+fn a_refusal_names_a_step_the_tools_or_the_person_can_take() {
+    let (_game, script) = project(false);
+    let root = root_of(&script);
+    let home = faked();
+    let mut client = Client::start(&root, home.path(), &["--wait", "20"], &[]);
+    let unnamed = client.call("dry_run", &json!({"script": script, "version": "1.4.0"}));
+    let said = text(&unnamed);
+    assert!(
+        said.contains(
+            "Ask the person to run steamship login at a terminal, then call dry_run again"
+        ),
+        "{said}"
+    );
+    assert!(!said.contains("STEAMSHIP_ACCOUNT"), "{said}");
+    drop(client);
+
+    saved_login(home.path());
+    let mut signed = Client::start(&root, home.path(), &["--wait", "20"], &[]);
+    let loose = text(&signed.call("upload", &json!({})));
+    assert!(
+        loose.contains("Make it a repository and push it, then call upload again"),
+        "{loose}"
+    );
+    assert!(!loose.contains("--version <version>"), "{loose}");
 }
 
 #[test]
@@ -438,10 +513,9 @@ fn a_build_command_is_refused_with_the_command_and_the_setting_that_allows_it() 
             text(&at(&refused, "/summary")).contains(command),
             "{refused}"
         );
-        assert!(
-            text(&at(&refused, "/next")).contains("--allow-build true"),
-            "{refused}"
-        );
+        let next = text(&at(&refused, "/next"));
+        assert!(next.contains("Only the person can allow this"), "{next}");
+        assert!(next.contains("--allow-build true"), "{next}");
     }
     let built = root.join("export").join("game.txt");
     assert!(!fs::read_to_string(&built).unwrap().contains("now"));

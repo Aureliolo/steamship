@@ -11,12 +11,13 @@ use serde_json::{Map, Value};
 use steamship::cli::FAILED;
 use steamship::mcp::tools::{FULL_ACCESS_HINT, Tool};
 use steamship::mcp::{Outcome, State};
+use steamship::project::BY_SCRIPT;
 use steamship::run::Stoppable;
 use steamship::update::Installed;
 
 use super::plan::Job;
 use super::{POLL, lines_of};
-use crate::commands::ready::installed;
+use crate::commands::ready::{NAME_AN_ACCOUNT, installed};
 use crate::commands::upload::BUILD_REFUSED;
 
 const MOST: usize = 20_000;
@@ -143,6 +144,11 @@ fn cancelled(job: &Job, said: Vec<String>) -> Outcome {
 fn outcome(job: &Job, code: Option<i32>, mut said: Vec<String>, printed: &str) -> Outcome {
     let state = State::of_exit(code);
     said.retain(|line| !line.is_empty());
+    if job.tool != Tool::Command {
+        for line in &mut said {
+            *line = for_a_tool(line, job.tool.name());
+        }
+    }
     let data = printed
         .lines()
         .rev()
@@ -174,7 +180,11 @@ fn outcome(job: &Job, code: Option<i32>, mut said: Vec<String>, printed: &str) -
     outcome.next = next(state, &said);
     let mut notes = job.notes.clone();
     if said.iter().any(|line| line.contains(BUILD_REFUSED)) {
-        outcome.next = Some("Start steamship mcp with --allow-build true to allow it".to_owned());
+        outcome.next = Some(
+            "Only the person can allow this, by starting steamship mcp with --allow-build true. Do \
+             not retry."
+                .to_owned(),
+        );
         notes.push(FULL_ACCESS_HINT.to_owned());
     }
     if said.iter().any(|line| line.contains(OUTSIDE)) {
@@ -197,6 +207,14 @@ fn outcome(job: &Job, code: Option<i32>, mut said: Vec<String>, printed: &str) -
     }
     outcome.report = ordered(state, said, notes);
     outcome
+}
+
+fn for_a_tool(line: &str, tool: &str) -> String {
+    line.replace(BY_SCRIPT, &format!(", then call {tool} again"))
+        .replace(
+            NAME_AN_ACCOUNT,
+            &format!("Ask the person to run steamship login at a terminal, then call {tool} again"),
+        )
 }
 
 fn length(line: &str) -> usize {
@@ -312,7 +330,7 @@ mod tests {
     use steamship::mcp::tools::Tool;
     use steamship::mcp::{Outcome, State};
 
-    use super::{Job, MOST, ended, next, ordered, outcome};
+    use super::{BY_SCRIPT, Job, MOST, NAME_AN_ACCOUNT, ended, next, ordered, outcome};
 
     fn job(tool: Tool, json: bool) -> Job {
         Job {
@@ -341,6 +359,18 @@ mod tests {
         };
         assert_eq!(ran(false, "one\ntwo\n").report, ["said", "one", "two"]);
         assert_eq!(ran(true, "{\"count\":1}\n").report, ["said"]);
+    }
+
+    #[test]
+    fn only_the_command_tool_is_told_how_a_terminal_would_do_it() {
+        let said = format!("  \u{2717} no origin{BY_SCRIPT}. {NAME_AN_ACCOUNT}");
+        let ran = |tool| outcome(&job(tool, false), Some(2_i32), lines(&[&said]), "").summary;
+        assert_eq!(
+            ran(Tool::Check),
+            "no origin, then call check again. Ask the person to run steamship login at a \
+             terminal, then call check again"
+        );
+        assert_eq!(ran(Tool::Command), said.replace('\u{2717}', "").trim());
     }
 
     #[test]

@@ -799,6 +799,9 @@ pub fn godot_version(text: &str) -> Option<String> {
     None
 }
 
+pub const BY_SCRIPT: &str = ", or name the app build script and its version, as steamship upload \
+    <script> --version <version>";
+
 /// # Errors
 /// When Git cannot be run, the tree holds changes, or origin has neither branch at the commit.
 pub fn pushed(root: &Path, green: Option<&str>, version: Option<&str>) -> Result<Pushed, String> {
@@ -811,8 +814,7 @@ pub fn pushed(root: &Path, green: Option<&str>, version: Option<&str>) -> Result
     {
         return Err(format!(
             "{} has no origin remote, and steamship ships a game only from a commit pushed to \
-             origin. Add one and push to it, or name the app build script and its version, as \
-             steamship upload <script> --version <version>",
+             origin. Add one and push to it{BY_SCRIPT}",
             root.display()
         ));
     }
@@ -1195,8 +1197,7 @@ fn in_repository(root: &Path) -> Result<(), String> {
     }
     Err(format!(
         "{} is in no Git repository, and steamship ships a game only from a commit pushed to \
-         origin. Make it a repository and push it, or name the app build script and its \
-         version, as steamship upload <script> --version <version>",
+         origin. Make it a repository and push it{BY_SCRIPT}",
         root.display()
     ))
 }
