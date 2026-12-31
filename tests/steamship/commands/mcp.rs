@@ -500,6 +500,30 @@ fn a_check_of_a_games_scripts_alone_by_folder_needs_no_build_and_no_web_api_key(
     assert!(!text(&done).contains("steamship builds"), "{done}");
 }
 
+#[test]
+fn only_full_access_is_told_that_an_upload_with_default_sets_the_default_branch_live() {
+    let (_temp, script) = project(true);
+    let written = fs::read_to_string(&script).unwrap();
+    fs::write(&script, written.replace("\"testing\"", "\"default\"")).unwrap();
+    let home = faked();
+    saved_login(home.path());
+    let limited: &[&str] = &["--wait", "20"];
+    let full: &[&str] = &["--full-access", "true", "--wait", "20"];
+    for (args, told) in [(limited, false), (full, true)] {
+        let mut client = Client::start(&root_of(&script), home.path(), args, &[]);
+        for (tool, arguments) in [
+            ("check", json!({"script": script})),
+            ("dry_run", json!({"script": script, "version": "0.3.1"})),
+        ] {
+            let refused = client.call(tool, &arguments);
+            assert_eq!(at(&refused, "/state"), "refused", "{refused}");
+            let said = text(&refused);
+            assert!(said.contains("steamcmd never sets live"), "{said}");
+            assert_eq!(said.contains("--default sets it live"), told, "{said}");
+        }
+    }
+}
+
 fn many_achievements(count: usize, description: &str) -> (String, String) {
     let icon = |number: usize, state: u8| {
         format!(

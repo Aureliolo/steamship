@@ -18,6 +18,7 @@ pub(crate) struct Job {
     pub json: bool,
     pub log: Option<PathBuf>,
     pub notes: Vec<String>,
+    pub full_access: bool,
 }
 
 pub(crate) struct Folders {
@@ -85,6 +86,7 @@ impl Folders {
             json: false,
             log: None,
             notes: Vec::new(),
+            full_access: self.full_access,
         };
         self.fill(&mut job, call, app, script, log);
         Ok(job)

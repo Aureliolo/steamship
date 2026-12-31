@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use serde_json::{Map, Value};
+use steamship::check::BY_DEFAULT;
 use steamship::cli::FAILED;
 use steamship::mcp::tools::{FULL_ACCESS_HINT, Tool};
 use steamship::mcp::{Outcome, State};
@@ -147,6 +148,9 @@ fn outcome(job: &Job, code: Option<i32>, mut said: Vec<String>, printed: &str) -
     if job.tool != Tool::Command {
         for line in &mut said {
             *line = for_a_tool(line, job.tool.name());
+            if !job.full_access {
+                *line = line.replace(BY_DEFAULT, "");
+            }
         }
     }
     let mut data = printed
@@ -429,6 +433,7 @@ mod tests {
             json,
             log: None,
             notes: Vec::new(),
+            full_access: false,
         }
     }
 
