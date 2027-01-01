@@ -384,6 +384,8 @@ impl Ways {
     }
 }
 
+const EVERY_BUILD: u32 = 100_000;
+
 pub(crate) fn nothing_newer_live(
     game: &Project,
     script: &scripts::AppScript,
@@ -441,7 +443,7 @@ pub(crate) fn nothing_newer_live(
         spinner.skipped(&format!("nothing live on {}", show::listed(&shown, " or ")));
         return Ok(());
     }
-    match api.builds(script.app_id, 20) {
+    match api.builds(script.app_id, EVERY_BUILD) {
         Ok(builds) => in_history(game, &targets, (&branches, &builds), spinner, &ways),
         Err(error) => Err(unasked(spinner, &error, &ways)),
     }
@@ -483,9 +485,9 @@ fn in_history(
         let on = branch::shown_name(target);
         let live = format!("BuildID {build_id}, live on {on},");
         let why = match description.map(upload::version_and_commit) {
-            None => format!(
-                "{live} is not among the last 20 builds Steam listed, so it cannot be compared"
-            ),
+            None => {
+                format!("{live} is not among the builds Steam lists, so it cannot be compared")
+            }
             Some(None) => {
                 format!("{live} has a description that names no commit, so it cannot be compared")
             }

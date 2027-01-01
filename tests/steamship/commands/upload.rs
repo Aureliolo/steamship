@@ -2589,7 +2589,47 @@ fn green_s_tip_is_refused_while_a_build_it_lacks_is_live() {
     );
     refused_for(
         asked(testing_live(4242).to_owned(), BUILDS.to_owned()),
-        "is not among the last 20 builds Steam listed, so it cannot be compared",
+        "is not among the builds Steam lists, so it cannot be compared",
+    );
+}
+
+#[test]
+fn a_live_build_older_than_the_newest_twenty_is_still_compared() {
+    let (_temp, root) = pushed_game(Some(GREEN_UNBUILT));
+    let tested = head(&root);
+    pushed_ungreen(&root, "A hotfix");
+    let hotfix = head(&root);
+    git(&root, &["checkout", "--quiet", "--detach", &tested]);
+    let live_from = |commit: &str| {
+        let newer: Vec<String> = (4301_u32..=4325)
+            .map(|build| format!(r#""{build}": {{}}"#))
+            .collect();
+        let newer = newer.join(", ");
+        let builds = format!(
+            r#"{{"response": {{"builds": {{{newer}, "4242": {{"Description": "0.3.1 {commit}"}}}}}}}}"#
+        );
+        let (host, _requests) = web_api(vec![
+            ("200 OK", testing_live(4242).to_owned()),
+            ("200 OK", builds),
+        ]);
+        in_game_with(
+            &root,
+            &["upload"],
+            &[("STEAMSHIP_WEB_API_KEY", KEY), (STAND_IN, &host)],
+        )
+    };
+
+    let (_, passed, passed_why) = live_from(&tested);
+    assert!(
+        passed.contains("the build live on testing comes from this commit's history\n"),
+        "{passed}{passed_why}"
+    );
+
+    let (code, stdout, stderr) = live_from(&hotfix);
+    assert_eq!(code, Some(2_i32), "{stdout}{stderr}");
+    assert!(
+        failure(&stderr).contains("which is not in this commit's history"),
+        "{stdout}{stderr}"
     );
 }
 
