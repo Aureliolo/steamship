@@ -1,18 +1,18 @@
 {
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Uploads your game's builds to Steam with Valve's steamcmd, from your terminal, CI or an AI app (MCP).",
   "homepage": "https://github.com/Aureliolo/steamship",
   "license": "MIT|Apache-2.0",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/Aureliolo/steamship/releases/download/v1.5.1/steamship-1.5.1-x86_64-pc-windows-msvc.zip",
-      "hash": "31a7d3b22ae5be45b30025828a122563e634d603edadf9f95d146c54b8b44766",
-      "extract_dir": "steamship-1.5.1-x86_64-pc-windows-msvc"
+      "url": "https://github.com/Aureliolo/steamship/releases/download/v1.5.2/steamship-1.5.2-x86_64-pc-windows-msvc.zip",
+      "hash": "4ded12d7ba4b2455903193750f967c98dd76daf6b5f374373a6fa5c3bf320c8a",
+      "extract_dir": "steamship-1.5.2-x86_64-pc-windows-msvc"
     },
     "arm64": {
-      "url": "https://github.com/Aureliolo/steamship/releases/download/v1.5.1/steamship-1.5.1-aarch64-pc-windows-msvc.zip",
-      "hash": "1381310854204747ddd0393d4e3020f5be5bb7c3d0a8e0cbc6e519a24de17484",
-      "extract_dir": "steamship-1.5.1-aarch64-pc-windows-msvc"
+      "url": "https://github.com/Aureliolo/steamship/releases/download/v1.5.2/steamship-1.5.2-aarch64-pc-windows-msvc.zip",
+      "hash": "c7b348f328aaf0913987ffbf018fe5ae74ce445b70010e34090cbbd33549e797",
+      "extract_dir": "steamship-1.5.2-aarch64-pc-windows-msvc"
     }
   },
   "bin": "steamship.exe",
