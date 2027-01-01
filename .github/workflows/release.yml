@@ -634,3 +634,19 @@ jobs:
 
       - name: Publish the entry and read it back
         run: bash .github/mcp-publish.sh release/server.json "${RUNNER_TEMP}/mcp-publisher"
+
+  winget:
+    name: winget
+    if: github.repository == 'Aureliolo/steamship'
+    needs: [publish, packages-test]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # Starts winget.yml on this tag.
+
+    steps:
+      - name: Start the winget submission
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh workflow run winget.yml --repo "${GITHUB_REPOSITORY}" --ref "${TAG}"
