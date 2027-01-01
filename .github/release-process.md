@@ -77,8 +77,8 @@ repository variable `CRATES_IO` is `publish`, and the npm package while `NPM_REG
      packaging app. It merges the pull request once every required check has passed.
    - A check that fails, or anything else that keeps the pull request from merging, fails the job
      with the reason.
-
-winget gets a release only when `winget.yml` is run on its tag, as [winget](#winget) says.
+2. **winget** starts `winget.yml` on the release's tag once the release is published and
+   **packages** has installed it with winget. That run submits it, as [winget](#winget) says.
 
 ## What a release carries
 
@@ -228,7 +228,8 @@ crate was published with.
 ## winget
 
 winget takes packages only through a pull request to `microsoft/winget-pkgs`, which its
-moderators review. So a release reaches winget only when it is chosen to:
+moderators review. The release workflow's **winget** job starts `winget.yml` on each release's tag,
+which submits the release. To repeat a failed submission, run it on that tag:
 
 ```sh
 gh workflow run winget.yml --ref v1.0.0
