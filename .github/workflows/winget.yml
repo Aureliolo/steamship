@@ -205,4 +205,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
           VERSION: ${{ needs.write.outputs.version }}
-        run: bash .github/winget-submit.sh "${VERSION}" packages/winget
+        run: bash .github/winget-submit.sh Aureliolo.steamship "${VERSION}" packages/winget

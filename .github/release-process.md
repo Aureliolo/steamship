@@ -238,7 +238,8 @@ gh workflow run winget.yml --ref v1.0.0
 Run on a release's tag, `winget.yml` checks the manifest schema, then writes the winget manifests
 from the release's signed checksums. It checks each installer against its signed archive, its
 hash and the path of the program inside it. It validates them with `winget validate`, then
-submits them with `.github/winget-submit.sh`. Run on a branch, it checks the schema alone.
+submits them with `.github/winget-submit.sh`. GitHub signs that commit, and no pull request is
+opened unless it reports the commit as verified. Run on a branch, it checks the schema alone.
 
 The pull request is opened from a fork with a **classic** token. GitHub lets no fine-grained token
 open a pull request on a repository its owner is not a member of. `wingetcreate` is not used,
